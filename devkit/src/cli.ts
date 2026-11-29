@@ -5,10 +5,13 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { createGame, gameDirectory, validateGame } from './project.ts';
 import { zipBuild } from './archive.ts';
+import { writeLauncher } from './launcher.ts';
+import { startGameDev } from './game-dev.ts';
 
 const repository = fileURLToPath(new URL('../../', import.meta.url));
 const [command, ...args] = process.argv.slice(2);
 const usage = {
+  launcher: 'pnpm game:launcher',
   create: 'pnpm game:create <id> [--title <title>]',
   dev: 'pnpm game:dev <id> [--port <port>]',
   validate: 'pnpm game:validate <id>',
@@ -69,6 +72,11 @@ async function main(): Promise<void> {
     console.log(usage[action]);
     return;
   }
+  if (action === 'launcher') {
+    if (positionals.length) throw new Error(usage.launcher);
+    console.log(await writeLauncher(repository));
+    return;
+  }
   const [id] = positionals;
   if (!id || positionals.length !== 1) throw new Error(usage[action]);
   if (action === 'create') {
@@ -77,19 +85,21 @@ async function main(): Promise<void> {
     return;
   }
 
+  if (action === 'dev') {
+    const port = values.port;
+    if (port !== undefined && (typeof port !== 'string' || !/^\d+$/.test(port) ||
+      Number(port) < 1 || Number(port) > 65535)) {
+      throw new Error('Port must be an integer from 1 to 65535.');
+    }
+    console.log(await startGameDev(repository, id, port === undefined ? undefined : Number(port)));
+    return;
+  }
+
   await validateGame(repository, id);
   switch (action) {
     case 'validate':
       console.log(`Validated ${id}.`);
       break;
-    case 'dev': {
-      const port = values.port ?? '5173';
-      if (typeof port !== 'string' || !/^\d+$/.test(port) || Number(port) < 1 || Number(port) > 65535) {
-        throw new Error('Port must be an integer from 1 to 65535.');
-      }
-      await runGame(id, 'dev', ['--port', port]);
-      break;
-    }
     case 'export':
       await exportGame(id);
       break;

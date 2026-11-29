@@ -13,6 +13,14 @@ pnpm typecheck
 pnpm test
 ```
 
+## Start in Codex
+
+Open a new Codex chat in this workspace and send **start**. The inline launcher lets you create an empty game or select an existing one to work on in that chat. You can also give Codex a specific development request directly.
+
+Studio opens in the right sidebar on the first turn of a new AIGDK chat and uses the same local server across chats. Choose **Open Studio** from the launcher or type **Open Studio** to reopen it. Run `pnpm studio` from a terminal to start or find the same server. [Studio workflow](apps/studio/README.md)
+
+Creating or selecting a game from chat opens its dev preview in the system browser. A new chat that identifies an existing game opens that game's preview too. Each checkout reuses one dev server per game.
+
 ## Game commands
 
 Replace `<id>` with a lowercase game ID such as `my-game`. After creating a game, run `pnpm install` to link its dependencies and update the shared lockfile.
@@ -20,7 +28,7 @@ Replace `<id>` with a lowercase game ID such as `my-game`. After creating a game
 | Command | What it does |
 | --- | --- |
 | `pnpm game:create <id> --title "My Game"` | Creates an empty SPA in `games/<id>/`. The title defaults to the ID. |
-| `pnpm game:dev <id> --port 5173` | Starts Vite on localhost. Run another game on a different port. A busy port fails explicitly. |
+| `pnpm game:dev <id> [--port <port>]` | Starts or reuses the game's loopback dev server. New games get an available port from 5180 by default. An explicit port applies on startup and fails if busy. |
 | `pnpm game:validate <id>` | Checks game metadata, asset records, and referenced files. |
 | `pnpm game:test <id>` | Validates the game, then runs its Vitest suite. |
 | `pnpm game:build <id>` | Validates and type-checks the game, then builds to `games/<id>/dist/`. |

@@ -4,7 +4,7 @@
 
 - **AIGDK Engine** spans `packages/engine`, `graphics`, `ui`, `audio`, and `schemas`. The UI package provides the empty React shell. Schemas holds the Zod contracts. Engine, graphics, and audio reserve entry points for pure game rules, PixiJS rendering, and Howler.js playback as projects need them.
 - **AIGDK DevKit** lives in `devkit/`. It owns scaffolding, file validation, and ZIP export. Generated games use workspace dependencies on Engine packages.
-- **AIGDK Studio** can be added under `apps/studio/` when visual supervision is needed. Start with inspection of canonical files.
+- **AIGDK Studio** lives in `apps/studio/`. Its separate React and Tailwind SPA inspects metadata, assets, and validation in the Codex sidebar. A loopback-only Vite middleware reads canonical files and uses the same DevKit project readers and checks as the CLI. The browser polls the read-only snapshot. Games depend on the Engine packages and export through DevKit.
 - **Games** live under `games/<id>/`. Each owns its content, assets, configuration, and mechanics. Source-exported ESM workspace packages let Vite watch shared edits directly. Tailwind scans game sources and shared UI explicitly.
 
 ## Content and updates

@@ -1,6 +1,7 @@
 node_modules/
 dist/
 exports/
+/ui-output/
 coverage/
 .vite/
 .cache/

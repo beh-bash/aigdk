@@ -1,26 +1,33 @@
 import { cp, lstat, mkdir, open, readFile, readdir, realpath, rm, writeFile } from 'node:fs/promises';
-import { isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { assetManifest, gameId, gameManifest } from '@aigdk/schemas';
-import type { GameManifest } from '@aigdk/schemas';
+import type { AssetManifest, GameManifest } from '@aigdk/schemas';
 import type { ZodType } from 'zod';
 
 const template = fileURLToPath(new URL('../templates/game/', import.meta.url));
 
-export async function gameDirectory(repository: string, id: string): Promise<string> {
-  gameId.parse(id);
+async function gamesDirectory(repository: string): Promise<string> {
   const root = await realpath(repository);
   const games = join(root, 'games');
-  await mkdir(games, { recursive: true });
-  if ((await lstat(games)).isSymbolicLink()) {
+  const entry = await lstat(games).catch((error: NodeJS.ErrnoException) => {
+    if (error.code === 'ENOENT') return undefined;
+    throw error;
+  });
+  if (entry && !entry.isDirectory()) {
     throw new Error('The games directory must be inside the workspace.');
   }
-  return join(games, id);
+  return games;
+}
+
+export async function gameDirectory(repository: string, id: string): Promise<string> {
+  return join(await gamesDirectory(repository), gameId.parse(id));
 }
 
 export async function createGame(repository: string, id: string, title: string): Promise<string> {
   const manifest = gameManifest.parse({ schemaVersion: 1, id, title });
   const directory = await gameDirectory(repository, id);
+  await mkdir(dirname(directory), { recursive: true });
   await mkdir(directory);
   try {
     for (const entry of await readdir(template)) {
@@ -30,7 +37,11 @@ export async function createGame(repository: string, id: string, title: string):
     }
     const packageFile = join(directory, 'package.json');
     const packageTemplate = JSON.parse(await readFile(packageFile, 'utf8'));
-    await writeFile(packageFile, json({ ...packageTemplate, name: `@aigdk-game/${id}` }));
+    await writeFile(packageFile, json({
+      ...packageTemplate,
+      name: `@aigdk-game/${id}`,
+      scripts: { ...packageTemplate.scripts, dev: `pnpm --workspace-root game:dev ${id}` },
+    }));
     await writeFile(join(directory, 'content', 'game.json'), json(manifest), { flag: 'wx' });
     return directory;
   } catch (error) {
@@ -45,48 +56,104 @@ function json(value: unknown): string {
 
 async function readManifest<T>(directory: string, filename: string, schema: ZodType<T>): Promise<T> {
   try {
-    const source = await readFile(join(directory, filename), 'utf8');
-    return schema.parse(JSON.parse(source));
+    const source = await readFile(await resolveGameFile(directory, filename), 'utf8');
+    const result = schema.safeParse(JSON.parse(source));
+    if (!result.success) {
+      throw new Error(result.error.issues.map((issue) =>
+        issue.path.length ? `${issue.path.join('.')}: ${issue.message}` : issue.message,
+      ).join('\n'));
+    }
+    return result.data;
   } catch (error) {
     throw new Error(`${filename}: ${error instanceof Error ? error.message : error}`);
   }
 }
 
-export async function validateGame(repository: string, id: string): Promise<GameManifest> {
+async function existingGameDirectory(repository: string, id: string): Promise<string> {
   const directory = await gameDirectory(repository, id);
   const entry = await lstat(directory).catch((error: NodeJS.ErrnoException) => {
     if (error.code === 'ENOENT') throw new Error(`Game "${id}" does not exist.`);
     throw error;
   });
   if (!entry.isDirectory()) throw new Error(`Game "${id}" must be a workspace directory.`);
+  return directory;
+}
+
+async function readGame(directory: string, id: string): Promise<GameManifest> {
   const game = await readManifest(directory, 'content/game.json', gameManifest);
   if (game.id !== id) throw new Error(`content/game.json: ID "${game.id}" must match directory "${id}".`);
+  return game;
+}
 
-  const assets = await readManifest(directory, 'content/assets.json', assetManifest);
+export async function listGames(repository: string): Promise<{ id: string; title: string }[]> {
+  const games = await gamesDirectory(repository);
+  const entries = await readdir(games, { withFileTypes: true }).catch((error: NodeJS.ErrnoException) => {
+    if (error.code === 'ENOENT') return [];
+    throw error;
+  });
+  const projects = [];
+  for (const entry of entries.sort((a, b) => a.name.localeCompare(b.name, 'en'))) {
+    const id = entry.name;
+    if (!entry.isDirectory() || !gameId.safeParse(id).success) continue;
+    const directory = join(games, id);
+    const manifest = await lstat(join(directory, 'content', 'game.json')).catch((error: NodeJS.ErrnoException) => {
+      if (error.code === 'ENOENT' || error.code === 'ENOTDIR') return undefined;
+      throw error;
+    });
+    if (!manifest) continue;
+    const title = await readGame(directory, id).then((game) => game.title, () => id);
+    projects.push({ id, title });
+  }
+  return projects;
+}
+
+export async function inspectGame(repository: string, id: string) {
+  const directory = await existingGameDirectory(repository, id);
   const errors: string[] = [];
-  for (const asset of assets) {
+  let game: GameManifest | null = null;
+  let assets: AssetManifest | null = null;
+  try {
+    game = await readGame(directory, id);
+  } catch (error) {
+    errors.push(error instanceof Error ? error.message : String(error));
+  }
+  try {
+    assets = await readManifest(directory, 'content/assets.json', assetManifest);
+  } catch (error) {
+    errors.push(error instanceof Error ? error.message : String(error));
+  }
+  for (const asset of assets ?? []) {
     const paths = asset.runtime ? [...asset.sourceFiles, asset.runtime] : asset.sourceFiles;
     for (const path of paths) {
       try {
-        await validateAssetFile(directory, path);
+        await resolveAssetFile(directory, path);
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
         errors.push(`Asset "${asset.id}" (${path}): ${message}`);
       }
     }
   }
-  if (errors.length) throw new Error(errors.join('\n'));
+  return { game, assets, errors };
+}
+
+export async function validateGame(repository: string, id: string): Promise<GameManifest> {
+  const { game, errors } = await inspectGame(repository, id);
+  if (!game || errors.length) throw new Error(errors.join('\n'));
   return game;
 }
 
-async function validateAssetFile(directory: string, path: string): Promise<void> {
+async function resolveGameFile(directory: string, path: string): Promise<string> {
   const resolved = await realpath(resolve(directory, path));
   const subpath = relative(directory, resolved);
   if (subpath === '..' || subpath.startsWith(`..${sep}`) || isAbsolute(subpath)) {
     throw new Error('File resolves outside the game directory.');
   }
   if (!(await lstat(resolved)).isFile()) throw new Error('Expected a regular file.');
+  return resolved;
+}
 
+async function resolveAssetFile(directory: string, path: string): Promise<string> {
+  const resolved = await resolveGameFile(directory, path);
   const file = await open(resolved);
   try {
     const header = Buffer.alloc(64);
@@ -97,4 +164,13 @@ async function validateAssetFile(directory: string, path: string): Promise<void>
   } finally {
     await file.close();
   }
+  return resolved;
+}
+
+export async function runtimeAssetFile(repository: string, id: string, assetId: string) {
+  const directory = await existingGameDirectory(repository, id);
+  const assets = await readManifest(directory, 'content/assets.json', assetManifest);
+  const asset = assets.find((entry) => entry.id === assetId);
+  if (!asset?.runtime) return undefined;
+  return { kind: asset.kind, path: await resolveAssetFile(directory, asset.runtime) };
 }

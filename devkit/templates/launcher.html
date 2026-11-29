@@ -1,0 +1,123 @@
+<section id="aigdk-launcher" aria-labelledby="aigdk-launcher-title">
+  <h2 id="aigdk-launcher-title"><i data-lucide="gamepad-2" aria-hidden="true"></i> AIGDK</h2>
+  <div class="viz-row">
+    <button class="btn btn-primary" type="button" aria-controls="aigdk-new-game" aria-expanded="false">
+      <i data-lucide="plus" aria-hidden="true"></i> New game
+    </button>
+    <button class="btn" type="button" aria-controls="aigdk-open-game" aria-expanded="false" data-requires-games>
+      <i data-lucide="folder-open" aria-hidden="true"></i> Open existing game
+    </button>
+    <button class="btn btn-ghost" type="button" data-open-studio>
+      <i data-lucide="panel-right" aria-hidden="true"></i> Open Studio
+    </button>
+  </div>
+  <p class="text-muted" data-empty-games>No games yet.</p>
+  <form id="aigdk-new-game" hidden>
+    <div class="viz-controls">
+      <label class="form-label">Game ID
+        <input class="form-control" name="id" autocapitalize="none" spellcheck="false"
+          maxlength="64" pattern="[a-z][a-z0-9]*(?:-[a-z0-9]+)*" required>
+      </label>
+      <label class="form-label">Title (optional)
+        <input class="form-control" name="title">
+      </label>
+    </div>
+    <button class="btn btn-primary" type="submit">Create game</button>
+  </form>
+  <form id="aigdk-open-game" hidden>
+    <div class="viz-controls">
+      <label class="form-label"><span id="aigdk-game-label">Game</span>
+        <select class="form-select" name="id" aria-labelledby="aigdk-game-label" required>
+          <option value="" disabled selected>Choose a game</option>
+          <!-- GAME_OPTIONS -->
+        </select>
+      </label>
+    </div>
+    <button class="btn btn-primary" type="submit">Open game</button>
+  </form>
+  <p class="text-small" role="status" data-status></p>
+</section>
+
+<style>
+  #aigdk-launcher, #aigdk-launcher form { display: grid; gap: calc(var(--font-size-base, 1rem) * .5); }
+  #aigdk-launcher h2 { display: flex; align-items: center; gap: calc(var(--font-size-base, 1rem) * .5); }
+  #aigdk-launcher form > button { justify-self: start; }
+  #aigdk-launcher [hidden], #aigdk-launcher [data-status]:empty { display: none; }
+  #aigdk-launcher [data-status] { overflow-wrap: anywhere; }
+</style>
+
+<script>
+  (() => {
+    const panel = document.getElementById('aigdk-launcher');
+    const create = panel.querySelector('#aigdk-new-game');
+    const open = panel.querySelector('#aigdk-open-game');
+    const status = panel.querySelector('[data-status]');
+    const buttons = [...panel.querySelectorAll('button[aria-controls]')];
+    const newId = create.elements.namedItem('id');
+    const gameSelect = open.elements.namedItem('id');
+    const existing = new Set([...gameSelect.options].map(option => option.value));
+    let sending = false;
+
+    for (const button of buttons) {
+      button.addEventListener('click', () => {
+        const show = button.getAttribute('aria-expanded') === 'false';
+        for (const control of buttons) {
+          const form = document.getElementById(control.getAttribute('aria-controls'));
+          const expanded = show && control === button;
+          control.setAttribute('aria-expanded', String(expanded));
+          form.hidden = !expanded;
+          if (expanded) form.elements.namedItem('id').focus();
+        }
+        status.textContent = '';
+      });
+    }
+
+    function validateId() {
+      const id = newId.value;
+      let message = '';
+      if (existing.has(id)) message = 'That game ID is already in use.';
+      else if (/^(?:con|prn|aux|nul|com[0-9]|lpt[0-9])$/.test(id)) message = 'Choose another game ID.';
+      else if (newId.validity.patternMismatch) message = 'Use lowercase letters, digits, and single hyphens. Start with a letter.';
+      newId.setCustomValidity(message);
+    }
+    newId.addEventListener('input', validateId);
+
+    async function send(button, title, prompt, fallback) {
+      if (sending) return;
+      status.textContent = '';
+      sending = true;
+      button.disabled = true;
+      try {
+        if (typeof window.openai?.sendFollowUpMessage !== 'function') throw new Error('Chat action unavailable');
+        await window.openai.sendFollowUpMessage({ prompt, title });
+      } catch {
+        status.textContent = 'Type in chat: ' + fallback;
+      } finally {
+        sending = false;
+        button.disabled = false;
+      }
+    }
+
+    panel.querySelector('[data-open-studio]').addEventListener('click', (event) => {
+      void send(event.currentTarget, 'Open Studio', 'Open AIGDK Studio in the Codex sidebar.', 'Open Studio.');
+    });
+
+    create.addEventListener('submit', (event) => {
+      event.preventDefault();
+      validateId();
+      if (!create.reportValidity()) return;
+      const id = newId.value;
+      const title = create.elements.namedItem('title').value.trim() || id;
+      const fallback = 'Create an empty AIGDK game with ID ' + id + ' and title ' + JSON.stringify(title) + '.';
+      void send(event.submitter, 'Create game', 'AIGDK launcher: create ' + JSON.stringify({ id, title }), fallback);
+    });
+
+    open.addEventListener('submit', (event) => {
+      event.preventDefault();
+      const id = gameSelect.value;
+      if (!id || !existing.has(id)) return;
+      void send(event.submitter, 'Open game', 'AIGDK launcher: open ' + JSON.stringify({ id }),
+        'Work on the existing AIGDK game ' + id + '.');
+    });
+  })();
+</script>

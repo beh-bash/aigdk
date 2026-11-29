@@ -24,6 +24,7 @@ test('creates an empty workspace and protects a game with the same ID', async ()
   expect(JSON.parse(await readFile(join(project, 'content/assets.json'), 'utf8'))).toEqual([]);
   const manifest = JSON.parse(await readFile(join(project, 'package.json'), 'utf8'));
   expect(manifest.name).toBe(`@aigdk-game/${id}`);
+  expect(manifest.scripts.dev).toBe(`pnpm --workspace-root game:dev ${id}`);
   expect(manifest.dependencies['@aigdk/ui']).toBe('workspace:*');
   expect(manifest.dependencies['@aigdk/devkit']).toBeUndefined();
 });
