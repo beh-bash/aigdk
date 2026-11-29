@@ -1,0 +1,22 @@
+{
+  "name": "aigdk",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@12.18.0",
+  "engines": { "node": ">=24" },
+  "scripts": {
+    "game:create": "node devkit/src/cli.ts create",
+    "game:dev": "node devkit/src/cli.ts dev",
+    "game:validate": "node devkit/src/cli.ts validate",
+    "game:test": "node devkit/src/cli.ts test",
+    "game:build": "node devkit/src/cli.ts build",
+    "game:export": "node devkit/src/cli.ts export",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "@types/node": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  }
+}

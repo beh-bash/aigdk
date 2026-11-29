@@ -1,0 +1,4 @@
+* text=auto eol=lf
+# Store approved production masters and references under these directories.
+**/assets/masters/** filter=lfs diff=lfs merge=lfs -text
+**/assets/references/** filter=lfs diff=lfs merge=lfs -text

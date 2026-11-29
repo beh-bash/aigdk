@@ -1,0 +1,15 @@
+node_modules/
+dist/
+exports/
+coverage/
+.vite/
+.cache/
+.aigdk-export-*/
+scratch/
+generations/
+rejected/
+*.local
+.env
+.env.*
+!.env.example
+*.log

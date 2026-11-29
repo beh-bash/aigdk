@@ -1,0 +1,11 @@
+{
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": { "types": ["node"] },
+  "include": [
+    "packages/*/src",
+    "devkit/src",
+    "games/*/src",
+    "games/*/vite.config.ts",
+    "vitest.config.ts"
+  ]
+}
