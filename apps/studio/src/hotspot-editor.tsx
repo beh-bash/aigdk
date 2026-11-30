@@ -3,7 +3,8 @@ import { createPortal } from 'react-dom';
 import type { SceneManifest } from '@aigdk/schemas';
 import { interactionRecord } from '@aigdk/schemas';
 import { Button } from './button.tsx';
-import { Input, NativeSelect, Textarea } from './form-controls.tsx';
+import { Input, Textarea } from './form-controls.tsx';
+import { SelectField } from './select.tsx';
 import { MousePointer, Pencil, Save, Scan } from './studio-icons.tsx';
 import { ErrorAlert, Spinner } from './studio-feedback.tsx';
 import { CanvasViewport, useCanvasZoom } from './canvas-viewport.tsx';
@@ -209,13 +210,10 @@ export function HotspotEditor({ game, scene, variant, selected, choose, onSave, 
           onChange={(event) => setDraft({ ...draft, next: { ...draft.next, label: event.target.value } })} /></label>
         <label>Hotspot ID<Input required pattern="[a-z][a-z0-9]*(?:-[a-z0-9]+)*" maxLength={64} readOnly={!!draft.previous}
           value={draft.next.id} onChange={(event) => setDraft({ ...draft, next: { ...draft.next, id: event.target.value } })} /></label>
-        <label>Prop<NativeSelect value={draft.next.propId ?? ''} onChange={(event) => {
+        <SelectField label="Prop" value={draft.next.propId ?? ''} onValueChange={(value) => {
           const { propId: _, ...next } = draft.next;
-          setDraft({ ...draft, next: event.target.value ? { ...next, propId: event.target.value } : next });
-        }}>
-          <option value="">None</option>
-          {scene.props.map(({ id, label }) => <option key={id} value={id}>{label}</option>)}
-        </NativeSelect></label>
+          setDraft({ ...draft, next: value ? { ...next, propId: value } : next });
+        }} options={[{ value: '', label: 'None' }, ...scene.props.map(({ id, label }) => ({ value: id, label }))]} />
         <label>Interaction <Textarea name="interaction" rows={4} spellCheck={false} className="content-json"
           placeholder="Optional interaction JSON" defaultValue={draft.previous?.interaction ? JSON.stringify(draft.previous.interaction, null, 2) : ''} /></label>
         <div className="bounds-fields">

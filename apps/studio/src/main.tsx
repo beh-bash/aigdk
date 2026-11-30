@@ -13,7 +13,7 @@ import { AppearanceMenu } from './appearance.tsx';
 import { AssetNavigator, assetTitle, type AssetSelection } from './asset-navigator.tsx';
 import { Button, buttonVariants } from './button.tsx';
 import { CanvasViewport, useCanvasZoom } from './canvas-viewport.tsx';
-import { NativeSelect } from './form-controls.tsx';
+import { SelectField } from './select.tsx';
 import { ContentNavigator, ContentWorkspace, sceneRecordLinks } from './content-workspace.tsx';
 import { HotspotEditor } from './hotspot-editor.tsx';
 import { IconButton } from './icon-button.tsx';
@@ -563,9 +563,7 @@ function AssetDelivery({ gameId, asset, saved }: {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   return <div className="mb-3">
-    <label className="grid gap-1 text-xs font-medium">Game delivery
-    <NativeSelect className="h-7" value={asset.delivery} disabled={saving} onChange={async (event) => {
-      const delivery = event.currentTarget.value;
+    <SelectField label="Game delivery" triggerClassName="h-7" value={asset.delivery} disabled={saving} onValueChange={async (delivery) => {
       setSaving(true);
       setError('');
       try {
@@ -575,11 +573,11 @@ function AssetDelivery({ gameId, asset, saved }: {
       } catch (failure) {
         setError(failure instanceof Error ? failure.message : 'Could not update game delivery.');
       } finally { setSaving(false); }
-    }}>
-      <option value="auto">Automatic</option>
-      {asset.kind === 'image' && <option value="lossless">Lossless</option>}
-      <option value="original">Original file</option>
-    </NativeSelect></label>
+    }} options={[
+      { value: 'auto', label: 'Automatic' },
+      ...(asset.kind === 'image' ? [{ value: 'lossless', label: 'Lossless' }] : []),
+      { value: 'original', label: 'Original file' },
+    ]} />
     {error && <p className="problem" role="alert">{error}</p>}
   </div>;
 }

@@ -4,7 +4,8 @@ import type { ContentRecord, GameEffect } from '@aigdk/schemas';
 import type { GameInspection } from './contracts.ts';
 import { Button } from './button.tsx';
 import { IconButton } from './icon-button.tsx';
-import { Input, NativeSelect, Textarea } from './form-controls.tsx';
+import { Input, Textarea } from './form-controls.tsx';
+import { SelectField } from './select.tsx';
 
 type Line = Extract<ContentRecord, { kind: 'dialogue' }>['lines'][number];
 type Visual = ContentRecord['variants'][number];
@@ -26,10 +27,9 @@ export function VariantsEditor({ assets, value = [], label = 'Visual variants', 
     {variants.map((variant, index) => <div className="content-field-row" key={index}>
       <label>Variant ID<Input required value={variant.id} onChange={(event) => change(index, { id: event.target.value })} /></label>
       <label>Label<Input required value={variant.label} onChange={(event) => change(index, { label: event.target.value })} /></label>
-      <label>Image<NativeSelect aria-label="Image" required value={variant.assetId} onChange={(event) => change(index, { assetId: event.target.value })}>
-        <option value="">Choose image</option>
-        {images.map(({ id, title }) => <option value={id} key={id}>{title ?? id}</option>)}
-      </NativeSelect></label>
+      <SelectField label="Image" required placeholder="Choose image" value={variant.assetId || null}
+        onValueChange={(assetId) => change(index, { assetId })}
+        options={images.map(({ id, title }) => ({ value: id, label: title ?? id }))} />
       <IconButton size="icon-sm" variant="destructive" label={`Remove variant ${index + 1}`}
         onClick={() => setVariants((current) => current.filter((_, i) => index !== i))}><Trash2 aria-hidden="true" /></IconButton>
     </div>)}
@@ -66,49 +66,43 @@ export function DialogueEditor({ game, value = [] }: { game: GameInspection; val
       <summary>{line.id}{line.text && ' · ' + line.text.slice(0, 70)}</summary>
       <div className="content-field-row">
         <label>Line ID<Input required value={line.id} onChange={(event) => change(index, { id: event.target.value })} /></label>
-        <label>Speaker<NativeSelect value={line.speakerId ?? ''} onChange={(event) => change(index, { speakerId: event.target.value || undefined })}>
-          <option value="">Narration</option>
-          {speakers.map(({ id, title }) => <option key={id} value={id}>{title}</option>)}
-        </NativeSelect></label>
-        <label>Voice clip<NativeSelect value={line.voiceId ?? ''} onChange={(event) => change(index, { voiceId: event.target.value || undefined })}>
-          <option value="">None</option>
-          {voices.map(({ id, title }) => <option key={id} value={id}>{title ?? id}</option>)}
-        </NativeSelect></label>
+        <SelectField label="Speaker" value={line.speakerId ?? ''}
+          onValueChange={(value) => change(index, { speakerId: value || undefined })}
+          options={[{ value: '', label: 'Narration' }, ...speakers.map(({ id, title }) => ({ value: id, label: title }))]} />
+        <SelectField label="Voice clip" value={line.voiceId ?? ''}
+          onValueChange={(value) => change(index, { voiceId: value || undefined })}
+          options={[{ value: '', label: 'None' }, ...voices.map(({ id, title }) => ({ value: id, label: title ?? id }))]} />
       </div>
       <label>Line text<Textarea required rows={2} value={line.text} onChange={(event) => change(index, { text: event.target.value })} /></label>
       <div className="content-field-row">{positions.map((position) => {
         const portrait = line.portraits.find((entry) => entry.position === position);
         const variants = actors.find(({ id }) => id === portrait?.actorId)?.variants ?? [];
         return <div key={position}>
-          <label>{position[0]!.toUpperCase() + position.slice(1)} portrait<NativeSelect value={portrait?.actorId ?? ''}
-            onChange={(event) => changePortrait(position, event.target.value)}>
-            <option value="">Empty</option>
-            {actors.map(({ id, title }) => <option key={id} value={id}>{title}</option>)}
-          </NativeSelect></label>
-          {portrait && <label>Pose<NativeSelect value={portrait.variantId ?? ''} onChange={(event) =>
-            changePortrait(position, portrait.actorId, event.target.value || undefined)}>
-            <option value="">Current look</option>
-            {variants.map(({ id, label }) => <option key={id} value={id}>{label}</option>)}
-          </NativeSelect></label>}
+          <SelectField label={position[0]!.toUpperCase() + position.slice(1) + ' portrait'} value={portrait?.actorId ?? ''}
+            onValueChange={(value) => changePortrait(position, value)}
+            options={[{ value: '', label: 'Empty' }, ...actors.map(({ id, title }) => ({ value: id, label: title }))]} />
+          {portrait && <SelectField label="Pose" value={portrait.variantId ?? ''}
+            onValueChange={(value) => changePortrait(position, portrait.actorId, value || undefined)}
+            options={[{ value: '', label: 'Current look' }, ...variants.map(({ id, label }) => ({ value: id, label }))]} />}
         </div>;
       })}</div>
-      <label>Next line<NativeSelect disabled={line.choices.length > 0} value={line.next ?? ''}
-        onChange={(event) => change(index, { next: event.target.value || undefined })}>
-        <option value="">Follow line order</option>{lines.map(({ id }, i) => <option value={id} key={i}>{id}</option>)}
-      </NativeSelect></label>
+      <SelectField label="Next line" disabled={line.choices.length > 0} value={line.next ?? ''}
+        onValueChange={(value) => change(index, { next: value || undefined })}
+        options={[{ value: '', label: 'Follow line order' }, ...lines.map(({ id }) => ({ value: id, label: id }))]} />
       {line.choices.map((choice, choiceIndex) => <div className="content-fields" key={choiceIndex}>
         <div className="content-field-row">
           <label>Choice ID<Input required value={choice.id} onChange={(event) => changeChoice(choiceIndex, { id: event.target.value })} /></label>
           <label>Choice text<Input required value={choice.text} onChange={(event) => changeChoice(choiceIndex, { text: event.target.value })} /></label>
-          <label>Next line or encounter<NativeSelect value={choice.encounterId ? 'encounter:' + choice.encounterId : choice.next ? 'line:' + choice.next : ''}
-            onChange={(event) => {
-              const [kind, id] = event.target.value.split(':');
+          <SelectField label="Next line or encounter"
+            value={choice.encounterId ? 'encounter:' + choice.encounterId : choice.next ? 'line:' + choice.next : ''}
+            onValueChange={(value) => {
+              const [kind, id] = value.split(':');
               changeChoice(choiceIndex, { next: kind === 'line' ? id : undefined, encounterId: kind === 'encounter' ? id : undefined });
-            }}>
-            <option value="">End dialogue</option>
-            <optgroup label="Lines">{lines.map(({ id }, i) => <option key={i} value={'line:' + id}>{id}</option>)}</optgroup>
-            <optgroup label="Encounters">{encounters.map(({ id, title }) => <option key={id} value={'encounter:' + id}>{title}</option>)}</optgroup>
-          </NativeSelect></label>
+            }} options={[
+              { value: '', label: 'End dialogue' },
+              { label: 'Lines', options: lines.map(({ id }) => ({ value: 'line:' + id, label: id })) },
+              { label: 'Encounters', options: encounters.map(({ id, title }) => ({ value: 'encounter:' + id, label: title })) },
+            ]} />
           <IconButton variant="destructive" size="icon-sm" label={`Remove choice ${choiceIndex + 1}`}
             onClick={() => change(index, { choices: line.choices.filter((_, i) => i !== choiceIndex) })}><Trash2 aria-hidden="true" /></IconButton>
         </div>

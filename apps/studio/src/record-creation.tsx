@@ -2,7 +2,8 @@ import { useRef, useState } from 'react';
 import { Sparkles, Upload } from './studio-icons.tsx';
 import type { AssetManifest, SceneManifest } from '@aigdk/schemas';
 import { Button } from './button.tsx';
-import { Input, NativeSelect, Textarea } from './form-controls.tsx';
+import { Input, Textarea } from './form-controls.tsx';
+import { SelectField } from './select.tsx';
 import { ErrorAlert, Spinner } from './studio-feedback.tsx';
 import { studioPost, studioUpload } from './studio-api.ts';
 import { StudioDialog } from './studio-dialog.tsx';
@@ -55,7 +56,8 @@ export function CreateRecord({ kind, gameId, close, created, assetKind }: {
         <Input name="id" required maxLength={64} placeholder="kebab-case" pattern="[a-z][a-z0-9]*(?:-[a-z0-9]+)*" />
       </label>
       {kind === 'scene' ? <label>Group<Input name="group" maxLength={80} /></label>
-        : <label>Asset type<NativeSelect name="type" defaultValue={assetKind}><option value="image">Image</option><option value="audio">Audio</option></NativeSelect></label>}
+        : <SelectField label="Asset type" name="type" defaultValue={assetKind}
+          options={[{ value: 'image', label: 'Image' }, { value: 'audio', label: 'Audio' }]} />}
       <label>{kind === 'scene' ? 'Summary' : 'Description'}<Textarea name="notes" rows={3} maxLength={2000} required={kind === 'scene'} /></label>
       {error && <ErrorAlert>{error}</ErrorAlert>}
       <div className="hotspot-list">

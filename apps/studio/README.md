@@ -10,6 +10,10 @@ Use **Inspector** to edit the selected scene’s title, summary, group, and asse
 
 **Settings → Appearance** lets you switch between Vega, Nova, Maia, Lyra, Mira, Luma, Sera, and Rhea, and choose a base color and accent independently. Light, Dark, and System apply to the workspace, including the scene graph. Studio defaults to Lyra, Neutral for both colors, Geist Mono for body text, JetBrains Mono for headings, and Lucide icons. Studio remembers your choices in your browser.
 
+**Workspace layout** defaults to **Docked**. **Islands** adds space between the workspace panels and uses the selected style's surface radius.
+
+The **High contrast** base color uses pure black surfaces in dark mode and pure white surfaces in light mode, with stronger dividers and focus rings.
+
 1. Choose a scene in the sidebar to open its canvas. Canvas opens fitted to the available space and shows the actual zoom ratio. Click the percentage to reset to 100%, where the scene is 1080 pixels tall. Use **Fit canvas** to return to the fitted view. Drag the background to pan. Use **New hotspot** or **New polygon** in Inspector. For a polygon, click each vertex, finish the polygon, then drag the handles to refine it. Studio writes normalized geometry to the game's `content/scenes.json`.
 2. Select the hotspot and send a request in **Codex**. The context chip shows what Studio will send with your message. The selected game is always included. Ask Codex to implement the interaction, then review the resulting project changes.
 3. Use **Playtest** in the left rail to start or reuse that game's development server and open the game in a new browser tab. While it runs, the rail offers **Stop playtest** and **Open playtest tab**. Studio and the CLI share the same per-game server lock.

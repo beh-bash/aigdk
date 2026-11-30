@@ -2,8 +2,9 @@ import { useEffect, useRef, useState } from 'react';
 import { Plus, RotateCcw, Save, Trash2 } from './studio-icons.tsx';
 import type { SceneDetails, SceneManifest } from '@aigdk/schemas';
 import { Button } from './button.tsx';
-import { Input, NativeSelect, Textarea } from './form-controls.tsx';
+import { Input, Textarea } from './form-controls.tsx';
 import { IconButton } from './icon-button.tsx';
+import { SelectField } from './select.tsx';
 import { ErrorAlert, Spinner } from './studio-feedback.tsx';
 import { VariantsEditor } from './content-fields.tsx';
 import type { GameInspection } from './contracts.ts';
@@ -23,6 +24,7 @@ export function SceneInspector({ game, scene, referenceIndex, onSave }: {
   const current = { title, summary, group, references, locationId, backgroundAssetId, actors, props, onEnter, variants };
   const details = draft?.next ?? current;
   const assets = game.assets ?? [];
+  const assetOptions = assets.map(({ id }) => ({ value: id, label: id }));
 
   useEffect(() => {
     focusedReference.current?.scrollIntoView({ block: 'nearest' });
@@ -74,16 +76,14 @@ export function SceneInspector({ game, scene, referenceIndex, onSave }: {
         onChange={(event) => change({ ...details, summary: event.target.value })} /></label>
       <label>Group<Input maxLength={80} placeholder="Ungrouped" value={details.group ?? ''}
         onChange={(event) => change({ ...details, group: event.target.value })} /></label>
-      <label>Location<NativeSelect value={details.locationId ?? ''} onChange={(event) =>
-        change({ ...details, locationId: event.target.value || undefined })}>
-        <option value="">None</option>
-        {game.catalog?.filter(({ kind }) => kind === 'location').map(({ id, title }) => <option key={id} value={id}>{title}</option>)}
-      </NativeSelect></label>
-      <label>Default background<NativeSelect value={details.backgroundAssetId ?? ''} onChange={(event) =>
-        change({ ...details, backgroundAssetId: event.target.value || undefined })}>
-        <option value="">First scene reference</option>
-        {assets.filter(({ kind }) => kind === 'image').map(({ id, title }) => <option key={id} value={id}>{title ?? id}</option>)}
-      </NativeSelect></label>
+      <SelectField label="Location" value={details.locationId ?? ''}
+        onValueChange={(value) => change({ ...details, locationId: value || undefined })}
+        options={[{ value: '', label: 'None' },
+          ...(game.catalog ?? []).filter(({ kind }) => kind === 'location').map(({ id, title }) => ({ value: id, label: title }))]} />
+      <SelectField label="Default background" value={details.backgroundAssetId ?? ''}
+        onValueChange={(value) => change({ ...details, backgroundAssetId: value || undefined })}
+        options={[{ value: '', label: 'First scene reference' },
+          ...assets.filter(({ kind }) => kind === 'image').map(({ id, title }) => ({ value: id, label: title ?? id }))]} />
       <details className="scene-details"><summary>Actors, props, variants, and cues</summary>
         <VariantsEditor assets={game.assets} value={variants} label="Scene variants" name="Scene variants" key={JSON.stringify(variants)} />
         {([['Actors', actors], ['Props', props], ['Entry effects', onEnter]] as const).map(([label, value]) =>
@@ -100,13 +100,11 @@ export function SceneInspector({ game, scene, referenceIndex, onSave }: {
           <div className="reference-row" key={index} data-focused={referenceIndex === index}
             ref={referenceIndex === index ? focusedReference : undefined}>
             <div>
-              <label>Asset<NativeSelect required value={reference.assetId}
-                onChange={(event) => changeReference(index, { assetId: event.target.value })}>
-                <option value="">Select an asset</option>
-                {reference.assetId && !assets.some(({ id }) => id === reference.assetId) &&
-                  <option value={reference.assetId}>{reference.assetId} (missing)</option>}
-                {assets.map(({ id }) => <option key={id} value={id}>{id}</option>)}
-              </NativeSelect></label>
+              <SelectField label="Asset" required placeholder="Select an asset" value={reference.assetId || null}
+                onValueChange={(assetId) => changeReference(index, { assetId })}
+                options={reference.assetId && !assets.some(({ id }) => id === reference.assetId)
+                  ? [{ value: reference.assetId, label: reference.assetId + ' (missing)' }, ...assetOptions]
+                  : assetOptions} />
               <label>Role<Input required value={reference.role}
                 onChange={(event) => changeReference(index, { role: event.target.value })} /></label>
             </div>

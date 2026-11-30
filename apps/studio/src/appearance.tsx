@@ -2,7 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { Tabs } from '@base-ui/react/tabs';
 import { useShallow } from 'zustand/react/shallow';
 import { Monitor, Moon, Palette, Settings, Sun } from './studio-icons.tsx';
-import { baseColors, iconLibraries, modes, styles, themes, useAppearance, type Appearance, type IconLibrary } from './appearance-store.ts';
+import { baseColors, iconLibraries, layouts, modes, styles, themes, useAppearance, type Appearance, type IconLibrary } from './appearance-store.ts';
 import { fonts, loadStudioFont, type StudioFont } from './studio-fonts.ts';
 import { Button } from './button.tsx';
 import { ScrollArea } from './scroll-area.tsx';
@@ -14,7 +14,7 @@ const fontOptions = Object.keys(fonts) as StudioFont[];
 
 function AppearanceEffects() {
   const effective = useAppearance(useShallow(({ appearance, preview }) => ({ ...appearance, ...preview })));
-  const { mode, baseColor, theme, style, font, fontHeading } = effective;
+  const { mode, baseColor, theme, style, layout, font, fontHeading } = effective;
 
   useEffect(() => {
     const root = document.documentElement;
@@ -32,13 +32,14 @@ function AppearanceEffects() {
     root.dataset.baseColor = baseColor;
     root.dataset.accentTheme = theme;
     root.dataset.studioStyle = style;
+    root.dataset.workspaceLayout = layout;
     root.dataset.studioFont = font;
     root.dataset.studioHeadingFont = fontHeading;
     root.style.setProperty('--appearance-font', fonts[font].family);
     root.style.setProperty('--appearance-heading-font', fontHeading === 'inherit' ? '' : fonts[fontHeading].family);
     loadStudioFont(font);
     if (fontHeading !== 'inherit') loadStudioFont(fontHeading);
-  }, [baseColor, theme, style, font, fontHeading]);
+  }, [baseColor, theme, style, layout, font, fontHeading]);
 
   return null;
 }
@@ -71,6 +72,7 @@ export function AppearanceMenu() {
         <ScrollArea className="settings-scroll" horizontal={false} viewport={{ 'aria-label': 'Settings content' }}>
           <Tabs.Panel value="appearance" className="settings-fields">
             <Preference label="Style" options={styles} {...field('style')} />
+            <Preference label="Workspace layout" options={layouts} {...field('layout')} />
             <Preference label="Base color" options={baseColors} {...field('baseColor')} />
             <Preference label="Theme color" options={themes} {...field('theme')} marker={(value) =>
               <span aria-hidden="true" className="size-3.5 shrink-0 border border-border bg-(--accent)" data-accent-swatch={value} />} />
@@ -114,5 +116,5 @@ function Preference<T extends string>({ label, value, options, labelFor = capita
 }
 
 function capitalize(value: string) {
-  return value.charAt(0).toUpperCase() + value.slice(1);
+  return value.charAt(0).toUpperCase() + value.slice(1).replaceAll('-', ' ');
 }

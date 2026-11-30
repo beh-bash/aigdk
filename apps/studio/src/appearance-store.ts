@@ -4,7 +4,8 @@ import { fonts, type StudioFont } from './studio-fonts.ts';
 export const modes = ['system', 'light', 'dark'] as const;
 // Public options from the shadcn preset registry.
 export const styles = ['vega', 'nova', 'maia', 'lyra', 'mira', 'luma', 'sera', 'rhea'] as const;
-export const baseColors = ['neutral', 'stone', 'zinc', 'mauve', 'olive', 'mist', 'taupe'] as const;
+export const layouts = ['docked', 'islands'] as const;
+export const baseColors = ['neutral', 'stone', 'zinc', 'mauve', 'olive', 'mist', 'taupe', 'high-contrast'] as const;
 export const themes = ['neutral', 'amber', 'blue', 'cyan', 'emerald', 'fuchsia', 'green', 'indigo', 'lime',
   'orange', 'pink', 'purple', 'red', 'rose', 'sky', 'teal', 'violet', 'yellow'] as const;
 export const iconLibraries = {
@@ -19,13 +20,14 @@ export type Appearance = {
   baseColor: (typeof baseColors)[number];
   theme: (typeof themes)[number];
   style: (typeof styles)[number];
+  layout: (typeof layouts)[number];
   iconLibrary: IconLibrary;
   font: StudioFont;
   fontHeading: 'inherit' | StudioFont;
 };
 
 const defaults: Appearance = {
-  mode: 'system', baseColor: 'neutral', theme: 'neutral', style: 'lyra', iconLibrary: 'lucide',
+  mode: 'system', baseColor: 'neutral', theme: 'neutral', style: 'lyra', layout: 'docked', iconLibrary: 'lucide',
   font: 'geist-mono', fontHeading: 'jetbrains-mono',
 };
 
@@ -35,6 +37,7 @@ function readAppearance(): Appearance {
     return {
       mode: modes.find((mode) => mode === saved?.mode) ?? defaults.mode,
       style: styles.find((style) => style === saved?.style) ?? (String(saved?.style) === 'soft' ? 'maia' : defaults.style),
+      layout: layouts.find((layout) => layout === saved?.layout) ?? defaults.layout,
       baseColor: baseColors.find((baseColor) => baseColor === saved?.baseColor) ?? defaults.baseColor,
       theme: themes.find((theme) => theme === (saved?.theme ?? saved?.palette)) ?? defaults.theme,
       iconLibrary: (Object.keys(iconLibraries) as IconLibrary[]).find((library) => library === saved?.iconLibrary) ?? defaults.iconLibrary,

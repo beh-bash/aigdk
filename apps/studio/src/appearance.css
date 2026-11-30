@@ -62,6 +62,18 @@
   --control-line: light-dark(oklch(0.922 0.005 34.3), oklch(1 0 0 / 15%));
   --hover: light-dark(oklch(0.96 0.002 17.2), oklch(0.268 0.011 36.5));
 }
+/* Studio base for displays and workflows that benefit from maximum surface contrast. */
+:root[data-base-color="high-contrast"] {
+  --canvas: light-dark(#fff, #000);
+  --panel: var(--canvas);
+  --text: light-dark(#000, #fff);
+  --muted: light-dark(#404040, #ccc);
+  --line: #767676;
+  --control-line: var(--line);
+  --hover: light-dark(#ededed, #242424);
+  --focus: var(--text);
+  --workspace-island-outline: 1px solid var(--line);
+}
 :root[data-accent-theme="neutral"], [data-accent-swatch="neutral"] {
   --accent: light-dark(oklch(0.205 0 0), oklch(0.922 0 0));
   --accent-text: light-dark(oklch(0.985 0 0), oklch(0.205 0 0));

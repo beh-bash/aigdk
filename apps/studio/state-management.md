@@ -5,7 +5,7 @@ Studio uses Zustand for client state shared across views and for the state of a 
 | Owner | State |
 | --- | --- |
 | [Workspace store](src/studio-store.ts) | Active project, selected scene, variant and hotspot, asset and reference selection, panels, creation and playtest state, the latest workspace snapshot, and handoffs to chat. |
-| [Appearance store](src/appearance-store.ts) | Style, base color, accent, mode, font, and icon library. |
+| [Appearance store](src/appearance-store.ts) | Style, workspace layout, base color, accent, mode, font, and icon library. |
 | [Chat store](src/chat-store.ts) | Selected thread, current transcript view, composer draft, and turn and history status. Studio creates a fresh store for each mounted game chat. |
 | Components and browser APIs | Form drafts before save, pointer gestures, pan and zoom, popover visibility, DOM refs, and request cancellation. |
 
