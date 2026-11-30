@@ -2,11 +2,12 @@ import { randomUUID } from 'node:crypto';
 import { cp, lstat, mkdir, open, readFile, readdir, realpath, rename, rm, writeFile } from 'node:fs/promises';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { assetManifest, gameId, gameManifest, sceneDetails, sceneManifest } from '@aigdk/schemas';
-import type { AssetManifest, GameManifest, ProjectDiagnostic, SceneDetails, SceneManifest } from '@aigdk/schemas';
+import { assetManifest, contentCatalog, gameId, gameManifest, sceneDetails, sceneManifest } from '@aigdk/schemas';
+import type { AssetManifest, ContentCatalog, ContentRecord, GameManifest, ProjectDiagnostic, SceneDetails, SceneManifest } from '@aigdk/schemas';
 import type { ZodType } from 'zod';
 import { getVisualLook, visualDirection } from './visual-look.ts';
 import type { VisualDirection } from './visual-look.ts';
+import { contentDiagnostics } from './content-diagnostics.ts';
 
 const template = fileURLToPath(new URL('../templates/game/', import.meta.url));
 
@@ -98,6 +99,53 @@ async function readScenes(directory: string): Promise<SceneManifest> {
   return exists ? readManifest(directory, file, sceneManifest) : [];
 }
 
+const catalogPath = 'content/catalog.json';
+
+async function readCatalog(directory: string): Promise<ContentCatalog> {
+  const exists = await lstat(join(directory, catalogPath)).catch((error: NodeJS.ErrnoException) => {
+    if (error.code === 'ENOENT') return undefined;
+    throw error;
+  });
+  return exists ? readManifest(directory, catalogPath, contentCatalog) : [];
+}
+
+export async function saveContentRecord(repository: string, game: string, record: ContentRecord, previous: ContentRecord | null) {
+  const directory = await existingGameDirectory(repository, game);
+  const path = join(directory, catalogPath);
+  const folder = dirname(path);
+  if (relative(folder, await realpath(folder)) !== '' || !(await lstat(folder)).isDirectory()) {
+    throw new Error('Expected a game content directory.');
+  }
+  const original = await readFile(path, 'utf8').catch((error: NodeJS.ErrnoException) => {
+    if (error.code === 'ENOENT') return undefined;
+    throw error;
+  });
+  if (original !== undefined && (relative(path, await resolveGameFile(directory, catalogPath)) !== '' || (await lstat(path)).nlink !== 1)) {
+    throw new Error('Expected a regular content catalog.');
+  }
+  const current = original === undefined ? [] : contentCatalog.parse(JSON.parse(original));
+  const existing = current.find(({ id }) => id === record.id);
+  if (JSON.stringify(existing ?? null) !== JSON.stringify(previous) || (existing && existing.kind !== record.kind)) return null;
+  const next = contentCatalog.parse(existing ? current.map((entry) => entry.id === record.id ? record : entry) : [...current, record]);
+  const scenes = await readScenes(directory);
+  const assets = await readManifest(directory, 'content/assets.json', assetManifest);
+  checkNewLinks(contentDiagnostics(current, scenes, assets), contentDiagnostics(next, scenes, assets));
+  if (original !== undefined) return await replaceManifest(path, original, next) ? next : null;
+  try {
+    await writeFile(path, json(next), { flag: 'wx' });
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'EEXIST') return null;
+    throw error;
+  }
+  return next;
+}
+
+function checkNewLinks(before: ProjectDiagnostic[], after: ProjectDiagnostic[]) {
+  const existing = new Set(before.map((issue) => JSON.stringify(issue)));
+  const issue = after.find((entry) => !existing.has(JSON.stringify(entry)));
+  if (issue) throw new Error(issue.message);
+}
+
 type Hotspot = SceneManifest[number]['hotspots'][number];
 type Asset = AssetManifest[number];
 
@@ -106,6 +154,15 @@ export async function addAsset(repository: string, id: string, asset: Asset): Pr
   const { file, original, assets } = await editableAssets(directory);
   if (assets.some(({ id }) => id === asset.id)) return null;
   const next = assetManifest.parse([...assets, asset]);
+  return await replaceManifest(file, original, next) ? next : null;
+}
+
+export async function setAssetDelivery(repository: string, id: string, assetId: string, delivery: NonNullable<Asset['delivery']>) {
+  const directory = await existingGameDirectory(repository, id);
+  const { file, original, assets } = await editableAssets(directory);
+  const asset = assets.find((entry) => entry.id === assetId);
+  if (!asset?.delivery || (delivery === 'lossless' && asset.kind !== 'image')) return null;
+  const next = assetManifest.parse(assets.map((entry) => entry.id === assetId ? { ...entry, delivery } : entry));
   return await replaceManifest(file, original, next) ? next : null;
 }
 
@@ -143,17 +200,17 @@ export async function attachAssetFile(repository: string, game: string, options:
     const existing = assets.find(({ id }) => id === assetId);
     if (!existing) throw new Error('The selected asset is missing.');
     if (existing.kind !== kind) throw new Error('Choose a file that matches the asset type.');
-    if (existing.runtime) throw new Error('This asset already has a runtime file.');
+    if (existing.runtime || existing.delivery) throw new Error('This asset already has media.');
     asset = existing;
   }
-  const runtime = `src/assets/${asset.id}.${extension}`;
-  const sourceDirectory = join(directory, 'src');
-  if (relative(sourceDirectory, await realpath(sourceDirectory)) !== '') throw new Error('Expected a game source folder.');
-  const mediaDirectory = join(sourceDirectory, 'assets');
-  await mkdir(mediaDirectory, { recursive: true });
-  if (relative(mediaDirectory, await realpath(mediaDirectory)) !== '') throw new Error('Expected a game asset folder.');
-  const destination = join(directory, runtime);
-  asset = { ...asset, runtime, provenance: asset.provenance.source === 'Pending creation'
+  const master = `assets/masters/${asset.id}.${extension}`;
+  for (const path of ['assets', 'assets/masters']) {
+    const folder = join(directory, path);
+    await mkdir(folder).catch((error: NodeJS.ErrnoException) => { if (error.code !== 'EEXIST') throw error; });
+    if (!(await lstat(folder)).isDirectory()) throw new Error('Expected a game asset folder.');
+  }
+  const destination = join(directory, master);
+  asset = { ...asset, delivery: 'auto', sourceFiles: [master, ...asset.sourceFiles], provenance: asset.provenance.source === 'Pending creation'
     ? { ...asset.provenance, source: 'Uploaded in Studio' } : asset.provenance };
   const next = assetManifest.parse(sceneId ? [...assets, asset] : assets.map((entry) => entry.id === asset.id ? asset : entry));
   const handle = await open(destination, 'wx');
@@ -167,6 +224,7 @@ export async function attachAssetFile(repository: string, game: string, options:
   }
   if (!sceneId) return { assets: next, asset };
   const scenes = await editScene(repository, game, sceneId, (scene) => {
+    scene.backgroundAssetId = asset.id;
     scene.references.unshift({ assetId: asset.id, role: 'Scene background' });
     return true;
   });
@@ -234,8 +292,9 @@ export async function connectScenes(repository: string, id: string, sourceId: st
 export async function saveSceneDetails(repository: string, id: string, sceneId: string,
   details: SceneDetails, previous: SceneDetails): Promise<SceneManifest | null> {
   return editScene(repository, id, sceneId, async (scene, directory) => {
-    const { title, summary, group, references } = scene;
-    const current = sceneDetails.parse({ title, summary, group, references });
+    const { title, summary, group, references, locationId, backgroundAssetId, actors, onEnter, variants } = scene;
+    const current = sceneDetails.parse({ title, summary, group, references, locationId, backgroundAssetId, actors, onEnter, variants,
+      props: previous.props === undefined && details.props === undefined ? undefined : scene.props });
     if (JSON.stringify(current) !== JSON.stringify(previous)) return false;
     if (JSON.stringify(references) !== JSON.stringify(details.references)) {
       const assets = await readManifest(directory, 'content/assets.json', assetManifest);
@@ -243,8 +302,12 @@ export async function saveSceneDetails(repository: string, id: string, sceneId: 
         throw new Error('Choose references from the game’s asset registry.');
       }
     }
-    Object.assign(scene, details);
-    if (details.group === undefined) delete scene.group;
+    const { props, ...settings } = details;
+    Object.assign(scene, settings);
+    if (props !== undefined) scene.props = props;
+    for (const key of ['group', 'locationId', 'backgroundAssetId', 'actors', 'onEnter', 'variants'] as const) {
+      if (details[key] === undefined) delete scene[key];
+    }
     return true;
   });
 }
@@ -267,8 +330,12 @@ async function updateScenes(repository: string, id: string,
   }
   const original = await readFile(file, 'utf8');
   const scenes = sceneManifest.parse(JSON.parse(original));
+  const before = structuredClone(scenes);
   if (!await edit(scenes, directory)) return null;
   const updated = sceneManifest.parse(scenes);
+  const catalog = await readCatalog(directory);
+  const assets = await readManifest(directory, 'content/assets.json', assetManifest);
+  checkNewLinks(contentDiagnostics(catalog, before, assets), contentDiagnostics(catalog, updated, assets));
   return await replaceManifest(file, original, updated) ? updated : null;
 }
 
@@ -295,10 +362,13 @@ export async function sceneBrief(repository: string, id: string, sceneId: string
   const scene = (await readScenes(directory)).find((record) => record.id === sceneId);
   if (!scene) throw new Error(`Scene "${sceneId}" does not exist in "${id}".`);
   const assets = await readManifest(directory, 'content/assets.json', assetManifest);
+  const catalog = await readCatalog(directory);
   const look = await readGameVisualDirection(repository, id);
   return {
     gameId: id,
     ...scene,
+    location: catalog.find(({ id }) => id === scene.locationId) ?? null,
+    cast: (scene.actors ?? []).map((placement) => ({ ...placement, actor: catalog.find(({ id }) => id === placement.actorId) ?? null })),
     visualDirection: look.direction,
     references: scene.references.map((reference) => ({
       ...reference,
@@ -341,6 +411,7 @@ export async function inspectGame(repository: string, id: string) {
   let game: GameManifest | null = null;
   let assets: AssetManifest | null = null;
   let scenes: SceneManifest | null = null;
+  let catalog: ContentCatalog | null = null;
   try {
     game = await readGame(directory, id);
   } catch (error) {
@@ -353,6 +424,12 @@ export async function inspectGame(repository: string, id: string) {
   }
   try {
     scenes = await readScenes(directory);
+  } catch (error) {
+    diagnostics.push({ message: error instanceof Error ? error.message : String(error) });
+  }
+  try {
+    catalog = await readCatalog(directory);
+    diagnostics.push(...contentDiagnostics(catalog, scenes, assets));
   } catch (error) {
     diagnostics.push({ message: error instanceof Error ? error.message : String(error) });
   }
@@ -399,15 +476,12 @@ export async function inspectGame(repository: string, id: string) {
       if (!fitsScene(x, y, width, height)) {
         diagnostics.push({ message: `Hotspot "${hotspot.id}" must fit within the scene bounds.`, target });
       }
-      if (hotspot.propId && !scene.props.some((prop) => prop.id === hotspot.propId)) {
-        diagnostics.push({ message: `Hotspot "${hotspot.id}" references missing prop "${hotspot.propId}".`, target });
-      }
       if (hotspot.destinationSceneId && !scenes?.some(({ id }) => id === hotspot.destinationSceneId)) {
         diagnostics.push({ message: `Hotspot "${hotspot.id}" links to a missing scene.`, target });
       }
     }
   }
-  return { game, assets, scenes, diagnostics };
+  return { game, assets, scenes, catalog, diagnostics };
 }
 
 export async function validateGame(repository: string, id: string): Promise<GameManifest> {
@@ -426,7 +500,7 @@ async function resolveGameFile(directory: string, path: string): Promise<string>
   return resolved;
 }
 
-async function resolveAssetFile(directory: string, path: string): Promise<string> {
+export async function resolveAssetFile(directory: string, path: string): Promise<string> {
   const resolved = await resolveGameFile(directory, path);
   const file = await open(resolved);
   try {
@@ -441,12 +515,16 @@ async function resolveAssetFile(directory: string, path: string): Promise<string
   return resolved;
 }
 
+export async function readAsset(directory: string, assetId: string) {
+  const assets = await readManifest(directory, 'content/assets.json', assetManifest);
+  return assets.find((entry) => entry.id === assetId);
+}
+
 export async function assetPreviewFile(repository: string, id: string, assetId: string, selectedPath?: string) {
   const directory = await existingGameDirectory(repository, id);
-  const assets = await readManifest(directory, 'content/assets.json', assetManifest);
-  const asset = assets.find((entry) => entry.id === assetId);
+  const asset = await readAsset(directory, assetId);
   if (!asset) return undefined;
-  const path = selectedPath ?? asset.runtime;
+  const path = selectedPath ?? asset.runtime ?? asset.sourceFiles[0];
   if (!path || (path !== asset.runtime && !asset.sourceFiles.includes(path))) return undefined;
   return { kind: asset.kind, path: await resolveAssetFile(directory, path) };
 }

@@ -6,7 +6,7 @@
       "source": "Original Signal Room background generated with OpenAI ImageGen from the game's candid photographic direction.",
       "rights": "Generated for use in Signal Room."
     },
-    "runtime": "src/assets/signal-station.jpg",
+    "delivery": "auto",
     "sourceFiles": [
       "assets/masters/signal-station.png"
     ]
@@ -18,8 +18,10 @@
       "source": "Original short lock sound synthesized for Signal Room.",
       "rights": "Original project audio for use in Signal Room."
     },
-    "runtime": "src/assets/lock-click.wav",
-    "sourceFiles": []
+    "delivery": "original",
+    "sourceFiles": [
+      "assets/masters/lock-click.wav"
+    ]
   },
   {
     "id": "signal-station-open",
@@ -28,7 +30,7 @@
       "source": "ImageGen edit of the approved signal station plate showing the drawer pulled open",
       "rights": "Generated for AIGDK Signal Room"
     },
-    "runtime": "src/assets/signal-station-open.jpg",
+    "delivery": "auto",
     "sourceFiles": [
       "assets/masters/signal-station-open.png"
     ]
@@ -40,7 +42,7 @@
       "source": "ImageGen close-up of the walnut drawer using the approved station plate as a reference",
       "rights": "Generated for AIGDK Signal Room"
     },
-    "runtime": "src/assets/drawer-open.jpg",
+    "delivery": "auto",
     "sourceFiles": [
       "assets/masters/drawer-open.png"
     ]
@@ -52,7 +54,7 @@
       "source": "ImageGen service landing beyond the steel door using the approved station plate as a reference",
       "rights": "Generated for AIGDK Signal Room"
     },
-    "runtime": "src/assets/service-landing.jpg",
+    "delivery": "auto",
     "sourceFiles": [
       "assets/masters/service-landing.png"
     ]
@@ -64,7 +66,7 @@
       "source": "ImageGen isolated brass key with transparent background",
       "rights": "Generated for AIGDK Signal Room"
     },
-    "runtime": "src/assets/brass-key.png",
+    "delivery": "lossless",
     "sourceFiles": [
       "assets/masters/brass-key.png"
     ]

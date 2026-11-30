@@ -2,7 +2,9 @@ import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promi
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, expect, test } from 'vitest';
-import { createGame, inspectGame, readGameVisualDirection, saveHotspot, saveSceneDetails, sceneBrief, validateGame } from './project.ts';
+import sharp from 'sharp';
+import { deliveryFile } from './media.ts';
+import { addScene, attachAssetFile, createGame, inspectGame, readGameVisualDirection, saveHotspot, saveSceneDetails, sceneBrief, validateGame } from './project.ts';
 import { getVisualLook } from './visual-look.ts';
 
 let repository: string;
@@ -28,6 +30,34 @@ test('creates an empty workspace and protects a game with the same ID', async ()
   expect(manifest.scripts.dev).toBe(`pnpm --workspace-root game:dev ${id}`);
   expect(manifest.dependencies['@aigdk/ui']).toBe('workspace:*');
   expect(manifest.dependencies['@aigdk/devkit']).toBeUndefined();
+  expect(manifest.devDependencies['@aigdk/devkit']).toBe('workspace:*');
+});
+
+test('keeps one source record and caches lossless browser media at its original dimensions', async () => {
+  const directory = await createGame(repository, id, 'Media Fixture');
+  await addScene(repository, id, { id: 'room', title: 'Room', summary: 'A room.',
+    entrances: [], props: [], references: [], hotspots: [] });
+  const png = await sharp({ create: { width: 48, height: 24, channels: 4,
+    background: { r: 120, g: 55, b: 30, alpha: 0.5 } } }).png({ compressionLevel: 0 }).toBuffer();
+  const { asset, assets, scenes } = await attachAssetFile(repository, id, {
+    sceneId: 'room', kind: 'image', extension: 'png', data: png,
+  });
+  expect(assets).toEqual([asset]);
+  expect(asset).toMatchObject({ id: 'room-plate', delivery: 'auto', sourceFiles: ['assets/masters/room-plate.png'] });
+  expect(asset.runtime).toBeUndefined();
+  expect(scenes?.[0]?.references[0]?.assetId).toBe(asset.id);
+  const master = join(directory, ...asset.sourceFiles[0]!.split('/'));
+  expect(await readFile(master)).toEqual(png);
+  const outputs = await Promise.all([deliveryFile(directory, asset), deliveryFile(directory, asset)]);
+  const output = outputs[0]!;
+  expect(output).toMatch(/\.webp$/);
+  expect(outputs[1]).toEqual(output);
+  expect(await sharp(output).metadata()).toMatchObject({ width: 48, height: 24, hasAlpha: true });
+  expect(await sharp(output).raw().toBuffer()).toEqual(await sharp(png).raw().toBuffer());
+  await expect(deliveryFile(directory, { ...asset, delivery: 'original' })).resolves.toEqual(master);
+  const revised = await sharp(png).extend({ left: 1, right: 0, top: 0, bottom: 0 }).png({ compressionLevel: 0 }).toBuffer();
+  await writeFile(master, revised);
+  expect(await deliveryFile(directory, asset)).not.toEqual(output);
 });
 
 test('rejects a missing game, unsafe ID, or mismatched metadata', async () => {

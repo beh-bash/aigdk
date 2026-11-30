@@ -1,9 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useStore } from 'zustand';
 import { Popover } from '@base-ui/react/popover';
-import { ArrowDown, ArrowUp, ExternalLink, History, Plus, Square } from 'lucide-react';
+import { ArrowDown, ArrowUp, Copy, ExternalLink, History, Link2, Plus, RotateCcw, Square } from './studio-icons.tsx';
+import { IconButton } from './icon-button.tsx';
+import { InputGroup, InputGroupAddon, InputGroupTextarea } from './input-group.tsx';
+import { ErrorAlert, Spinner } from './studio-feedback.tsx';
 import { createChatStore } from './chat-store.ts';
-import { Button } from './button.tsx';
+import { Button, buttonVariants } from './button.tsx';
 import { DictationButton } from './dictation-button.tsx';
 import type { ChatEvent, ChatExchange, ChatHistory, ChatSelection, ChatThread, GameInspection } from './contracts.ts';
 import { studioPost } from './studio-api.ts';
@@ -33,7 +36,8 @@ export function StudioChat({ game, selection, onChange, active, draft }: {
   const follow = useRef(true);
   const scene = game.scenes?.find(({ id }) => id === selection.sceneId);
   const hotspot = scene?.hotspots.find(({ id }) => id === selection.hotspotId);
-  const context = scene ? (hotspot ? scene.title + ' / ' + hotspot.label : scene.title) : undefined;
+  const content = game.catalog?.find(({ id }) => id === selection.contentId);
+  const context = scene ? (hotspot ? scene.title + ' / ' + hotspot.label : scene.title) : content?.title;
 
   const loadHistory = useCallback(async (id: string, before?: string) => {
     if (request.current) return;
@@ -124,16 +128,17 @@ export function StudioChat({ game, selection, onChange, active, draft }: {
     const index = exchanges.length;
     const included = withoutSelection ? undefined : scene;
     const includedHotspot = included ? hotspot : undefined;
+    const includedContent = withoutSelection ? undefined : content;
     function update(change: (turn: ChatExchange) => ChatExchange) {
       actions.updateTurn(index, change);
     }
     follow.current = true;
     setCanJump(false);
-    actions.beginTurn({ text, context: included ? context : undefined, reply: '' });
+    actions.beginTurn({ text, context: included || includedContent ? context : undefined, reply: '' });
     setCopyStatus('');
     try {
       const response = await studioPost('chat', {
-        gameId: game.id, sceneId: included?.id, hotspotId: includedHotspot?.id, prompt: text, threadId,
+        gameId: game.id, sceneId: included?.id, hotspotId: includedHotspot?.id, contentId: includedContent?.id, prompt: text, threadId,
       }, controller.signal);
       const stream = response.body?.pipeThrough(new TextDecoderStream()).getReader();
       if (!stream) throw new Error('Codex did not return a message stream.');
@@ -156,7 +161,7 @@ export function StudioChat({ game, selection, onChange, active, draft }: {
               const selectionText = included
                 ? 'Scene: ' + included.title + ' (' + included.id + ')' +
                   (includedHotspot ? '\nHotspot: ' + includedHotspot.label + ' (' + includedHotspot.id + ')' : '')
-                : '';
+                : includedContent ? 'Record: ' + includedContent.title + ' (' + includedContent.id + ')' : '';
               actions.handOffTurn(index, text, {
                 message: event.text,
                 text: ['Game: ' + game.title + ' (games/' + game.id + ')', selectionText, text].filter(Boolean).join('\n\n'),
@@ -186,7 +191,7 @@ export function StudioChat({ game, selection, onChange, active, draft }: {
       <header className="chat-header">
         <h2 title={thread?.title}>{thread?.title || 'Codex'}</h2>
         <div className="chat-tools">
-          {thread && <a className="chat-desktop" href={'codex://threads/' + encodeURIComponent(thread.id)}
+          {thread && <a className={buttonVariants({ variant: 'ghost', size: 'icon-sm' })} href={'codex://threads/' + encodeURIComponent(thread.id)}
             aria-label="Open in Codex Desktop" title="Open in Codex Desktop"><ExternalLink size={15} aria-hidden="true" /></a>}
           <Popover.Root open={recentOpen} onOpenChange={setRecentOpen}>
             <Popover.Trigger aria-label="Recent chats" title="Recent chats"
@@ -197,7 +202,7 @@ export function StudioChat({ game, selection, onChange, active, draft }: {
               <Popover.Positioner align="end" sideOffset={8} className="appearance-positioner">
                 <Popover.Popup className="appearance-popover chat-history">
                   <Popover.Title>Workspace chats</Popover.Title>
-                  {recentError ? <p role="alert">{recentError}</p> : !recent ? <p role="status">Loading chats…</p> :
+                  {recentError ? <ErrorAlert>{recentError}</ErrorAlert> : !recent ? <p role="status" className="inline-flex items-center gap-2"><Spinner />Loading chats…</p> :
                     !recent.length ? <p className="notice">No saved chats in this workspace.</p> :
                     <ul>{recent.map((entry) => <li key={entry.id}>
                       <Button variant="ghost" aria-current={threadId === entry.id ? 'true' : undefined}
@@ -207,8 +212,8 @@ export function StudioChat({ game, selection, onChange, active, draft }: {
               </Popover.Positioner>
             </Popover.Portal>
           </Popover.Root>
-          <Button variant="ghost" size="icon" aria-label="New chat" title="New chat" disabled={running || dictating || !thread}
-            onClick={() => switchChat(null)}><Plus aria-hidden="true" /></Button>
+          <IconButton label="New chat" side="bottom" disabled={running || dictating || !thread}
+            onClick={() => switchChat(null)}><Plus aria-hidden="true" /></IconButton>
         </div>
       </header>
       <div className="chat-log">
@@ -221,8 +226,8 @@ export function StudioChat({ game, selection, onChange, active, draft }: {
             onClick={() => void loadHistory(threadId, cursor)}>Load earlier messages</Button>}
           {historyLoading && <p className="notice" role="status">Loading conversation…</p>}
           {historyError && <div className="chat-history-error">
-            <p className="notice" role="alert">{historyError}</p>
-            {threadId && <Button variant="outline" onClick={() => void loadHistory(threadId)}>Retry</Button>}
+            <ErrorAlert>{historyError}</ErrorAlert>
+            {threadId && <Button variant="outline" size="sm" onClick={() => void loadHistory(threadId)}><RotateCcw aria-hidden="true" />Retry</Button>}
           </div>}
           {!thread && !exchanges.length && !historyLoading && <p className="notice">Ask Codex to work on {game.title}.</p>}
           {exchanges.map((turn, index) => <div className="chat-turn" key={index}>
@@ -235,12 +240,11 @@ export function StudioChat({ game, selection, onChange, active, draft }: {
           </div>)}
           {activity && <p className="notice" role="status">{activity}</p>}
         </div>
-        {canJump && <Button className="chat-jump" size="icon" variant="outline" aria-label="Jump to latest message"
-          title="Jump to latest message" onClick={() => {
+        {canJump && <IconButton className="chat-jump" variant="outline" label="Jump to latest message" onClick={() => {
             follow.current = true;
             if (scroller.current) scroller.current.scrollTop = scroller.current.scrollHeight;
             setCanJump(false);
-          }}><ArrowDown aria-hidden="true" /></Button>}
+          }}><ArrowDown aria-hidden="true" /></IconButton>}
       </div>
       <form className="prompt-input" onSubmit={(event) => { event.preventDefault(); void send(); }}>
         {handoff && <div className="chat-handoff">
@@ -249,14 +253,17 @@ export function StudioChat({ game, selection, onChange, active, draft }: {
             void navigator.clipboard.writeText(handoff.text).then(() => setCopyStatus('Copied.')).catch(() => {
               setCopyStatus('Could not copy automatically. The draft is still below.');
             });
-          }}>Copy prompt for Desktop</Button>
+          }}><Copy aria-hidden="true" />Copy prompt for Desktop</Button>
           {copyStatus && <span className="notice" role="status">{copyStatus}</span>}
         </div>}
-        {context && <Button variant="ghost" className="context-chip" aria-pressed={!withoutSelection}
+        <InputGroup aria-label="Codex prompt">
+        {context && <InputGroupAddon align="block-start"><Button variant="secondary" size="sm" className="context-chip" aria-pressed={!withoutSelection}
           onClick={actions.toggleSelection}>
+          <Link2 aria-hidden="true" />
           {withoutSelection ? 'Attach selection' : 'Attached · ' + context + ' ×'}
-        </Button>}
-        <textarea ref={composer} aria-label="Message Codex" placeholder="Ask Codex…" maxLength={4000}
+        </Button></InputGroupAddon>}
+        <InputGroupTextarea ref={composer} aria-label="Message Codex" placeholder="Ask Codex…" maxLength={4000}
+          className="min-h-14 max-h-[18vh]"
           value={prompt} onChange={(event) => actions.setPrompt(event.target.value)}
           onKeyDown={(event) => {
             if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
@@ -264,14 +271,15 @@ export function StudioChat({ game, selection, onChange, active, draft }: {
               void send();
             }
           }} />
-        <div className="prompt-actions">
+        <InputGroupAddon className="prompt-actions">
           <DictationButton active={active} disabled={running || historyLoading} onListening={setDictating}
             onText={(text) => actions.setPrompt((value) => (value.trimEnd() + (value.trim() ? ' ' : '') + text).slice(0, 4000))} />
-          {running ? <Button variant="outline" size="icon" aria-label="Stop" title="Stop"
-            onClick={() => request.current?.abort()}><Square aria-hidden="true" /></Button>
-            : <Button type="submit" size="icon" aria-label="Send" title="Send"
-              disabled={!prompt.trim() || historyLoading || dictating}><ArrowUp aria-hidden="true" /></Button>}
-        </div>
+          {running ? <IconButton variant="outline" size="icon-sm" label="Stop"
+            onClick={() => request.current?.abort()}><Square aria-hidden="true" /></IconButton>
+            : <IconButton type="submit" variant="default" size="icon-sm" label="Send"
+              disabled={!prompt.trim() || historyLoading || dictating}><ArrowUp aria-hidden="true" /></IconButton>}
+        </InputGroupAddon>
+        </InputGroup>
       </form>
     </aside>
   );

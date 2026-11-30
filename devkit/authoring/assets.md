@@ -13,7 +13,20 @@ A component, its visuals, and the screen that uses it can be shared independentl
 ## Store and review
 
 - Keep drafts and temporary inputs in ignored workspace storage. Verify that approved files are accessible at their real paths before recording them. Save revisions as new files when published scenes or other assets refer to an existing version.
-- Keep approved source files under the game's `assets/masters/` or `assets/references/`. Put browser-ready game derivatives under `src/assets/`. Confirm the exported file's dimensions or audio format and inspect it in its intended context.
-- Add approved assets used by the game to `content/assets.json`. Use its existing fields for ID, media kind, source files, optional runtime file, provenance, and usage rights. Use nearby production notes for the subject, approved variants, reference IDs, or generation details when they matter to future work.
-- Use the same canonical file for several references within a project when the file is genuinely the same. Preserve ID links and provenance if an approved asset moves. Keep project-local runtime copies through the supported asset paths until a shared asset delivery mechanism is needed.
+- Keep approved originals byte-for-byte under `assets/masters/` and supporting references under `assets/references/`. A downloaded MP3 can stay MP3. Studio's attachment action saves the original under `assets/masters/` and enables automatic delivery.
+- Register one record per asset in `content/assets.json`. Set its media kind, provenance, and usage rights. With managed delivery, put the primary master first in `sourceFiles`. Scene, prop, and sound uses refer to the same stable asset ID.
+- Use the same canonical file for several references within a project when the file is genuinely the same. Preserve ID links and provenance if an approved asset moves. Older records can keep their manual `runtime` path under `src/assets/`.
 - Run the existing game validator after changing its manifest. Ask the creative director to review changes to established designs and decisions that make an asset part of a shared library.
+
+## Browser delivery
+
+Import a managed asset by ID. The game template includes the DevKit plugin and the import types.
+
+```ts
+import roomImage from 'virtual:aigdk-media/room-image';
+```
+
+- **Automatic** keeps image dimensions and generates WebP for still PNG and JPEG masters when the result is smaller. Opaque images use high quality compression. Images with transparency use lossless compression. Already compatible formats such as WebP, AVIF, and GIF pass through.
+- **Lossless** uses lossless WebP for an image when it saves space. **Original file** uses the master as delivered. Compare Original and Game-ready in Studio for scenes with subtle gradients or fine textures.
+- Short WAV effects and already compressed audio pass through. WAV files over 128 KiB can produce smaller Ogg Opus files when FFmpeg with `libopus` is on PATH. Without it they ship as WAV. Use Original file when the game needs a particular audio format.
+- DevKit caches results in the game's ignored `.cache/aigdk-media/`. Playtest and export use the same policy. Confirm the exported asset in context before release.

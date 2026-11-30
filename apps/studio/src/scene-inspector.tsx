@@ -1,7 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
-import { Plus, X } from 'lucide-react';
+import { Plus, RotateCcw, Save, Trash2 } from './studio-icons.tsx';
 import type { SceneDetails, SceneManifest } from '@aigdk/schemas';
 import { Button } from './button.tsx';
+import { Input, NativeSelect, Textarea } from './form-controls.tsx';
+import { IconButton } from './icon-button.tsx';
+import { ErrorAlert, Spinner } from './studio-feedback.tsx';
+import { VariantsEditor } from './content-fields.tsx';
 import type { GameInspection } from './contracts.ts';
 import { studioPost } from './studio-api.ts';
 
@@ -15,8 +19,8 @@ export function SceneInspector({ game, scene, referenceIndex, onSave }: {
   const [saving, setSaving] = useState(false);
   const [notice, setNotice] = useState<{ text: string; error?: boolean }>();
   const focusedReference = useRef<HTMLDivElement>(null);
-  const { title, summary, group, references } = scene;
-  const current = { title, summary, group, references };
+  const { title, summary, group, references, locationId, backgroundAssetId, actors, props, onEnter, variants } = scene;
+  const current = { title, summary, group, references, locationId, backgroundAssetId, actors, props, onEnter, variants };
   const details = draft?.next ?? current;
   const assets = game.assets ?? [];
 
@@ -33,14 +37,23 @@ export function SceneInspector({ game, scene, referenceIndex, onSave }: {
     change({ ...details, references: details.references.map((entry, i) => i === index ? { ...entry, ...update } : entry) });
   }
 
-  async function save() {
-    if (!draft || saving) return;
+  async function save(form: HTMLFormElement) {
+    if (saving) return;
     setSaving(true);
     setNotice(undefined);
     try {
-      const next = { ...draft.next, group: draft.next.group?.trim() || undefined };
+      const fields = new FormData(form);
+      const repeated = (key: string) => {
+        try {
+          const value: unknown = JSON.parse(String(fields.get(key)));
+          if (!Array.isArray(value)) throw new Error();
+          return value.length ? value : undefined;
+        } catch { throw new Error(key + ' must be a JSON array.'); }
+      };
+      const next = { ...details, group: details.group?.trim() || undefined,
+        actors: repeated('Actors'), props: repeated('Props') ?? [], onEnter: repeated('Entry effects'), variants: repeated('Scene variants') };
       const response = await studioPost('scene-details', {
-        gameId: game.id, sceneId: scene.id, details: next, previous: draft.previous,
+        gameId: game.id, sceneId: scene.id, details: next, previous: draft?.previous ?? current,
       });
       const result = await response.json() as { scenes: SceneManifest };
       onSave(result.scenes);
@@ -54,42 +67,58 @@ export function SceneInspector({ game, scene, referenceIndex, onSave }: {
   }
 
   return (
-    <form className="scene-inspector" aria-label="Scene settings" onSubmit={(event) => { event.preventDefault(); void save(); }}>
+    <form className="scene-inspector" aria-label="Scene settings" onSubmit={(event) => { event.preventDefault(); void save(event.currentTarget); }}>
       <h2>Scene settings</h2>
-      <label>Title<input required value={details.title} onChange={(event) => change({ ...details, title: event.target.value })} /></label>
-      <label>Summary<textarea required rows={3} value={details.summary}
+      <label>Title<Input required value={details.title} onChange={(event) => change({ ...details, title: event.target.value })} /></label>
+      <label>Summary<Textarea required rows={3} value={details.summary}
         onChange={(event) => change({ ...details, summary: event.target.value })} /></label>
-      <label>Group<input maxLength={80} placeholder="Ungrouped" value={details.group ?? ''}
+      <label>Group<Input maxLength={80} placeholder="Ungrouped" value={details.group ?? ''}
         onChange={(event) => change({ ...details, group: event.target.value })} /></label>
+      <label>Location<NativeSelect value={details.locationId ?? ''} onChange={(event) =>
+        change({ ...details, locationId: event.target.value || undefined })}>
+        <option value="">None</option>
+        {game.catalog?.filter(({ kind }) => kind === 'location').map(({ id, title }) => <option key={id} value={id}>{title}</option>)}
+      </NativeSelect></label>
+      <label>Default background<NativeSelect value={details.backgroundAssetId ?? ''} onChange={(event) =>
+        change({ ...details, backgroundAssetId: event.target.value || undefined })}>
+        <option value="">First scene reference</option>
+        {assets.filter(({ kind }) => kind === 'image').map(({ id, title }) => <option key={id} value={id}>{title ?? id}</option>)}
+      </NativeSelect></label>
+      <details className="scene-details"><summary>Actors, props, variants, and cues</summary>
+        <VariantsEditor assets={game.assets} value={variants} label="Scene variants" name="Scene variants" key={JSON.stringify(variants)} />
+        {([['Actors', actors], ['Props', props], ['Entry effects', onEnter]] as const).map(([label, value]) =>
+          <label key={label}>{label}<Textarea className="content-json" name={label} spellCheck={false} rows={4}
+            key={JSON.stringify(value)} defaultValue={JSON.stringify(value ?? [], null, 2)} /></label>)}
+      </details>
       <section className="reference-editor" aria-label="Asset references">
         <header>
           <h3>Asset references</h3>
-          <Button variant="ghost" size="icon" aria-label="Add asset reference" disabled={!assets.length || saving}
-            onClick={() => change({ ...details, references: [...details.references, { assetId: '', role: '' }] })}><Plus /></Button>
+          <IconButton size="icon-sm" label="Add asset reference" disabled={!assets.length || saving}
+            onClick={() => change({ ...details, references: [...details.references, { assetId: '', role: '' }] })}><Plus aria-hidden="true" /></IconButton>
         </header>
         {details.references.map((reference, index) => (
           <div className="reference-row" key={index} data-focused={referenceIndex === index}
             ref={referenceIndex === index ? focusedReference : undefined}>
             <div>
-              <label>Asset<select required value={reference.assetId}
+              <label>Asset<NativeSelect required value={reference.assetId}
                 onChange={(event) => changeReference(index, { assetId: event.target.value })}>
                 <option value="">Select an asset</option>
                 {reference.assetId && !assets.some(({ id }) => id === reference.assetId) &&
                   <option value={reference.assetId}>{reference.assetId} (missing)</option>}
                 {assets.map(({ id }) => <option key={id} value={id}>{id}</option>)}
-              </select></label>
-              <label>Role<input required value={reference.role}
+              </NativeSelect></label>
+              <label>Role<Input required value={reference.role}
                 onChange={(event) => changeReference(index, { role: event.target.value })} /></label>
             </div>
-            <Button variant="ghost" size="icon" aria-label={`Remove reference ${index + 1}`}
-              onClick={() => change({ ...details, references: details.references.filter((_, i) => i !== index) })}><X /></Button>
+            <IconButton variant="destructive" size="icon-sm" label={`Remove reference ${index + 1}`}
+              onClick={() => change({ ...details, references: details.references.filter((_, i) => i !== index) })}><Trash2 aria-hidden="true" /></IconButton>
           </div>
         ))}
       </section>
-      {notice && <p role={notice.error ? 'alert' : 'status'} className={notice.error ? 'problem' : 'notice'}>{notice.text}</p>}
+      {notice && (notice.error ? <ErrorAlert>{notice.text}</ErrorAlert> : <p className="notice" role="status">{notice.text}</p>)}
       <div className="hotspot-list">
-        <Button type="submit" disabled={!draft || saving}>{saving ? 'Saving…' : 'Save scene'}</Button>
-        {draft && <Button variant="ghost" disabled={saving} onClick={() => { setDraft(undefined); setNotice(undefined); }}>Reset scene draft</Button>}
+        <Button type="submit" disabled={saving}>{saving ? <Spinner /> : <Save aria-hidden="true" />}{saving ? 'Saving…' : 'Save scene'}</Button>
+        {draft && <Button variant="ghost" size="sm" disabled={saving} onClick={() => { setDraft(undefined); setNotice(undefined); }}><RotateCcw aria-hidden="true" />Reset scene draft</Button>}
       </div>
     </form>
   );

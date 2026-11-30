@@ -2,7 +2,7 @@
 
 ## Package boundaries
 
-- **AIGDK Engine** spans `packages/engine`, `graphics`, `ui`, `audio`, and `schemas`. The UI package provides the empty React shell. Schemas holds the Zod contracts. Engine, graphics, and audio reserve entry points for pure game rules, PixiJS rendering, and Howler.js playback as projects need them.
+- **AIGDK Engine** spans `packages/engine`, `graphics`, `ui`, `audio`, and `schemas`. The Engine provides the pure scene, interaction, puzzle, dialogue, and encounter runtime. Schemas holds the shared Zod contracts. The UI package provides React building blocks including the dialogue panel. Signal Room uses PixiJS and Howler.js in its own view and audio adapter.
 - **AIGDK DevKit** lives in `devkit/`. It gives Codex shared authoring workflows, templates, and small tools. It owns scaffolding, file validation, and ZIP export.
 - **AIGDK Studio** lives in `apps/studio/`. Its standalone React and Tailwind web app edits hotspots, visualizes scene connections, and hosts Codex chat. A loopback API reads and writes canonical game files through DevKit and streams Codex App Server events. Games depend on the Engine packages and export through DevKit.
 - **Games** live under `games/<id>/`. Each owns its content, assets, configuration, and mechanics. Source-exported ESM workspace packages let Vite watch shared edits directly. Tailwind scans game sources and shared UI explicitly.
@@ -11,15 +11,15 @@ A room's lock puzzle belongs to its game. Keeping hotspots aligned as a scene re
 
 ## Content and updates
 
-Each game has a versioned `content/game.json` for its ID and title, and a `content/assets.json` for image and audio records. An asset record has a stable ID, media kind, provenance source and usage rights, original file paths, and an optional runtime derivative. The schema requires portable lowercase paths. Store character, location, and campaign records in canonical files when their contracts are introduced, and refer to them by ID.
+Each game has a versioned `content/game.json` for its ID and title, and a `content/assets.json` for image and audio records. An asset has a stable ID, a media kind, provenance and rights, original file paths, and a delivery policy or a manually supplied runtime file. Scenes and props refer to asset IDs and describe their use locally. The schema requires portable lowercase paths.
 
-Games can add `content/scenes.json` for scene descriptions, entrances, props, asset references, and normalized hotspot bounds. The scene brief reads just the requested scene and its referenced assets. Studio checks link to the relevant asset, scene, or hotspot. Signal Room uses those same hotspot bounds in its game view and represents the key in one place at a time. Its PixiJS plate, Howler cue, and menu components live with the game while the runtime boundary is being tested.
+Games use `content/scenes.json` for playable views, variants, props, actors, links, and hotspots. The optional `content/catalog.json` holds World and Story records. Studio and DevKit validate links between the catalog, scenes, and media. The Engine reads the content and applies effects to session state. Signal Room uses the shared engine to move one key from the drawer to inventory and on to the lock. Its game-specific presentation and controls live with the game. See [game content authoring](../devkit/authoring/game-content.md).
 
-The empty shell updates its title in place on compatible manifest edits and reloads on an ID or schema version change. Vite updates imported modules and assets. Gameplay state and save compatibility are future runtime work.
+The empty shell updates its title in place on compatible manifest edits and reloads on an ID or schema version change. Vite updates imported modules and assets. Games can decide how to serialize session state into saved games.
 
 ## Production media
 
-Keep approved masters and references under `assets/masters/` and `assets/references/`, which are tracked through Git LFS. Keep manifests, code, and small distribution files in regular Git. Prefer WAV masters where appropriate. Make optimized image and audio derivatives under `src/assets/` and import them through Vite so that only used files enter the production build. Vite fingerprints and bundles imported media. Creating optimized derivatives is a production step performed separately from export.
+Keep approved masters and references under `assets/masters/` and `assets/references/`, which are tracked through Git LFS. Keep masters in their original formats. DevKit resolves asset-ID imports through its Vite plugin during playtest and export. It caches generated media under the game's ignored `.cache/aigdk-media/` directory using a key based on the source bytes, policy, and encoder. Vite fingerprints and bundles the media imported by the game. See the [asset workflow](../devkit/authoring/assets.md) for delivery choices and existing manual files.
 
 Keep temporary generations and rejected drafts under ignored directories, and back up any originals you want to retain before discarding local copies. Record source and usage rights for both generated and external assets. Before depending on a remote, confirm its LFS quotas and billing, then push and retrieve a representative LFS object from a fresh clone. The local setup does not establish a remote or its storage terms.
 

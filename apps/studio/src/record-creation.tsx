@@ -1,7 +1,9 @@
 import { useRef, useState } from 'react';
-import { Sparkles, Upload } from 'lucide-react';
+import { Sparkles, Upload } from './studio-icons.tsx';
 import type { AssetManifest, SceneManifest } from '@aigdk/schemas';
 import { Button } from './button.tsx';
+import { Input, NativeSelect, Textarea } from './form-controls.tsx';
+import { ErrorAlert, Spinner } from './studio-feedback.tsx';
 import { studioPost, studioUpload } from './studio-api.ts';
 import { StudioDialog } from './studio-dialog.tsx';
 
@@ -9,9 +11,10 @@ export type Creation =
   | { kind: 'scene'; id: string; scenes: SceneManifest }
   | { kind: 'asset'; id: string; assets: AssetManifest };
 
-export function CreateRecord({ kind, gameId, close, created }: {
+export function CreateRecord({ kind, gameId, close, created, assetKind }: {
   kind: Creation['kind'];
   gameId: string;
+  assetKind: AssetManifest[number]['kind'];
   close: () => void;
   created: (record: Creation, askCodex: boolean) => void;
 }) {
@@ -47,16 +50,16 @@ export function CreateRecord({ kind, gameId, close, created }: {
         setError(failure instanceof Error ? failure.message : 'Could not save the new record.');
       } finally { setPending(false); }
     }}>
-      <label>Title<input name="title" required maxLength={120} /></label>
+      <label>Title<Input name="title" required maxLength={120} /></label>
       <label>{kind === 'scene' ? 'Scene ID' : 'Asset ID'}
-        <input name="id" required maxLength={64} placeholder="kebab-case" pattern="[a-z][a-z0-9]*(?:-[a-z0-9]+)*" />
+        <Input name="id" required maxLength={64} placeholder="kebab-case" pattern="[a-z][a-z0-9]*(?:-[a-z0-9]+)*" />
       </label>
-      {kind === 'scene' ? <label>Group<input name="group" maxLength={80} /></label>
-        : <label>Asset type<select name="type"><option value="image">Image</option><option value="audio">Audio</option></select></label>}
-      <label>{kind === 'scene' ? 'Summary' : 'Description'}<textarea name="notes" rows={3} maxLength={2000} required={kind === 'scene'} /></label>
-      {error && <p className="problem" role="alert">{error}</p>}
+      {kind === 'scene' ? <label>Group<Input name="group" maxLength={80} /></label>
+        : <label>Asset type<NativeSelect name="type" defaultValue={assetKind}><option value="image">Image</option><option value="audio">Audio</option></NativeSelect></label>}
+      <label>{kind === 'scene' ? 'Summary' : 'Description'}<Textarea name="notes" rows={3} maxLength={2000} required={kind === 'scene'} /></label>
+      {error && <ErrorAlert>{error}</ErrorAlert>}
       <div className="hotspot-list">
-        <Button type="submit" name="next" value="codex" disabled={pending}><Sparkles aria-hidden="true" />Create and draft in Codex</Button>
+        <Button type="submit" name="next" value="codex" disabled={pending}>{pending ? <Spinner /> : <Sparkles aria-hidden="true" />}Create and draft in Codex</Button>
         <Button type="submit" name="next" value="blank" variant="outline" disabled={pending}>Create blank</Button>
       </div>
     </form>
@@ -77,7 +80,7 @@ export function AttachFile({ gameId, target, kind, label, uploaded }: {
   const [error, setError] = useState('');
   return <>
     <input ref={input} type="file" hidden
-      accept={kind === 'image' ? 'image/png,image/jpeg,image/webp,image/gif,image/avif' : '.mp3,.m4a,.ogg,.wav,.webm'}
+      accept={kind === 'image' ? 'image/png,image/jpeg,image/webp,image/gif,image/avif' : '.mp3,.m4a,.ogg,.opus,.wav,.webm'}
       onChange={async (event) => {
         const file = event.currentTarget.files?.[0];
         event.currentTarget.value = '';
@@ -93,8 +96,8 @@ export function AttachFile({ gameId, target, kind, label, uploaded }: {
         } finally { setPending(false); }
       }} />
     <Button variant="outline" type="button" disabled={pending} onClick={() => input.current?.click()}>
-      <Upload aria-hidden="true" />{pending ? 'Attaching…' : label}
+      {pending ? <Spinner /> : <Upload aria-hidden="true" />}{pending ? 'Attaching…' : label}
     </Button>
-    {error && <p className="problem" role="alert">{error}</p>}
+    {error && <ErrorAlert>{error}</ErrorAlert>}
   </>;
 }

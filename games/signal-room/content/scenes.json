@@ -3,6 +3,9 @@
     "id": "signal-room",
     "title": "Signal Room",
     "group": "Relay station",
+    "locationId": "coastal-relay-station",
+    "backgroundAssetId": "signal-station",
+    "variants": [{ "id": "drawer-open", "label": "Drawer open", "assetId": "signal-station-open" }],
     "summary": "A coastal relay station at dusk. The desk drawer hides a key to the steel exit.",
     "entrances": [],
     "props": [
@@ -12,7 +15,8 @@
       },
       {
         "id": "steel-door",
-        "label": "Steel door"
+        "label": "Steel door",
+        "itemId": "steel-exit"
       }
     ],
     "references": [
@@ -33,6 +37,7 @@
       {
         "id": "desk-drawer",
         "label": "Open desk drawer",
+        "interaction": { "type": "puzzle", "puzzleId": "unlock-exit", "stepId": "open-drawer" },
         "bounds": {
           "x": 0.232,
           "y": 0.831,
@@ -45,6 +50,7 @@
       {
         "id": "exit-lock",
         "label": "Try the steel door",
+        "interaction": { "type": "puzzle", "puzzleId": "unlock-exit", "stepId": "unlock" },
         "bounds": {
           "x": 0.776,
           "y": 0.413,
@@ -85,6 +91,8 @@
   {
     "id": "desk-drawer",
     "title": "Desk Drawer",
+    "locationId": "coastal-relay-station",
+    "backgroundAssetId": "drawer-open",
     "group": "Relay station",
     "summary": "A close view of the open walnut drawer. The key sits on the bare wood until it is taken.",
     "entrances": [],
@@ -92,7 +100,8 @@
       {
         "id": "brass-key",
         "label": "Brass key",
-        "assetId": "brass-key"
+        "assetId": "brass-key",
+        "itemId": "brass-key"
       }
     ],
     "references": [
@@ -109,6 +118,7 @@
       {
         "id": "take-key",
         "label": "Pick up the brass key",
+        "interaction": { "type": "puzzle", "puzzleId": "unlock-exit", "stepId": "take-key" },
         "bounds": {
           "x": 0.429,
           "y": 0.45,
@@ -133,6 +143,8 @@
   {
     "id": "service-landing",
     "title": "Service Landing",
+    "locationId": "coastal-relay-station",
+    "backgroundAssetId": "service-landing",
     "group": "Exterior",
     "summary": "Rain crosses the station service landing. The sea breaks below the railing.",
     "entrances": [],

@@ -22,6 +22,7 @@
     "react-icons": "^5.7.0"
   },
   "devDependencies": {
+    "@aigdk/devkit": "workspace:*",
     "@tailwindcss/vite": "catalog:",
     "@types/howler": "2.2.13",
     "@types/react": "catalog:",

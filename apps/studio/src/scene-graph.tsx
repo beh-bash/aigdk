@@ -1,19 +1,19 @@
-import { useRef, useState } from 'react';
-import { Background, Handle, Position, ReactFlow, type Connection, type Edge, type Node, type NodeProps, type ReactFlowInstance } from '@xyflow/react';
-import { Plus } from 'lucide-react';
+import { useImperativeHandle, useRef, useState, type Ref } from 'react';
+import { Background, Handle, Position, ReactFlow, type Connection, type Edge, type Node, type NodeProps, type OnNodesChange, type ReactFlowInstance } from '@xyflow/react';
+import { Plus } from './studio-icons.tsx';
 import type { SceneManifest } from '@aigdk/schemas';
 import { Button } from './button.tsx';
 import { studioPost } from './studio-api.ts';
 import { ViewportControls } from './viewport-controls.tsx';
-import '@xyflow/react/dist/style.css';
+import '@xyflow/react/style.css';
 
 type SceneNode = Node<{
   scene: SceneManifest[number];
   choose: (id: string, hotspot?: string) => void;
 }, 'scene'>;
 
-function SceneCard({ data: { scene, choose } }: NodeProps<SceneNode>) {
-  return <article className="flow-scene-card">
+function SceneCard({ data: { scene, choose }, selected }: NodeProps<SceneNode>) {
+  return <article className="flow-scene-card" data-selected={selected}>
     <Handle type="target" position={Position.Left} id="entrance" />
     <header><strong>{scene.title}</strong><Handle type="source" position={Position.Right} id="scene" /></header>
     {scene.hotspots.map((hotspot) => <div className="flow-hotspot" key={hotspot.id}>
@@ -29,11 +29,15 @@ function SceneCard({ data: { scene, choose } }: NodeProps<SceneNode>) {
 
 const nodeTypes = { scene: SceneCard };
 
-export function SceneGraph({ gameId, scenes, selected, choose, onSave, addScene }: {
+export type SceneGraphHandle = { centerScene: (id: string) => void };
+
+export function SceneGraph({ ref, gameId, scenes, selected, choose, openCanvas, onSave, addScene }: {
+  ref: Ref<SceneGraphHandle>;
   gameId: string;
   scenes: SceneManifest;
   selected?: string | undefined;
   choose: (id: string, hotspot?: string) => void;
+  openCanvas: (id: string) => void;
   onSave: (scenes: SceneManifest) => void;
   addScene: () => void;
 }) {
@@ -42,11 +46,24 @@ export function SceneGraph({ gameId, scenes, selected, choose, onSave, addScene 
   const flow = useRef<ReactFlowInstance<SceneNode, Edge>>(null);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
+  const [measurements, setMeasurements] = useState<Record<string, { width: number; height: number }>>({});
+
+  useImperativeHandle(ref, () => ({
+    centerScene(id) {
+      const instance = flow.current;
+      if (!instance?.getNode(id)) return;
+      const { x, y, width, height } = instance.getNodesBounds([id]);
+      const duration = matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 180;
+      void instance.setCenter(x + width / 2, y + height / 2, { zoom: instance.getZoom(), duration });
+    },
+  }), []);
+
   const nodes: SceneNode[] = scenes.map((scene, index) => ({
     id: scene.id,
     position: { x: (index % 3) * 310, y: Math.floor(index / 3) * (220 + Math.max(...scenes.map((record) => record.hotspots.length)) * 30) },
     data: { scene, choose },
     type: 'scene',
+    ...(measurements[scene.id] && { measured: measurements[scene.id] }),
     selected: scene.id === selected,
   }));
   const edges: Edge[] = scenes.flatMap((scene) => [
@@ -81,25 +98,36 @@ export function SceneGraph({ gameId, scenes, selected, choose, onSave, addScene 
     });
   }
 
-  return <>
-      <section className="scene-graph" aria-label="Scene graph" ref={graph}>
-        <ReactFlow nodes={nodes} edges={edges} nodeTypes={nodeTypes} onNodeClick={(_, node) => choose(node.id)}
-          onInit={(instance) => { flow.current = instance; setZoom(instance.getViewport().zoom); }}
-          onViewportChange={(viewport) => setZoom(viewport.zoom)}
-          onConnect={connect} nodesDraggable={false} panOnDrag={[0]} fitView fitViewOptions={{ maxZoom: 1.05 }} minZoom={0.25} maxZoom={4} zoomOnScroll>
-          <Background gap={20} />
-        </ReactFlow>
-        <div className="flow-actions">
-          <Button variant="outline" onClick={async () => {
-            if (document.fullscreenElement === graph.current) await document.exitFullscreen();
-            addScene();
-          }}><Plus aria-hidden="true" />Add scene</Button>
-          {error && <p className="problem" role="alert">{error}</p>}
-        </div>
-        <ViewportControls label="Flow" target={graph} zoom={zoom} canZoomOut={zoom > 0.25}
-          canZoomIn={zoom < 4} canFit={nodes.length > 0}
-          zoomIn={() => void flow.current?.zoomIn()} zoomOut={() => void flow.current?.zoomOut()} reset={() => void flow.current?.zoomTo(1)}
-          fit={() => void flow.current?.fitView({ maxZoom: 1.05 })} />
-      </section>
-  </>;
+  // Keep nodes visible while their selection or scene data changes.
+  const rememberMeasurements: OnNodesChange<SceneNode> = (changes) => {
+    const sizes = Array.from(changes).flatMap((change) => change.type === 'dimensions' && change.dimensions
+      ? [[change.id, change.dimensions] as const] : []);
+    if (sizes.length) setMeasurements((previous) => ({ ...previous, ...Object.fromEntries(sizes) }));
+  };
+
+  return <section className="scene-graph" aria-label="Scene graph" ref={graph}>
+    <ReactFlow nodes={nodes} edges={edges} nodeTypes={nodeTypes} onNodeClick={(_, node) => choose(node.id)}
+      onNodeDoubleClick={(event, node) => {
+        if (event.target instanceof Element && event.target.closest('button, .react-flow__handle')) return;
+        openCanvas(node.id);
+      }}
+      onInit={(instance) => { flow.current = instance; setZoom(instance.getViewport().zoom); }}
+      onViewportChange={(viewport) => setZoom(viewport.zoom)}
+      onNodesChange={rememberMeasurements} onConnect={connect} nodesDraggable={false}
+      panOnDrag={[0]} fitView fitViewOptions={{ maxZoom: 1.05 }}
+      minZoom={0.25} maxZoom={4} zoomOnScroll zoomOnDoubleClick={false}>
+      <Background />
+    </ReactFlow>
+    <div className="flow-actions">
+      <Button variant="outline" onClick={async () => {
+        if (document.fullscreenElement === graph.current) await document.exitFullscreen();
+        addScene();
+      }}><Plus aria-hidden="true" />Add scene</Button>
+      {error && <p className="problem" role="alert">{error}</p>}
+    </div>
+    <ViewportControls label="Flow" target={graph} zoom={zoom} canZoomOut={zoom > 0.25}
+      canZoomIn={zoom < 4} canFit={nodes.length > 0}
+      zoomIn={() => void flow.current?.zoomIn()} zoomOut={() => void flow.current?.zoomOut()} reset={() => void flow.current?.zoomTo(1)}
+      fit={() => void flow.current?.fitView({ maxZoom: 1.05 })} />
+  </section>;
 }

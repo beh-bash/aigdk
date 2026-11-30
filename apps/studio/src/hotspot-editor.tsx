@@ -1,8 +1,12 @@
-import { useEffect, useRef, useState, type PointerEvent } from 'react';
+import { useRef, useState, type PointerEvent } from 'react';
 import { createPortal } from 'react-dom';
 import type { SceneManifest } from '@aigdk/schemas';
+import { interactionRecord } from '@aigdk/schemas';
 import { Button } from './button.tsx';
-import { ScrollArea } from './scroll-area.tsx';
+import { Input, NativeSelect, Textarea } from './form-controls.tsx';
+import { MousePointer, Pencil, Save, Scan } from './studio-icons.tsx';
+import { ErrorAlert, Spinner } from './studio-feedback.tsx';
+import { CanvasViewport, useCanvasZoom } from './canvas-viewport.tsx';
 import type { GameInspection, Hotspot } from './contracts.ts';
 import { studioPost } from './studio-api.ts';
 import { ViewportControls } from './viewport-controls.tsx';
@@ -49,33 +53,18 @@ export function HotspotEditor({ game, scene, selected, choose, onSave, inspector
   const [pending, setPending] = useState(false);
   const [notice, setNotice] = useState<{ text: string; error?: boolean }>();
   const [imageLoaded, setImageLoaded] = useState(false);
+  const [previewVariant, setPreviewVariant] = useState('');
   const [aspect, setAspect] = useState(16 / 9);
-  const [manualZoom, setManualZoom] = useState<number>();
-  const [size, setSize] = useState({ width: 0, height: 0 });
   const start = useRef<{ point: Point; pointer: number } | null>(null);
   const vertexDrag = useRef<number | null>(null);
-  const pan = useRef<{ id: number; x: number; y: number; left: number; top: number } | null>(null);
-  const shell = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLDivElement>(null);
   const current = scene.hotspots.find(({ id }) => id === selected);
-  const image = scene.references.map(({ assetId }) => game.assets?.find(({ id }) => id === assetId))
-    .find((asset) => asset?.kind === 'image' && asset.runtime);
+  const variantAssetId = scene.variants?.find(({ id }) => id === previewVariant)?.assetId ?? scene.backgroundAssetId;
+  const image = (variantAssetId ? [{ assetId: variantAssetId }] : scene.references).map(({ assetId }) => game.assets?.find(({ id }) => id === assetId))
+    .find((asset) => asset?.kind === 'image' && (asset.runtime || asset.delivery));
   const nativeWidth = 1080 * aspect;
-  const fitZoom = Math.min(size.width / nativeWidth, size.height / 1080) || 1;
-  const zoom = manualZoom ?? fitZoom;
+  const { shell, zoom, ...zoomActions } = useCanvasZoom(nativeWidth, 1080, !!image);
   const bounds = outline ?? draft?.next.bounds;
-
-  useEffect(() => {
-    const element = shell.current;
-    if (!element) return;
-    const observer = new ResizeObserver(([entry]) => {
-      if (entry?.contentRect.width && entry.contentRect.height) setSize({
-        width: entry.contentRect.width, height: entry.contentRect.height,
-      });
-    });
-    observer.observe(element);
-    return () => observer.disconnect();
-  }, [image?.id]);
 
   function startDrawing(shape: 'rectangle' | 'polygon') {
     setDraw(shape);
@@ -119,13 +108,15 @@ export function HotspotEditor({ game, scene, selected, choose, onSave, inspector
     showInspector();
   }
 
-  async function save() {
+  async function save(form: HTMLFormElement) {
     if (!draft || pending) return;
     setPending(true);
     setNotice(undefined);
     try {
+      const value = String(new FormData(form).get('interaction') ?? '').trim();
+      const interaction = value ? interactionRecord.parse(JSON.parse(value)) : undefined;
       const response = await studioPost('hotspot', {
-        gameId: game.id, sceneId: scene.id, hotspot: draft.next, previous: draft.previous,
+        gameId: game.id, sceneId: scene.id, hotspot: { ...draft.next, interaction }, previous: draft.previous,
       });
       const saved = await response.json() as { scenes: SceneManifest };
       onSave(saved.scenes);
@@ -144,42 +135,26 @@ export function HotspotEditor({ game, scene, selected, choose, onSave, inspector
     <section className="hotspot-editor" aria-label="Hotspot editor">
       {image ? <div ref={shell} className="scene-stage-shell" data-drawing={!!draw}>
           <h2 className="floating-scene-name">{scene.title}</h2>
+          {!!scene.variants?.length && <label className="floating-scene-variant">
+            <span className="sr-only">Scene preview variant</span>
+            <NativeSelect className="bg-background dark:bg-background" value={previewVariant} onChange={(event) => {
+              setImageLoaded(false);
+              setPreviewVariant(event.currentTarget.value);
+            }}>
+              <option value="">Default view</option>
+              {scene.variants.map(({ id, label }) => <option value={id} key={id}>{label}</option>)}
+            </NativeSelect>
+          </label>}
           <ViewportControls label="Canvas" target={shell} zoom={zoom}
             canZoomOut={imageLoaded && zoom > .05} canZoomIn={imageLoaded && zoom < 4} canFit={imageLoaded}
-            zoomOut={() => setManualZoom(Math.max(.05, zoom / 1.25))} zoomIn={() => setManualZoom(Math.min(4, zoom * 1.25))}
-            reset={() => setManualZoom(1)} fit={() => setManualZoom(undefined)} />
+            {...zoomActions} />
           {draw && <div className="drawing-status" role="status">
             {draw === 'polygon' ? 'Click to add vertices.' : 'Drag to draw a rectangle.'}
             {draw === 'polygon' && <Button disabled={vertices.length < 3} onClick={finishPolygon}>Finish polygon</Button>}
             <Button variant="outline" onClick={() => { setDraw(undefined); setVertices([]); showInspector(); }}>Stop drawing</Button>
           </div>}
-        <ScrollArea className="scene-viewport" viewport={{
-          'aria-label': 'Scene canvas',
-          onPointerDown: (event: PointerEvent<HTMLDivElement>) => {
-            if (draw || event.button !== 0 || event.pointerType === 'touch' ||
-              (event.target instanceof Element && event.target.closest('button, [data-canvas-interactive]'))) return;
-            const view = event.currentTarget;
-            pan.current = { id: event.pointerId, x: event.clientX, y: event.clientY, left: view.scrollLeft, top: view.scrollTop };
-          },
-          onPointerMove: (event: PointerEvent<HTMLDivElement>) => {
-            const start = pan.current;
-            if (start?.id !== event.pointerId) return;
-            const view = event.currentTarget;
-            if (!view.hasPointerCapture(event.pointerId)) {
-              if (Math.hypot(start.x - event.clientX, start.y - event.clientY) < 4) return;
-              view.setPointerCapture(event.pointerId);
-            }
-            view.scrollLeft = start.left + start.x - event.clientX;
-            view.scrollTop = start.top + start.y - event.clientY;
-          },
-          onPointerUp: () => { pan.current = null; },
-          onPointerCancel: () => { pan.current = null; },
-          onPointerLeave: (event: PointerEvent<HTMLDivElement>) => {
-            if (!event.currentTarget.hasPointerCapture(event.pointerId)) pan.current = null;
-          },
-          onLostPointerCapture: () => { pan.current = null; },
-        }}>
-        <div className="canvas-stage"><div ref={canvas} className="scene-canvas" data-drawing={!!draw}
+        <CanvasViewport label="Scene canvas" drawing={!!draw}>
+        <div ref={canvas} className="scene-canvas" data-drawing={!!draw}
         style={{ width: Math.max(1, nativeWidth * zoom) }}
         onPointerDown={(event) => {
           if (draw !== 'rectangle' || !imageLoaded || !event.isPrimary || event.button !== 0) return;
@@ -191,14 +166,14 @@ export function HotspotEditor({ game, scene, selected, choose, onSave, inspector
         }}
         onPointerMove={(event) => shape(event, false)} onPointerUp={(event) => shape(event, true)}
         onPointerCancel={() => { start.current = null; setOutline(undefined); }}>
-        <img src={`/api/studio/media/${game.id}/${image.id}`} alt={`Scene artwork for ${scene.title}`}
+        <img key={previewVariant} src={`/api/studio/media/${game.id}/${image.id}`} alt={`Scene artwork for ${scene.title}`}
           draggable={false} onLoad={(event) => {
             setAspect(event.currentTarget.naturalWidth / event.currentTarget.naturalHeight);
             setImageLoaded(true);
           }} onError={() => setImageLoaded(false)} />
         {imageLoaded && scene.hotspots.map((hotspot) => {
           const propAssetId = scene.props.find(({ id }) => id === hotspot.propId)?.assetId;
-          const propAsset = game.assets?.find(({ id, kind, runtime }) => id === propAssetId && kind === 'image' && runtime);
+          const propAsset = game.assets?.find(({ id, kind, runtime, delivery }) => id === propAssetId && kind === 'image' && (runtime || delivery));
           return <button key={hotspot.id} type="button"
             className="canvas-hotspot" aria-label={hotspot.label} aria-pressed={selected === hotspot.id}
             disabled={!!draft} style={placement(hotspot.bounds, hotspot.points)} onClick={() => choose(hotspot.id)}>
@@ -225,37 +200,39 @@ export function HotspotEditor({ game, scene, selected, choose, onSave, inspector
               return current && points ? { ...current, next: { ...current.next, points, bounds: polygon(points) } } : current;
             });
           }} onLostPointerCapture={() => { vertexDrag.current = null; }} />)}
-      </div></div></ScrollArea></div> : <div className="canvas-empty">
+      </div></CanvasViewport></div> : <div className="canvas-empty">
         <h2>{scene.title}</h2>
         <p className="notice">Attach an image to start working on this canvas.</p>
         <Button variant="outline" onClick={showInspector}>Open Inspector</Button>
       </div>}
       {inspectorTarget && createPortal(<>
-      {notice && <p className={notice.error ? 'problem' : 'notice'} role={notice.error ? 'alert' : 'status'}>{notice.text}</p>}
+      {notice && (notice.error ? <ErrorAlert>{notice.text}</ErrorAlert> : <p className="notice" role="status">{notice.text}</p>)}
       {!draft && <div className="hotspot-list">
-        <Button variant="outline" disabled={!imageLoaded || pending} onClick={() => begin(null, 'rectangle')}>New hotspot</Button>
-        <Button variant="outline" disabled={!imageLoaded || pending} onClick={() => begin(null, 'polygon')}>New polygon</Button>
+        <Button variant="outline" size="sm" disabled={!imageLoaded || pending} onClick={() => begin(null, 'rectangle')}><MousePointer aria-hidden="true" />New hotspot</Button>
+        <Button variant="outline" size="sm" disabled={!imageLoaded || pending} onClick={() => begin(null, 'polygon')}><Scan aria-hidden="true" />New polygon</Button>
       </div>}
       {current && !draft && <section className="hotspot-inspection">
         <h2>Selected hotspot</h2><p>{current.label}</p>
-        <Button variant="outline" onClick={() => begin(current)}>Edit hotspot</Button>
+        <Button variant="outline" onClick={() => begin(current)}><Pencil aria-hidden="true" />Edit hotspot</Button>
       </section>}
-      {draft && <form className="hotspot-form" aria-label="Hotspot settings" onSubmit={(event) => { event.preventDefault(); void save(); }}>
+      {draft && <form className="hotspot-form" aria-label="Hotspot settings" onSubmit={(event) => { event.preventDefault(); void save(event.currentTarget); }}>
         <h2>Hotspot settings</h2>
-        <label>Label<input required maxLength={120} value={draft.next.label}
+        <label>Label<Input required maxLength={120} value={draft.next.label}
           onChange={(event) => setDraft({ ...draft, next: { ...draft.next, label: event.target.value } })} /></label>
-        <label>Hotspot ID<input required pattern="[a-z][a-z0-9]*(?:-[a-z0-9]+)*" maxLength={64} readOnly={!!draft.previous}
+        <label>Hotspot ID<Input required pattern="[a-z][a-z0-9]*(?:-[a-z0-9]+)*" maxLength={64} readOnly={!!draft.previous}
           value={draft.next.id} onChange={(event) => setDraft({ ...draft, next: { ...draft.next, id: event.target.value } })} /></label>
-        <label>Prop<select value={draft.next.propId ?? ''} onChange={(event) => {
+        <label>Prop<NativeSelect value={draft.next.propId ?? ''} onChange={(event) => {
           const { propId: _, ...next } = draft.next;
           setDraft({ ...draft, next: event.target.value ? { ...next, propId: event.target.value } : next });
         }}>
           <option value="">None</option>
           {scene.props.map(({ id, label }) => <option key={id} value={id}>{label}</option>)}
-        </select></label>
+        </NativeSelect></label>
+        <label>Interaction <Textarea name="interaction" rows={4} spellCheck={false} className="content-json"
+          placeholder="Optional interaction JSON" defaultValue={draft.previous?.interaction ? JSON.stringify(draft.previous.interaction, null, 2) : ''} /></label>
         <div className="bounds-fields">
           {fields.map((field) => <label key={field}>{field.toUpperCase()}
-            <input aria-label={field} type="number" readOnly={!!draft.next.points} required min={field === 'width' || field === 'height' ? 0.00001 : 0}
+            <Input aria-label={field} type="number" readOnly={!!draft.next.points} required min={field === 'width' || field === 'height' ? 0.00001 : 0}
               max={1} step="any" value={draft.next.bounds[field]} onChange={(event) => {
                 setDraft({ ...draft, next: { ...draft.next, bounds: {
                   ...draft.next.bounds, [field]: event.currentTarget.valueAsNumber || 0,
@@ -265,7 +242,7 @@ export function HotspotEditor({ game, scene, selected, choose, onSave, inspector
           </label>)}
         </div>
         <div className="hotspot-list">
-          <Button type="submit" disabled={pending || !!draw}>{pending ? 'Saving…' : 'Save hotspot'}</Button>
+          <Button type="submit" disabled={pending || !!draw}>{pending ? <Spinner /> : <Save aria-hidden="true" />}{pending ? 'Saving…' : 'Save hotspot'}</Button>
           <Button variant="outline" disabled={!imageLoaded || pending} onClick={() => startDrawing('rectangle')}>Draw rectangle</Button>
           <Button variant="outline" disabled={!imageLoaded || pending} onClick={() => startDrawing('polygon')}>Draw polygon</Button>
           <Button variant="ghost" disabled={pending} onClick={() => { setDraft(undefined); setDraw(undefined); setOutline(undefined); setVertices([]); }}>Cancel</Button>

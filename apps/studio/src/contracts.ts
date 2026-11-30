@@ -1,4 +1,4 @@
-import type { AssetManifest, GameManifest, ProjectDiagnostic, SceneManifest } from '@aigdk/schemas';
+import type { AssetManifest, ContentCatalog, GameManifest, ProjectDiagnostic, SceneManifest } from '@aigdk/schemas';
 
 export interface GameSummary {
   id: string;
@@ -9,6 +9,7 @@ export interface GameInspection extends GameSummary {
   game: GameManifest | null;
   assets: AssetManifest | null;
   scenes: SceneManifest | null;
+  catalog: ContentCatalog | null;
   diagnostics: ProjectDiagnostic[];
 }
 
@@ -23,6 +24,7 @@ export type Hotspot = SceneManifest[number]['hotspots'][number];
 export interface ChatSelection {
   sceneId?: string;
   hotspotId?: string;
+  contentId?: string;
 }
 
 export interface ChatThread {

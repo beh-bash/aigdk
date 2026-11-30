@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { Mic, MicOff } from 'lucide-react';
-import { Button } from './button.tsx';
+import { Mic, MicOff } from './studio-icons.tsx';
+import { IconButton } from './icon-button.tsx';
 
 interface Recognition {
   lang: string;
@@ -75,10 +75,9 @@ export function DictationButton({ active, disabled, onListening, onText }: {
 
   return <>
     {error && <span className="dictation-note" role="status">{error}</span>}
-    <Button variant="ghost" size="icon" aria-label={listening ? 'Stop dictation' : 'Dictate message'}
-      title={listening ? 'Stop dictation' : 'Dictate message'} aria-pressed={listening}
+    <IconButton size="icon-sm" label={listening ? 'Stop dictation' : 'Dictate message'} aria-pressed={listening}
       disabled={disabled} onClick={toggle}>
       {listening ? <MicOff aria-hidden="true" /> : <Mic aria-hidden="true" />}
-    </Button>
+    </IconButton>
   </>;
 }

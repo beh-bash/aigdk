@@ -1,22 +1,24 @@
 # AIGDK Studio
 
-Studio is the local web app for editing AIGDK games with Codex. Run `pnpm studio` and open `http://127.0.0.1:5174/` in your browser. Choose a game from **Projects** in the top bar.
+Studio is the local web app for editing AIGDK games with Codex. Run `pnpm studio` and open `http://127.0.0.1:5174/` in your browser. Choose a game from **Projects** in the left rail.
 
-The left sidebar starts with **Overview**, **Scenes**, and **Assets** tabs and can collapse to icons. The top bar switches the center between **Canvas** and **Flow**. The right sidebar switches between **Inspector** and **Codex** and can be hidden from the top bar. The workspace stays fixed while each panel scrolls independently.
+The left rail has the navigation toggle, **Projects** and **Playtest**, then **Overview**, **Scenes**, **Flow**, **World**, **Story**, and **Assets**. **Settings** sits at the bottom. Drag the navigation pane's right edge or focus the divider and use the arrow keys to resize it. Studio remembers the width. The breadcrumb above the workspace shows your current project and selection, with the **Inspector** and **Codex** panel toggle at its right edge. Studio checks for file changes automatically and shows **Retry** if it cannot read the workspace.
+
+Use the [game content guide](../../devkit/authoring/game-content.md) to author related records. In a dialogue, pick speakers, portrait positions, poses, and choices. Use the scene's preview selector to inspect its background variants. Open a link in Inspector to jump from a hotspot to its puzzle, dialogue, or encounter.
 
 Use **Inspector** to edit the selected scene’s title, summary, group, and asset references. Scenes with the same group appear together in the left sidebar. **Scene contents** in Inspector lists entrances, props, hotspots, and asset references. Select a hotspot or reference there to inspect it.
 
-**Settings** controls style, color, and mode independently. Lyra with Neutral is the default. Soft changes typography and corners. Slate, Blue, and Violet are available alongside Neutral. Light, Dark, and System apply to the whole workspace, including the scene graph. Studio remembers these choices in your browser.
+**Settings → Appearance** lets you switch between Vega, Nova, Maia, Lyra, Mira, Luma, Sera, and Rhea, and choose a base color and accent independently. Light, Dark, and System apply to the workspace, including the scene graph. Studio defaults to Lyra, Neutral for both colors, Geist Mono for body text, JetBrains Mono for headings, and Lucide icons. Studio remembers your choices in your browser.
 
-1. Open **Canvas** and choose a scene. Canvas opens fitted to the available space and shows the actual zoom ratio. Click the percentage to reset to 100%, where the scene is 1080 pixels tall. Use **Fit canvas** to return to the fitted view. Drag the background to pan. Use **New hotspot** or **New polygon** in Inspector. For a polygon, click each vertex, finish the polygon, then drag the handles to refine it. Studio writes normalized geometry to the game's `content/scenes.json`.
+1. Choose a scene in the sidebar to open its canvas. Canvas opens fitted to the available space and shows the actual zoom ratio. Click the percentage to reset to 100%, where the scene is 1080 pixels tall. Use **Fit canvas** to return to the fitted view. Drag the background to pan. Use **New hotspot** or **New polygon** in Inspector. For a polygon, click each vertex, finish the polygon, then drag the handles to refine it. Studio writes normalized geometry to the game's `content/scenes.json`.
 2. Select the hotspot and send a request in **Codex**. The context chip shows what Studio will send with your message. The selected game is always included. Ask Codex to implement the interaction, then review the resulting project changes.
-3. Use **Playtest** beside Canvas and Flow to start or reuse that game's development server and open the game in a new browser tab. **Stop playtest** stops that server. Studio and the CLI share the same per-game server lock.
+3. Use **Playtest** in the left rail to start or reuse that game's development server and open the game in a new browser tab. While it runs, the rail offers **Stop playtest** and **Open playtest tab**. Studio and the CLI share the same per-game server lock.
 
-**Flow** shows scenes, hotspots, props, and referenced assets. Use **Add scene** in Flow or the sidebar to create a scene. Click the zoom percentage to reset to 100%, or use **Fit flow** to frame the graph. Drag a scene or hotspot’s connector to the destination scene to save a link. Game code decides when the player can follow the links. **Overview** includes validation and links to affected records.
+**Flow** shows scenes, hotspots, props, and referenced assets. Choose a scene in the sidebar to center its node in the graph. Click a node to inspect it in place, or double-click it to open its canvas. Use **Add scene** in Flow or the sidebar to create a scene. Click the zoom percentage to reset to 100%, or use **Fit flow** to frame the graph. Drag a scene or hotspot’s connector to the destination scene to save a link. Game code decides when the player can follow the links. **Overview** includes validation and links to affected records.
 
-In **Assets**, the sidebar shows the folders from registered source and runtime paths. Select an entry to see its metadata and preview its media.
+In **Assets**, use **Images** and **Audio** to browse one entry per asset, or **Files** to see the registered paths. Selecting an image opens its canvas. Use **Inspector** to switch between original and game-ready versions, compare file sizes, or change the delivery policy.
 
-Use **New asset** or **Add scene** to create a record before it has media. Attach an existing file from the asset view or scene Inspector, or choose **Create and draft in Codex** to prepare a request in the current conversation.
+Use **New asset** or **Add scene** to create a record before it has media. Attach the original from the asset view or scene Inspector, or choose **Create and draft in Codex** to prepare a request in the current conversation. DevKit prepares browser media from the same record for playtest and export.
 
 ## Codex connection
 

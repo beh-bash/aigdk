@@ -12,6 +12,9 @@ const modules = fileURLToPath(new URL('../../node_modules/', import.meta.url));
 export default defineConfig({
   publicDir: false,
   plugins: [react(), tailwind(), studioWorkspace(repository)],
+  optimizeDeps: {
+    include: ['@hugeicons/react', '@hugeicons/core-free-icons', 'react-icons/tb', 'react-icons/pi', 'react-icons/ri'],
+  },
   server: {
     host: studioHost,
     port: studioPort,

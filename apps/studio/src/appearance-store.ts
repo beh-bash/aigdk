@@ -1,40 +1,62 @@
 import { create } from 'zustand';
+import { fonts, type StudioFont } from './studio-fonts.ts';
 
 export const modes = ['system', 'light', 'dark'] as const;
-export const palettes = ['neutral', 'slate', 'blue', 'violet'] as const;
-export const styles = ['lyra', 'soft'] as const;
+// Public options from the shadcn preset registry.
+export const styles = ['vega', 'nova', 'maia', 'lyra', 'mira', 'luma', 'sera', 'rhea'] as const;
+export const baseColors = ['neutral', 'stone', 'zinc', 'mauve', 'olive', 'mist', 'taupe'] as const;
+export const themes = ['neutral', 'amber', 'blue', 'cyan', 'emerald', 'fuchsia', 'green', 'indigo', 'lime',
+  'orange', 'pink', 'purple', 'red', 'rose', 'sky', 'teal', 'violet', 'yellow'] as const;
+export const iconLibraries = {
+  lucide: 'Lucide', hugeicons: 'Hugeicons', tabler: 'Tabler Icons', phosphor: 'Phosphor Icons', remixicon: 'Remix Icon',
+} as const;
+
 const storageKey = 'aigdk-studio-appearance';
 
-type Appearance = {
+export type IconLibrary = keyof typeof iconLibraries;
+export type Appearance = {
   mode: (typeof modes)[number];
-  palette: (typeof palettes)[number];
+  baseColor: (typeof baseColors)[number];
+  theme: (typeof themes)[number];
   style: (typeof styles)[number];
+  iconLibrary: IconLibrary;
+  font: StudioFont;
+  fontHeading: 'inherit' | StudioFont;
+};
+
+const defaults: Appearance = {
+  mode: 'system', baseColor: 'neutral', theme: 'neutral', style: 'lyra', iconLibrary: 'lucide',
+  font: 'geist-mono', fontHeading: 'jetbrains-mono',
 };
 
 function readAppearance(): Appearance {
   try {
-    const saved = JSON.parse(localStorage.getItem(storageKey) ?? 'null') as Partial<Appearance> | null;
+    const saved = JSON.parse(localStorage.getItem(storageKey) ?? 'null') as (Partial<Appearance> & { palette?: string }) | null;
     return {
-      mode: saved?.mode && modes.includes(saved.mode) ? saved.mode : 'system',
-      palette: saved?.palette && palettes.includes(saved.palette) ? saved.palette : 'neutral',
-      style: saved?.style && styles.includes(saved.style) ? saved.style : 'lyra',
+      mode: modes.find((mode) => mode === saved?.mode) ?? defaults.mode,
+      style: styles.find((style) => style === saved?.style) ?? (String(saved?.style) === 'soft' ? 'maia' : defaults.style),
+      baseColor: baseColors.find((baseColor) => baseColor === saved?.baseColor) ?? defaults.baseColor,
+      theme: themes.find((theme) => theme === (saved?.theme ?? saved?.palette)) ?? defaults.theme,
+      iconLibrary: (Object.keys(iconLibraries) as IconLibrary[]).find((library) => library === saved?.iconLibrary) ?? defaults.iconLibrary,
+      font: (Object.keys(fonts) as StudioFont[]).find((font) => font === saved?.font) ?? defaults.font,
+      fontHeading: saved?.fontHeading === 'inherit' ? 'inherit'
+        : (Object.keys(fonts) as StudioFont[]).find((font) => font === saved?.fontHeading) ?? defaults.fontHeading,
     };
-  } catch {
-    return { mode: 'system', palette: 'neutral', style: 'lyra' };
-  }
+  } catch { return defaults; }
 }
 
 export const useAppearance = create<{
   appearance: Appearance;
+  preview?: Partial<Appearance> | undefined;
+  previewAppearance: (preview?: Partial<Appearance>) => void;
   updateAppearance: (change: Partial<Appearance>) => void;
 }>()((set, get) => ({
   appearance: readAppearance(),
+  previewAppearance: (preview) => set({ preview }),
   updateAppearance(change) {
     const appearance = { ...get().appearance, ...change };
-    set({ appearance });
-    try {
-      localStorage.setItem(storageKey, JSON.stringify(appearance));
-    } catch {
+    set({ appearance, preview: undefined });
+    try { localStorage.setItem(storageKey, JSON.stringify(appearance)); } catch {
       // Appearance still applies for this visit when storage is unavailable.
     }
   },

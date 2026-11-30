@@ -1,6 +1,7 @@
 import { Collapsible } from '@base-ui/react/collapsible';
 import type { SceneManifest } from '@aigdk/schemas';
-import { ChevronDown, Folder, Image } from 'lucide-react';
+import { ChevronDown, Folder, Image } from './studio-icons.tsx';
+import { Button } from './button.tsx';
 
 export function SceneNavigator({ scenes, selected, onSelect }: {
   scenes: SceneManifest;
@@ -16,7 +17,6 @@ export function SceneNavigator({ scenes, selected, onSelect }: {
   if (!scenes.length) return <p className="rail-empty notice">No scenes yet.</p>;
   return (
     <nav className="scene-navigator" aria-label="Scene navigator">
-      <h2 className="rail-label">Scenes</h2>
       {Array.from(groups, ([name, records]) => (
         <Collapsible.Root key={name === undefined ? 'ungrouped' : `group:${name}`} defaultOpen data-slot="collapsible">
           <Collapsible.Trigger className="scene-group" data-slot="collapsible-trigger">
@@ -28,9 +28,10 @@ export function SceneNavigator({ scenes, selected, onSelect }: {
           <Collapsible.Panel data-slot="collapsible-content">
             <ul className="scene-entries">
               {records.map((scene) => <li key={scene.id}>
-                <button type="button" onClick={() => onSelect(scene.id)} aria-current={selected === scene.id ? 'true' : undefined}>
+                <Button variant="ghost" size="sm" className="justify-start" onClick={() => onSelect(scene.id)}
+                  aria-current={selected === scene.id ? 'true' : undefined}>
                   <Image aria-hidden="true" size={14} /><span>{scene.title}</span>
-                </button>
+                </Button>
               </li>)}
             </ul>
           </Collapsible.Panel>

@@ -1,37 +1,52 @@
 import { Howl } from 'howler';
-import type { SceneManifest } from '@aigdk/schemas';
+import { DialoguePanel } from '@aigdk/ui';
 import { useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { LuArchive, LuArrowLeft, LuDoorOpen, LuExpand, LuLockKeyhole, LuPause, LuPlay, LuRotateCcw, LuShrink, LuX } from 'react-icons/lu';
 import game from '../content/game.json';
-import scenes from '../content/scenes.json';
-import background from './assets/signal-station.jpg';
-import roomOpen from './assets/signal-station-open.jpg';
-import drawerOpen from './assets/drawer-open.jpg';
-import serviceLanding from './assets/service-landing.jpg';
-import brassKey from './assets/brass-key.png';
-import unlockSound from './assets/lock-click.wav';
-import { act, initialPuzzle } from './puzzle.ts';
+import background from 'virtual:aigdk-media/signal-station';
+import roomOpen from 'virtual:aigdk-media/signal-station-open';
+import drawerOpen from 'virtual:aigdk-media/drawer-open';
+import serviceLanding from 'virtual:aigdk-media/service-landing';
+import brassKey from 'virtual:aigdk-media/brass-key';
+import unlockSound from 'virtual:aigdk-media/lock-click';
+import { act, authoredScenes, initialPuzzle, present, runtime, type PuzzleState } from './puzzle.ts';
 import { ScenePlate } from './scene-plate.tsx';
 import './styles.css';
 
-const authoredScenes: SceneManifest = scenes;
-const plates = new Map([
+const media = new Map([
   ['signal-station', background], ['signal-station-open', roomOpen],
-  ['drawer-open', drawerOpen], ['service-landing', serviceLanding],
+  ['drawer-open', drawerOpen], ['service-landing', serviceLanding], ['brass-key', brassKey], ['lock-click', unlockSound],
 ]);
+
+function playCues(sounds: Map<string, Howl>, cues: PuzzleState['cues']) {
+  for (const cue of cues) {
+    if (cue.type === 'stop-audio') {
+      sounds.get(cue.assetId)?.stop();
+      continue;
+    }
+    const source = media.get(cue.assetId);
+    if (!source) continue;
+    const sound = sounds.get(cue.assetId) ?? new Howl({ src: [source] });
+    sounds.set(cue.assetId, sound);
+    if (cue.loop && sound.playing()) continue;
+    sound.loop(cue.loop ?? false);
+    sound.volume(cue.volume ?? 1);
+    sound.play();
+  }
+}
 
 function SignalRoom() {
   const [puzzle, setPuzzle] = useState(initialPuzzle);
   const [menu, setMenu] = useState<'inventory' | 'pause' | null>(null);
   const [fullscreen, setFullscreen] = useState(false);
   const dialog = useRef<HTMLDialogElement>(null);
-  const chime = useRef<Howl | null>(null);
+  const sounds = useRef(new Map<string, Howl>());
 
   useEffect(() => {
-    const sound = new Howl({ src: [unlockSound], format: ['wav'], volume: 0.55 });
-    chime.current = sound;
-    return () => { chime.current = null; sound.unload(); };
+    const active = sounds.current;
+    playCues(active, initialPuzzle.cues);
+    return () => { for (const sound of active.values()) sound.unload(); active.clear(); };
   }, []);
 
   useEffect(() => {
@@ -49,8 +64,12 @@ function SignalRoom() {
   }, []);
 
   function dispatch(action: string, destination?: string) {
-    const next = act(puzzle, action, destination);
-    if (puzzle.keyAt !== 'lock' && next.keyAt === 'lock') chime.current?.play();
+    apply(act(puzzle, action, destination));
+  }
+
+  function apply(next: PuzzleState) {
+    if (next === puzzle) return;
+    playCues(sounds.current, next.cues);
     setPuzzle(next);
   }
 
@@ -58,8 +77,10 @@ function SignalRoom() {
   const unlocked = puzzle.keyAt === 'lock';
   const scene = authoredScenes.find(({ id }) => id === puzzle.sceneId);
   if (!scene) return <p>Scene unavailable.</p>;
-  const plate = scene.id === 'signal-room' && puzzle.drawerOpen ? roomOpen :
-    plates.get(scene.references[0]?.assetId ?? '') ?? background;
+  const plate = media.get(runtime.backgroundAsset(puzzle.runtime) ?? '') ?? background;
+  const dialogue = runtime.dialogueView(puzzle.runtime);
+  const encounter = runtime.encounterView(puzzle.runtime);
+  const keyArt = media.get(runtime.contentAsset(puzzle.runtime, 'brass-key') ?? '') ?? brassKey;
   return (
     <main className="game-layout">
       <section className="scene-window" aria-label={scene.title}>
@@ -85,9 +106,10 @@ function SignalRoom() {
                   clipPath: `polygon(${points.map((point) => `${(point.x - bounds.x) * 100 / bounds.width}% ${(point.y - bounds.y) * 100 / bounds.height}%`).join(',')})`,
                 } : {}),
               }}
+              disabled={!!puzzle.runtime.active}
               onClick={() => { if (!menu) dispatch(id, destinationSceneId); }}
             >
-              {hasKeyArt ? <img className="scene-key" src={brassKey} alt="" draggable={false} />
+              {hasKeyArt ? <img className="scene-key" src={keyArt} alt="" draggable={false} />
                 : <span className="hotspot-icon" aria-hidden="true"><Icon /></span>}
             </button>
           );
@@ -96,7 +118,7 @@ function SignalRoom() {
           <p className="game-status" role="status">{puzzle.message}</p>
           <nav className="game-actions" aria-label="Game controls">
             <button className="icon-button" type="button" aria-label="Inventory" title="Inventory" onClick={() => setMenu('inventory')}>
-              {puzzle.selected ? <img src={brassKey} alt="" /> : <LuArchive aria-hidden="true" />}
+              {puzzle.selected ? <img src={keyArt} alt="" /> : <LuArchive aria-hidden="true" />}
               {hasKey && <span className="inventory-count" aria-hidden="true">1</span>}
             </button>
             <button className="icon-button" type="button" aria-label="Pause" title="Pause" onClick={() => setMenu('pause')}>
@@ -112,6 +134,14 @@ function SignalRoom() {
             </button>}
           </nav>
         </header>
+        {dialogue && <DialoguePanel speaker={dialogue.speaker} text={dialogue.line.text}
+          choices={dialogue.line.choices} portraits={dialogue.portraits} assetUrl={(id) => media.get(id)}
+          advance={(choice) => apply(present(runtime.advanceDialogue(puzzle.runtime, choice), puzzle.message, puzzle.selected))} />}
+        {encounter && <section className="game-dialogue" aria-label="Encounter"><div className="dialogue-text">
+          <strong>{encounter.title}</strong><p>{encounter.summary}</p>
+          <div className="dialogue-choices">{encounter.outcomes.map(({ id, label }) => <button key={id} type="button"
+            onClick={() => apply(present(runtime.resolveEncounter(puzzle.runtime, id), puzzle.message, puzzle.selected))}>{label}</button>)}</div>
+        </div></section>}
       </section>
 
       <dialog ref={dialog} className="game-menu" aria-labelledby="menu-title" onClose={() => setMenu(null)}>
@@ -121,13 +151,15 @@ function SignalRoom() {
             aria-pressed={puzzle.selected} onClick={() => {
             dispatch('select-key');
             setMenu(null);
-          }}><img src={brassKey} alt="" draggable={false} /></button>
+          }}><img src={keyArt} alt="" draggable={false} /></button>
           : <span className="empty-inventory" role="status"><LuArchive aria-hidden="true" /><span className="sr-only">Your inventory is empty.</span></span>)}
         <button className="icon-button" type="button" aria-label={menu === 'inventory' ? 'Close inventory' : 'Resume'}
           title={menu === 'inventory' ? 'Close inventory' : 'Resume'} onClick={() => setMenu(null)}>
           {menu === 'inventory' ? <LuX aria-hidden="true" /> : <LuPlay aria-hidden="true" />}
         </button>
         {menu === 'pause' && <button className="icon-button" type="button" aria-label="Restart game" title="Restart game" onClick={() => {
+          for (const sound of sounds.current.values()) sound.stop();
+          playCues(sounds.current, initialPuzzle.cues);
           setPuzzle(initialPuzzle);
           setMenu(null);
         }}><LuRotateCcw aria-hidden="true" /></button>}

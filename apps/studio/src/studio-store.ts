@@ -1,12 +1,30 @@
 import { create } from 'zustand';
-import type { RecordLink, SceneManifest } from '@aigdk/schemas';
+import type { ContentCatalog, ContentRecord, RecordLink, SceneManifest } from '@aigdk/schemas';
 import type { AssetSelection } from './asset-navigator.tsx';
 import type { StudioWorkspace } from './contracts.ts';
 import type { Creation, UploadResult } from './record-creation.tsx';
+import { worldKind } from './content-kinds.ts';
 
-export const workspaceTabs = ['Overview', 'Scenes', 'Assets'] as const;
+export const workspaceTabs = ['Overview', 'Scenes', 'Flow', 'World', 'Story', 'Assets'] as const;
+const navigationWidthKey = 'aigdk-studio-navigation-width';
+export const minNavigationWidth = 176;
+export const maxNavigationWidth = 360;
+const defaultNavigationWidth = 208;
+
+export function clampNavigationWidth(width: number) {
+  return Math.round(Math.min(maxNavigationWidth, Math.max(minNavigationWidth, width)));
+}
+
+function readNavigationWidth() {
+  try {
+    const width = Number(localStorage.getItem(navigationWidthKey));
+    return width > 0 && Number.isFinite(width) ? clampNavigationWidth(width) : defaultNavigationWidth;
+  } catch {
+    return defaultNavigationWidth;
+  }
+}
+export type AssetView = 'image' | 'audio' | 'files';
 type WorkspaceTab = (typeof workspaceTabs)[number];
-type SceneView = 'canvas' | 'flow';
 type ToolTab = 'inspector' | 'codex';
 type Reference = { sceneId: string; index: number };
 type Preview = { gameId: string; url: string };
@@ -17,11 +35,14 @@ type StudioState = {
   snapshot?: StudioWorkspace | undefined;
   error: string;
   target: Extract<RecordLink, { sceneId: string }> | null;
+  contentId?: string | undefined;
+  contentKind: ContentRecord['kind'];
   assetSelection?: AssetSelection | undefined;
+  assetView: AssetView;
   tab: WorkspaceTab;
-  sceneView: SceneView;
   toolsOpen: boolean;
   navigationOpen: boolean;
+  navigationWidth: number;
   toolTab: ToolTab;
   projectsOpen: boolean;
   creation?: Creation['kind'] | undefined;
@@ -39,17 +60,21 @@ type StudioActions = {
   refreshWorkspace: () => void;
   chooseGame: (id: string) => void;
   chooseAsset: (gameId: string, selection: AssetSelection) => void;
+  showContentKind: (gameId: string, kind: ContentRecord['kind']) => void;
+  chooseContent: (gameId: string, record: ContentRecord) => void;
+  acceptCatalog: (gameId: string, catalog: ContentCatalog, record: ContentRecord) => void;
+  showAssetView: (gameId: string, view: AssetView) => void;
   chooseScene: (gameId: string, sceneId: string, options?: {
     hotspot?: string | undefined;
-    view?: SceneView;
+    openCanvas?: boolean;
     reference?: number;
     inspect?: boolean;
   }) => void;
   showView: (tab: WorkspaceTab) => void;
-  showSceneView: (view: SceneView) => void;
   showTool: (tool: ToolTab) => void;
   prepareDrawing: (showTools: boolean) => void;
   toggleNavigation: () => void;
+  resizeNavigation: (width: number) => void;
   toggleTools: () => void;
   setProjectsOpen: (open: boolean) => void;
   setCreation: (kind: Creation['kind'] | undefined) => void;
@@ -65,6 +90,7 @@ type StudioActions = {
 export function recordHref(gameId: string, record: RecordLink): string {
   const query = new URLSearchParams({ game: gameId });
   if (record.kind === 'asset') query.set('asset', record.assetId);
+  else if (record.kind === 'content') query.set('record', record.contentId);
   else {
     query.set('scene', record.sceneId);
     if (record.kind === 'hotspot') query.set('hotspot', record.hotspotId);
@@ -75,8 +101,8 @@ export function recordHref(gameId: string, record: RecordLink): string {
 function authoringDraft(gameId: string, kind: Creation['kind'], id: string) {
   const directory = 'games/' + gameId;
   const text = kind === 'scene'
-    ? `Create the scene artwork for the existing scene "${id}" in ${directory}/content/scenes.json. Follow the game's visual direction, register the resulting asset, and attach it as a scene reference.`
-    : `Create the media for the existing asset "${id}" in ${directory}/content/assets.json. Follow its description, type, and the game's visual direction. Attach the resulting file to that record.`;
+    ? `Create the scene artwork for the existing scene "${id}" in ${directory}/content/scenes.json. Follow the game's visual direction. Save the original in assets/masters, register it with automatic delivery, and add the scene reference.`
+    : `Create the media for the existing asset "${id}" in ${directory}/content/assets.json. Follow its description, type, and the game's visual direction. Save the original in assets/masters and attach it to the same record with automatic delivery.`;
   return { chatDraft: { text }, toolTab: 'codex', toolsOpen: true } as const;
 }
 
@@ -84,6 +110,7 @@ const initialQuery = new URLSearchParams(window.location.search);
 const assetId = initialQuery.get('asset');
 const sceneId = initialQuery.get('scene');
 const hotspotId = initialQuery.get('hotspot');
+const contentId = initialQuery.get('record') ?? undefined;
 
 export const useStudio = create<StudioState & { actions: StudioActions }>()((set, get) => {
   const acceptsGame = (id: string) => {
@@ -97,11 +124,14 @@ export const useStudio = create<StudioState & { actions: StudioActions }>()((set
       ? hotspotId ? { kind: 'hotspot', sceneId, hotspotId } : { kind: 'scene', sceneId }
       : null,
     assetSelection: assetId ? { id: assetId, path: initialQuery.get('file') ?? undefined } : undefined,
-    tab: assetId ? 'Assets' : 'Scenes',
-    sceneView: 'canvas',
+    contentId,
+    contentKind: 'location',
+    assetView: initialQuery.has('file') ? 'files' : 'image',
+    tab: assetId ? 'Assets' : contentId ? 'World' : 'Scenes',
     toolTab: 'inspector',
     toolsOpen: window.innerWidth >= 1050,
     navigationOpen: window.innerWidth >= 720,
+    navigationWidth: readNavigationWidth(),
     projectsOpen: false,
     error: '',
     playPending: false,
@@ -110,7 +140,11 @@ export const useStudio = create<StudioState & { actions: StudioActions }>()((set
     actions: {
       receiveWorkspace(requested, revision, snapshot) {
         const current = get();
-        if (current.requested === requested && current.refresh === revision) set({ snapshot, error: '' });
+        if (current.requested !== requested || current.refresh !== revision) return;
+        const linked = !current.snapshot && snapshot.selected?.assets?.find(({ id }) => id === current.assetSelection?.id);
+        const record = !current.snapshot && snapshot.selected?.catalog?.find(({ id }) => id === current.contentId);
+        set({ snapshot, error: '', ...(linked && current.assetView !== 'files' && { assetView: linked.kind }),
+          ...(record && { tab: worldKind(record.kind) ? 'World' : 'Story', contentKind: record.kind }) });
       },
       failWorkspace(requested, revision, error) {
         const current = get();
@@ -120,10 +154,11 @@ export const useStudio = create<StudioState & { actions: StudioActions }>()((set
       chooseGame(id) {
         const url = new URL(window.location.href);
         url.searchParams.set('game', id);
-        for (const key of ['asset', 'file', 'scene', 'hotspot']) url.searchParams.delete(key);
+        for (const key of ['asset', 'file', 'scene', 'hotspot', 'record']) url.searchParams.delete(key);
         window.history.replaceState(null, '', url);
         set(({ refresh }) => ({
-          requested: id, projectsOpen: false, target: null, assetSelection: undefined,
+          requested: id, projectsOpen: false, target: null, assetSelection: undefined, assetView: 'image',
+          contentId: undefined, contentKind: get().tab === 'Story' ? 'dialogue' : 'location',
           chatDraft: undefined, reference: undefined, creation: undefined, error: '', refresh: refresh + 1,
         }));
       },
@@ -132,9 +167,39 @@ export const useStudio = create<StudioState & { actions: StudioActions }>()((set
         const url = new URL(recordHref(gameId, { kind: 'asset', assetId: selection.id }), window.location.href);
         if (selection.path) url.searchParams.set('file', selection.path);
         window.history.replaceState(null, '', url);
-        set({ assetSelection: selection });
+        set({ assetSelection: selection, tab: 'Assets' });
       },
-      chooseScene(gameId, sceneId, { hotspot, view, reference, inspect } = {}) {
+      showContentKind(gameId, kind) {
+        if (!acceptsGame(gameId)) return;
+        window.history.replaceState(null, '', '?' + new URLSearchParams({ game: gameId }));
+        set({ contentId: undefined, contentKind: kind });
+      },
+      chooseContent(gameId, record) {
+        if (!acceptsGame(gameId)) return;
+        window.history.replaceState(null, '', recordHref(gameId, { kind: 'content', contentId: record.id }));
+        set({ contentId: record.id, contentKind: record.kind, tab: worldKind(record.kind) ? 'World' : 'Story' });
+      },
+      acceptCatalog(gameId, catalog, record) {
+        const { snapshot, refresh } = get();
+        if (!acceptsGame(gameId) || !snapshot?.selected) return;
+        window.history.replaceState(null, '', recordHref(gameId, { kind: 'content', contentId: record.id }));
+        set({ snapshot: { ...snapshot, selected: { ...snapshot.selected, catalog } }, refresh: refresh + 1,
+          contentId: record.id, contentKind: record.kind, tab: worldKind(record.kind) ? 'World' : 'Story' });
+      },
+      showAssetView(gameId, assetView) {
+        if (!acceptsGame(gameId)) return;
+        const { snapshot, assetSelection } = get();
+        const assets = snapshot?.selected?.assets;
+        const selected = assets?.find(({ id }) => id === assetSelection?.id);
+        if (assetView === 'files' || (selected?.kind === assetView && !assetSelection?.path)) {
+          set({ assetView });
+          return;
+        }
+        const next = selected?.kind === assetView ? selected : assets?.find(({ kind }) => kind === assetView);
+        window.history.replaceState(null, '', next ? recordHref(gameId, { kind: 'asset', assetId: next.id }) : '?' + new URLSearchParams({ game: gameId }));
+        set({ assetView, assetSelection: next ? { id: next.id } : undefined });
+      },
+      chooseScene(gameId, sceneId, { hotspot, openCanvas, reference, inspect } = {}) {
         if (!acceptsGame(gameId)) return;
         const target = hotspot ? { kind: 'hotspot', sceneId, hotspotId: hotspot } as const
           : { kind: 'scene', sceneId } as const;
@@ -142,15 +207,25 @@ export const useStudio = create<StudioState & { actions: StudioActions }>()((set
         set({
           target,
           reference: reference === undefined ? undefined : { sceneId, index: reference },
-          ...(view && { tab: 'Scenes', sceneView: view }),
+          ...(openCanvas && { tab: 'Scenes' }),
           ...(inspect && { toolTab: 'inspector', toolsOpen: true }),
         });
       },
-      showView: (tab) => set({ tab }),
-      showSceneView: (sceneView) => set({ sceneView, tab: 'Scenes' }),
+      showView: (tab) => set(({ contentKind }) => ({
+        tab,
+        ...(tab === 'World' && !worldKind(contentKind) && { contentKind: 'location', contentId: undefined }),
+        ...(tab === 'Story' && worldKind(contentKind) && { contentKind: 'dialogue', contentId: undefined }),
+      })),
       showTool: (toolTab) => set({ toolTab, toolsOpen: true }),
-      prepareDrawing: (toolsOpen) => set({ tab: 'Scenes', sceneView: 'canvas', toolTab: 'inspector', toolsOpen }),
+      prepareDrawing: (toolsOpen) => set({ tab: 'Scenes', toolTab: 'inspector', toolsOpen }),
       toggleNavigation: () => set(({ navigationOpen }) => ({ navigationOpen: !navigationOpen })),
+      resizeNavigation(width) {
+        const navigationWidth = clampNavigationWidth(width);
+        set({ navigationWidth });
+        try { localStorage.setItem(navigationWidthKey, String(navigationWidth)); } catch {
+          // The width stays available while Studio is open.
+        }
+      },
       toggleTools: () => set(({ toolsOpen }) => ({ toolsOpen: !toolsOpen })),
       setProjectsOpen: (projectsOpen) => set({ projectsOpen }),
       setCreation: (creation) => set({ creation }),
@@ -167,8 +242,9 @@ export const useStudio = create<StudioState & { actions: StudioActions }>()((set
           refresh: refresh + 1,
           creation: undefined,
           ...(scene
-            ? { target: scene, reference: undefined, tab: 'Scenes', sceneView: 'canvas', toolTab: 'inspector', toolsOpen: true }
-            : { assetSelection: { id: record.id }, tab: 'Assets' }),
+            ? { target: scene, reference: undefined, tab: 'Scenes', toolTab: 'inspector', toolsOpen: true }
+            : { assetSelection: { id: record.id }, assetView: record.kind === 'asset'
+              ? record.assets.find(({ id }) => id === record.id)?.kind ?? 'image' : 'image', tab: 'Assets' }),
           ...(askCodex && authoringDraft(gameId, record.kind, record.id)),
         });
       },

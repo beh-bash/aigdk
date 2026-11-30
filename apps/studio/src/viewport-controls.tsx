@@ -1,7 +1,8 @@
-import { useEffect, useState, type RefObject } from 'react';
-import { Tooltip } from '@base-ui/react/tooltip';
-import { LocateFixed, Maximize, Minimize, Minus, Plus } from 'lucide-react';
+import { Fragment, useEffect, useState, type RefObject } from 'react';
+import { LocateFixed, Maximize, Minimize, Minus, Plus } from './studio-icons.tsx';
 import { Button } from './button.tsx';
+import { ButtonGroup } from './button-group.tsx';
+import { IconButton } from './icon-button.tsx';
 
 export function ViewportControls({ label, target, zoom, zoomIn, zoomOut, reset, fit, canZoomIn, canZoomOut, canFit = true }: {
   label: string;
@@ -37,24 +38,17 @@ export function ViewportControls({ label, target, zoom, zoomIn, zoomOut, reset, 
     }] : []),
   ];
 
-  return <Tooltip.Provider delay={350}>
-    <div className="zoom-tools" role="group" aria-label={label + ' view controls'}>
-      {actions.map(({ label, icon: Icon, run, disabled }, index) => <div className="viewport-control" key={index}>
+  return (
+    <ButtonGroup className="zoom-tools" aria-label={label + ' view controls'}>
+      {actions.map(({ label, icon: Icon, run, disabled }, index) => <Fragment key={index}>
         {index === 1 && <Button variant="ghost" className="zoom-reset" onClick={reset}
           title="Reset zoom to 100%" aria-label="Reset zoom to 100%">
           <span aria-live="polite">{Math.round(zoom * 100)}%</span>
         </Button>}
-        <Tooltip.Root>
-          <Tooltip.Trigger render={<Button variant="ghost" size="icon" />} aria-label={label} disabled={disabled} onClick={run}>
-            <Icon aria-hidden="true" />
-          </Tooltip.Trigger>
-          <Tooltip.Portal container={fullscreen ? target.current : undefined}>
-            <Tooltip.Positioner side="top" sideOffset={6} className="appearance-positioner">
-              <Tooltip.Popup className="studio-tooltip" role="tooltip">{label}</Tooltip.Popup>
-            </Tooltip.Positioner>
-          </Tooltip.Portal>
-        </Tooltip.Root>
-      </div>)}
-    </div>
-  </Tooltip.Provider>;
+        <IconButton label={label} container={fullscreen ? target.current : undefined} disabled={disabled} onClick={run}>
+          <Icon aria-hidden="true" />
+        </IconButton>
+      </Fragment>)}
+    </ButtonGroup>
+  );
 }

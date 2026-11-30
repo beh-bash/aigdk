@@ -1,43 +1,56 @@
-import { lazy, Suspense, useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState, type CSSProperties } from 'react';
 import { createRoot } from 'react-dom/client';
 import { useShallow } from 'zustand/react/shallow';
 import { Tabs } from '@base-ui/react/tabs';
-import { AudioLines, Box, ExternalLink, FolderOpen, GitFork, Image, LayoutPanelLeft, MessageSquare, PanelLeft, PanelRight, Play, Plus, RefreshCw, SlidersHorizontal, Sparkles, Square } from 'lucide-react';
+import { Collapsible } from '@base-ui/react/collapsible';
+import { Tooltip } from '@base-ui/react/tooltip';
+import { BookOpen, Box, Check, ChevronRight, ExternalLink, FolderOpen, GitFork, Globe, LayoutPanelLeft, MediaLibrary, MessageSquare, PanelLeft, PanelRight, Play, Plus, SlidersHorizontal, Sparkles, Square, StudioIconProvider, TriangleAlert } from './studio-icons.tsx';
 import type { RecordLink } from '@aigdk/schemas';
 import type { GameInspection, StudioWorkspace } from './contracts.ts';
 import { AppearanceMenu } from './appearance.tsx';
-import { AssetNavigator, type AssetSelection } from './asset-navigator.tsx';
-import { Button } from './button.tsx';
+import { AssetNavigator, assetTitle, type AssetSelection } from './asset-navigator.tsx';
+import { Button, buttonVariants } from './button.tsx';
+import { CanvasViewport, useCanvasZoom } from './canvas-viewport.tsx';
+import { NativeSelect } from './form-controls.tsx';
+import { ContentNavigator, ContentWorkspace, sceneRecordLinks } from './content-workspace.tsx';
 import { HotspotEditor } from './hotspot-editor.tsx';
+import { IconButton } from './icon-button.tsx';
+import { NavigationResizer } from './navigation-resizer.tsx';
+import type { SceneGraphHandle } from './scene-graph.tsx';
 import { SceneInspector } from './scene-inspector.tsx';
 import { SceneNavigator } from './scene-navigator.tsx';
 import { ScrollArea } from './scroll-area.tsx';
 import { AttachFile, CreateRecord, type Creation, type UploadResult } from './record-creation.tsx';
 import { StudioChat } from './studio-chat.tsx';
 import { StudioDialog } from './studio-dialog.tsx';
+import { Badge, ErrorAlert, Spinner } from './studio-feedback.tsx';
 import { studioPost } from './studio-api.ts';
 import { recordHref, useStudio, workspaceTabs } from './studio-store.ts';
+import { ViewportControls } from './viewport-controls.tsx';
 import '@fontsource/ibm-plex-mono/latin-400.css';
 import '@fontsource/ibm-plex-mono/latin-500.css';
 import '@fontsource-variable/geist';
 import './styles.css';
 
-const viewIcons = { Overview: Box, Assets: AudioLines, Scenes: LayoutPanelLeft };
+const viewIcons = { Overview: Box, Assets: MediaLibrary, Scenes: LayoutPanelLeft, MediaLibrary, Flow: GitFork, World: Globe, Story: BookOpen };
+const sidebarToggleClass = 'aria-expanded:bg-transparent aria-expanded:hover:bg-muted';
 const SceneGraph = lazy(() => import('./scene-graph.tsx').then(({ SceneGraph }) => ({ default: SceneGraph })));
 type Asset = NonNullable<GameInspection['assets']>[number];
 
 function Studio() {
   const {
-    requested, snapshot, error, target, assetSelection, tab, sceneView, toolsOpen, navigationOpen,
-    toolTab, projectsOpen, creation, chatDraft, reference, refresh, actions,
+    requested, snapshot, error, target, contentId, contentKind, assetSelection, assetView, tab, toolsOpen, navigationOpen, navigationWidth,
+    toolTab, projectsOpen, creation, chatDraft, reference, playError, refresh, actions,
   } = useStudio(useShallow((state) => ({
     requested: state.requested, snapshot: state.snapshot, error: state.error,
-    target: state.target, assetSelection: state.assetSelection, tab: state.tab, sceneView: state.sceneView,
-    toolsOpen: state.toolsOpen, navigationOpen: state.navigationOpen, toolTab: state.toolTab,
+    target: state.target, contentId: state.contentId, contentKind: state.contentKind,
+    assetSelection: state.assetSelection, assetView: state.assetView, tab: state.tab,
+    toolsOpen: state.toolsOpen, navigationOpen: state.navigationOpen, navigationWidth: state.navigationWidth, toolTab: state.toolTab,
     projectsOpen: state.projectsOpen, creation: state.creation, chatDraft: state.chatDraft,
-    reference: state.reference, refresh: state.refresh, actions: state.actions,
+    reference: state.reference, playError: state.playError, refresh: state.refresh, actions: state.actions,
   })));
   const [inspectorTarget, setInspectorTarget] = useState<HTMLDivElement | null>(null);
+  const sceneGraph = useRef<SceneGraphHandle>(null);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -67,12 +80,25 @@ function Studio() {
   const selected = snapshot?.selected;
   const pickerValue = snapshot?.games.some((game) => game.id === requested) ? requested : selected?.id ?? '';
   const game = pickerValue === selected?.id ? selected : null;
-  const asset = assetSelection ? game?.assets?.find(({ id }) => id === assetSelection.id) : game?.assets?.[0];
+  const content = game?.catalog?.find(({ id }) => id === contentId);
+  const catalogView = tab === 'World' || tab === 'Story';
+  const sceneTools = tab === 'Scenes' || tab === 'Flow';
+  const asset = (assetSelection && game?.assets?.find(({ id }) => id === assetSelection.id))
+    ?? game?.assets?.find(({ kind }) => assetView === 'files' || kind === assetView);
   const chosenAssetPath = assetSelection?.path;
   const assetPath = chosenAssetPath && (asset?.runtime === chosenAssetPath || asset?.sourceFiles.includes(chosenAssetPath))
-    ? chosenAssetPath : asset?.runtime ?? asset?.sourceFiles[0];
+    ? chosenAssetPath : undefined;
   const scene = game?.scenes?.find(({ id }) => id === target?.sceneId) ?? game?.scenes?.[0];
   const hotspotId = target?.kind === 'hotspot' && scene?.id === target.sceneId ? target.hotspotId : undefined;
+  const hotspotLabel = scene?.hotspots.find(({ id }) => id === hotspotId)?.label;
+  const projectTitle = game?.title ?? snapshot?.games.find(({ id }) => id === pickerValue)?.title;
+  const breadcrumbs = projectTitle ? [projectTitle, tab] : ['AIGDK Studio'];
+  if (tab === 'Scenes' && scene) breadcrumbs.push(scene.title, ...(hotspotLabel ? [hotspotLabel] : []));
+  if (tab === 'Assets' && asset) breadcrumbs.push(assetTitle(asset));
+  if (catalogView && content) breadcrumbs.push(content.title);
+  const assetOnCanvas = tab === 'Assets' && asset?.kind === 'image' && assetHasMedia(asset);
+  const imagePreview = game && asset && assetOnCanvas ? assetPreviewUrl(game.id, asset.id, refresh, assetPath) : undefined;
+
   function chooseAsset(selection: AssetSelection) {
     if (game) actions.chooseAsset(game.id, selection);
   }
@@ -81,74 +107,114 @@ function Studio() {
     if (game) actions.completeCreation(game.id, record, askCodex);
   }
 
-  return (
-    <main className="studio" onDragStart={(event) => event.preventDefault()}>
-      <Tabs.Root className="studio-shell" value={sceneView} data-slot="tabs"
-        onValueChange={(value) => { if (value === 'canvas' || value === 'flow') actions.showSceneView(value); }}>
-      <header className="masthead">
-        <div className="masthead-brand">
-          <Button variant="ghost" size="icon" aria-controls="workspace-sidebar" aria-expanded={navigationOpen}
-            aria-label="Toggle workspace sidebar" title="Toggle workspace sidebar" onClick={actions.toggleNavigation}><PanelLeft /></Button>
-          <h1>AIGDK Studio</h1>
-          <Button variant="outline" onClick={() => actions.setProjectsOpen(true)}><FolderOpen /> Projects</Button>
-        </div>
-        <div className="editor-tabs">
-        {game?.scenes && <Tabs.List aria-label="Scene workspace view" className="view-tabs" data-slot="tabs-list">
-          <Tabs.Tab value="canvas" data-slot="tabs-trigger" onClick={() => actions.showSceneView('canvas')}><Image aria-hidden="true" size={15} /> Canvas</Tabs.Tab>
-          <Tabs.Tab value="flow" data-slot="tabs-trigger" onClick={() => actions.showSceneView('flow')}><GitFork aria-hidden="true" size={15} /> Flow</Tabs.Tab>
-        </Tabs.List>}
-        {game && <PlaytestControl gameId={game.id} />}
-        </div>
-        <div className="masthead-actions">
-          {game && <Button variant="ghost" size="icon" aria-controls="studio-tools" aria-label="Toggle Inspector and Codex panel"
-            title={toolsOpen ? 'Hide Inspector and Codex' : 'Show Inspector and Codex'}
-            aria-expanded={toolsOpen} onClick={actions.toggleTools}><PanelRight aria-hidden="true" /></Button>}
-          <Button variant="ghost" size="icon" aria-label="Refresh workspace" title="Refresh workspace"
-            onClick={actions.refreshWorkspace}><RefreshCw aria-hidden="true" /></Button>
-          <AppearanceMenu />
-        </div>
-      </header>
-      <StudioDialog open={projectsOpen} onOpenChange={actions.setProjectsOpen} title="Open project">
-        <div className="project-list">
-          {snapshot?.games.map((entry) => <Button key={entry.id} variant={entry.id === pickerValue ? 'default' : 'outline'}
-            aria-current={entry.id === pickerValue ? 'true' : undefined} onClick={() => actions.chooseGame(entry.id)}>
-            <FolderOpen /><span>{entry.title}</span><code>{entry.id}</code>
-          </Button>)}
-          {!snapshot?.games.length && <p className="notice">No projects found.</p>}
-        </div>
-      </StudioDialog>
-      {game && creation && <CreateRecord kind={creation} gameId={game.id} close={() => actions.setCreation(undefined)} created={completeCreation} />}
+  const assetDetails = game && tab === 'Assets' && <Assets game={game} refresh={refresh} asset={asset} path={assetPath}
+    choose={chooseAsset}
+    deliverySaved={(assets) => actions.acceptAssets(game.id, { assets })}
+    askCodex={(id) => actions.draftAuthoring(game.id, 'asset', id)} uploaded={(result) => {
+      actions.acceptAssets(game.id, result);
+      chooseAsset({ id: result.asset.id });
+    }} />;
 
-      <div className="studio-layout" data-has-tools={!!game} data-tools-open={toolsOpen} data-navigation-open={navigationOpen}>
-      <aside id="workspace-sidebar" className="workspace-sidebar" aria-label="Workspace sidebar" data-expanded={navigationOpen}>
-        {selected && <Tabs.Root value={tab} orientation={navigationOpen ? 'horizontal' : 'vertical'}
+  return (
+    <main className="studio studio-layout" onDragStart={(event) => event.preventDefault()}
+      data-has-tools={!!game} data-tools-open={toolsOpen} data-navigation-open={navigationOpen && !!selected}
+      style={{ '--navigation-width': `${navigationWidth}px` } as CSSProperties}>
+      {game && creation && <CreateRecord kind={creation} gameId={game.id} assetKind={assetView === 'audio' ? 'audio' : 'image'}
+        close={() => actions.setCreation(undefined)} created={completeCreation} />}
+
+        <Tabs.Root className="workspace-navigation" value={tab} orientation="vertical"
           onValueChange={(value) => {
-            if (value === 'Overview' || value === 'Scenes' || value === 'Assets') actions.showView(value);
+            const view = workspaceTabs.find((entry) => entry === value);
+            if (view) actions.showView(view);
           }}>
-          <Tabs.List className="workspace-views" aria-label="Studio views">
-          {workspaceTabs.map((view) => {
-            const Icon = viewIcons[view];
-            return <Tabs.Tab key={view} value={view} aria-label={view} title={view}>
-              <Icon aria-hidden="true" size={15} /><span>{view}</span>
-            </Tabs.Tab>;
-          })}
-          </Tabs.List>
-          <Tabs.Panel value="Overview" />
+          <div className="workspace-rail">
+            <ScrollArea className="rail-scroll" horizontal={false}>
+              <div className="rail-group rail-toggle">
+                <IconButton label="Toggle workspace sidebar" side="right" size="icon-sm" className={sidebarToggleClass} aria-controls="workspace-sidebar"
+                  aria-expanded={navigationOpen && !!selected} disabled={!selected} onClick={actions.toggleNavigation}>
+                  <PanelLeft aria-hidden="true" />
+                </IconButton>
+              </div>
+              <div className="rail-group rail-project-actions" role="group" aria-label="Project actions">
+                <Tooltip.Root>
+                  <StudioDialog open={projectsOpen} onOpenChange={actions.setProjectsOpen} title="Open project"
+                    trigger={<Tooltip.Trigger render={<Button variant="ghost" size="icon" aria-label="Projects" />}>
+                      <FolderOpen aria-hidden="true" />
+                    </Tooltip.Trigger>}>
+                    <div className="project-list">
+                      {snapshot?.games.map((entry) => <Button key={entry.id} variant={entry.id === pickerValue ? 'default' : 'outline'}
+                        aria-current={entry.id === pickerValue ? 'true' : undefined} onClick={() => actions.chooseGame(entry.id)}>
+                        <FolderOpen /><span>{entry.title}</span><code>{entry.id}</code>
+                      </Button>)}
+                      {!snapshot?.games.length && <p className="notice">No projects found.</p>}
+                    </div>
+                  </StudioDialog>
+                  <RailTooltip>Projects</RailTooltip>
+                </Tooltip.Root>
+                <PlaytestControl gameId={game?.id} />
+              </div>
+              <Tabs.List className="rail-group rail-views" aria-label="Studio views">
+                {workspaceTabs.map((view) => {
+                  const Icon = viewIcons[view];
+                  return <Tooltip.Root key={view}>
+                    <Tooltip.Trigger render={<Tabs.Tab value={view} aria-label={view} disabled={!selected} />}>
+                      <Icon aria-hidden="true" size={17} />
+                    </Tooltip.Trigger>
+                    <RailTooltip>{view}</RailTooltip>
+                  </Tooltip.Root>;
+                })}
+              </Tabs.List>
+            </ScrollArea>
+            <div className="rail-group rail-settings"><AppearanceMenu /></div>
+          </div>
+          <aside id="workspace-sidebar" className="workspace-sidebar" aria-label="Workspace sidebar" hidden={!navigationOpen || !selected}>
+          <h2 className="workspace-sidebar-title">{tab === 'Flow' ? 'Scenes' : tab}</h2>
+          <Tabs.Panel value="Overview">{game && <p className="workspace-project-title">{game.title}</p>}</Tabs.Panel>
+          {(['World', 'Story'] as const).map((view) => <Tabs.Panel value={view} key={view}>
+            {navigationOpen && game && <ContentNavigator game={game} world={view === 'World'} kind={contentKind}
+              selected={contentId} pickKind={(kind) => actions.showContentKind(game.id, kind)}
+              pick={(record) => actions.chooseContent(game.id, record)} />}
+          </Tabs.Panel>)}
           <Tabs.Panel value="Assets">{navigationOpen && game?.assets && <>
             <div className="navigator-actions"><Button variant="outline" onClick={() => actions.setCreation('asset')}><Plus aria-hidden="true" />New asset</Button></div>
-            <AssetNavigator key={game.id} assets={game.assets} selected={asset && { id: asset.id, path: assetPath }} choose={chooseAsset} />
+            <AssetNavigator key={game.id} assets={game.assets} selected={asset && { id: asset.id, path: assetPath }} choose={chooseAsset}
+              view={assetView} selectView={(view) => actions.showAssetView(game.id, view)} />
           </>}</Tabs.Panel>
-          <Tabs.Panel value="Scenes">{navigationOpen && game?.scenes && <>
+          {(['Scenes', 'Flow'] as const).map((view) => <Tabs.Panel value={view} key={view}>{navigationOpen && game?.scenes && <>
             <div className="navigator-actions"><Button variant="outline" onClick={() => actions.setCreation('scene')}><Plus aria-hidden="true" />Add scene</Button></div>
             <SceneNavigator key={game.id} scenes={game.scenes}
-            selected={scene?.id} onSelect={(id) => actions.chooseScene(game.id, id, { view: 'canvas' })} />
-          </>}</Tabs.Panel>
-        </Tabs.Root>}
-      </aside>
+            selected={scene?.id} onSelect={(id) => {
+              actions.chooseScene(game.id, id);
+              if (view === 'Flow') sceneGraph.current?.centerScene(id);
+            }} />
+          </>}</Tabs.Panel>)}
+          </aside>
+        </Tabs.Root>
+      {navigationOpen && selected && <NavigationResizer />}
 
-      <section className="workspace" aria-label="Workspace" data-view={tab}>
-
-        {error && <p className="notice problem" role="alert">{error}</p>}
+      <div className="workspace-center">
+        <header className="workspace-bar">
+          <nav aria-label="Breadcrumb">
+            <ol className="workspace-breadcrumb">
+              {breadcrumbs.map((label, index) => <li key={index}>
+                {index > 0 && <ChevronRight aria-hidden="true" />}
+                {index === 0 && game && tab !== 'Overview'
+                  ? <Button variant="ghost" size="xs" title={label} onClick={() => actions.showView('Overview')}>{label}</Button>
+                  : <span title={label} aria-current={index === breadcrumbs.length - 1 ? 'page' : undefined}>{label}</span>}
+              </li>)}
+            </ol>
+          </nav>
+          {game && <IconButton label="Toggle Inspector and Codex panel" size="icon-sm" className={sidebarToggleClass} aria-controls="studio-tools"
+            side="bottom" aria-expanded={toolsOpen} onClick={actions.toggleTools}><PanelRight aria-hidden="true" /></IconButton>}
+        </header>
+      <section className="workspace" aria-label="Workspace" data-view={tab} data-asset-canvas={assetOnCanvas}>
+        {(error || playError) && <div className="grid gap-2 px-2 pt-2">
+          {error && <ErrorAlert><div className="flex flex-wrap items-center justify-between gap-2">
+            <span>{error}</span>
+            <Button variant="outline" size="xs" onClick={actions.refreshWorkspace}>Retry</Button>
+          </div></ErrorAlert>}
+          {playError && <ErrorAlert>{playError}</ErrorAlert>}
+        </div>}
         {snapshot && !snapshot.games.length && (
           <section className="empty">
             <h2>No games yet</h2>
@@ -159,31 +225,34 @@ function Studio() {
         {selected && (
           <>
             {game ? (
-              <section className="view" aria-label={tab} data-view={tab} key={game.id}>
+              <section className="view" aria-label={tab} data-view={tab} data-asset-canvas={assetOnCanvas} key={game.id}>
                 {tab === 'Overview' && <Overview game={game} />}
-                {tab === 'Assets' && <Assets game={game} refresh={refresh} asset={asset} path={assetPath}
-                  askCodex={(id) => actions.draftAuthoring(game.id, 'asset', id)} uploaded={(result) => {
-                    actions.acceptAssets(game.id, result);
-                    chooseAsset({ id: result.asset.id, path: result.asset.runtime });
-                  }} />}
-                {tab === 'Scenes' && <div className="scene-workspace">
+                {catalogView && <ContentWorkspace game={game} kind={contentKind} selected={content}
+                  key={`${game.id}/${contentKind}/${contentId ?? ''}`}
+                  recordUrl={(record) => recordHref(game.id, record)}
+                  onSaved={(catalog, record) => actions.acceptCatalog(game.id, catalog, record)} />}
+                {tab === 'Assets' && (imagePreview && asset ? <ImageAssetCanvas
+                  key={imagePreview} title={assetTitle(asset)} src={imagePreview}
+                  inspect={() => actions.showTool('inspector')} /> : assetDetails)}
+                {sceneTools && <div className="scene-workspace">
                   {game.scenes ? <>
-                    <Tabs.Panel value="canvas" className="scene-tab-panel" data-slot="tabs-content" keepMounted>
+                    <div hidden={tab !== 'Scenes'}>
                       {scene ? <HotspotEditor key={`${scene.id}:${scene.references.map(({ assetId }) => assetId).join(',')}`}
                         game={game} scene={scene} selected={hotspotId}
                         inspectorTarget={inspectorTarget} showInspector={() => actions.showTool('inspector')}
                         prepareDrawing={() => actions.prepareDrawing(!window.matchMedia('(max-width: 1049px)').matches)}
                         choose={(hotspot) => actions.chooseScene(game.id, scene.id, { hotspot, inspect: !!hotspot })}
                         onSave={(scenes) => actions.acceptScenes(game.id, scenes)} />
-                        : <p className="notice">Add a scene in Flow to open its canvas.</p>}
-                    </Tabs.Panel>
-                    <Tabs.Panel value="flow" className="scene-tab-panel flow-panel" data-slot="tabs-content">
+                        : <p className="notice">Add a scene to open its canvas.</p>}
+                    </div>
+                    {tab === 'Flow' && (
                       <Suspense fallback={<p className="notice">Loading scene flow…</p>}>
-                        <SceneGraph gameId={game.id} scenes={game.scenes} selected={scene?.id}
-                          choose={(sceneId, hotspot) => actions.chooseScene(game.id, sceneId, { hotspot, inspect: !!hotspot })}
+                        <SceneGraph ref={sceneGraph} gameId={game.id} scenes={game.scenes} selected={scene?.id}
+                          choose={(sceneId, hotspot) => actions.chooseScene(game.id, sceneId, { hotspot, inspect: true })}
+                          openCanvas={(sceneId) => actions.chooseScene(game.id, sceneId, { openCanvas: true })}
                           onSave={(scenes) => actions.acceptScenes(game.id, scenes)} addScene={() => actions.setCreation('scene')} />
                       </Suspense>
-                    </Tabs.Panel>
+                    )}
                   </> : <p className="notice">The scene manifest has errors. See Overview for validation details.</p>}
                 </div>}
               </section>
@@ -191,6 +260,7 @@ function Studio() {
           </>
         )}
       </section>
+      </div>
       {game && <aside id="studio-tools" className="tools-sidebar" aria-label="Inspector and Codex" hidden={!toolsOpen}>
         <Tabs.Root className="tools-layout" value={toolTab}
           onValueChange={(value) => {
@@ -208,18 +278,29 @@ function Studio() {
             <ScrollArea className="tools-inspector" horizontal={false} viewport={{ 'aria-label': 'Inspector content' }}>
             <div className="inspector-content">
             <div ref={setInspectorTarget} />
-            {tab === 'Scenes' && scene && <details className="scene-details"><summary>Scene contents</summary>
-              <dl className="facts">
+            {sceneTools && scene && <Collapsible.Root className="scene-details">
+              <Collapsible.Trigger render={<Button variant="ghost" size="sm" className="group/disclosure w-full justify-start px-0 text-foreground" />}>
+                <ChevronRight className="size-4 group-data-[panel-open]/disclosure:rotate-90" aria-hidden="true" />Scene contents
+              </Collapsible.Trigger>
+              <Collapsible.Panel><dl className="facts">
                 <div><dt>Entrances</dt><dd>{scene.entrances.map(({ label }) => label).join(', ') || 'None'}</dd></div>
                 <div><dt>Props</dt><dd>{scene.props.map(({ label }) => label).join(', ') || 'None'}</dd></div>
                 <div><dt>Hotspots</dt><dd>{scene.hotspots.length ? <ul>{scene.hotspots.map(({ id, label }) =>
                   <li key={id}><button type="button" className="record-link" onClick={() => actions.chooseScene(game.id, scene.id, { hotspot: id })}>{label}</button></li>)}</ul> : 'None'}</dd></div>
                 <div><dt>References</dt><dd>{scene.references.length ? <ul>{scene.references.map(({ assetId }, index) =>
                   <li key={`${assetId}:${index}`}><button type="button" className="record-link" onClick={() => actions.chooseScene(game.id, scene.id, { reference: index })}>{assetId}</button></li>)}</ul> : 'None'}</dd></div>
-              </dl>
-            </details>}
-            {tab === 'Scenes' && scene ? <>
-              {!scene.references.some(({ assetId }) => game.assets?.some((entry) => entry.id === assetId && entry.kind === 'image' && entry.runtime)) &&
+              </dl></Collapsible.Panel>
+            </Collapsible.Root>}
+            {sceneTools && scene ? <>
+              {sceneRecordLinks(scene, hotspotId).length > 0 && <section className="content-links" aria-label="Linked content">
+                <h3>Linked content</h3>
+                <ul>{sceneRecordLinks(scene, hotspotId).map((id) => {
+                  const entry = game.catalog?.find((record) => record.id === id);
+                  return entry && <li key={id}><button type="button" className="record-link" onClick={() => actions.chooseContent(game.id, entry)}>{entry.title}</button></li>;
+                })}</ul>
+              </section>}
+              {![...scene.references.map(({ assetId }) => assetId), scene.backgroundAssetId]
+                .some((assetId) => game.assets?.some((entry) => entry.id === assetId && entry.kind === 'image' && (entry.runtime || entry.delivery))) &&
                 <div className="record-media" key={scene.id}>
                   <h2>Scene image</h2>
                   <div className="hotspot-list">
@@ -232,32 +313,39 @@ function Studio() {
               referenceIndex={reference?.sceneId === scene.id ? reference.index : undefined}
               onSave={(scenes) => actions.acceptScenes(game.id, scenes, true)} />
               </>
-              : <p className="notice">Select a scene or hotspot to inspect it.</p>}
+              : assetOnCanvas ? assetDetails
+              : <p className="notice">{catalogView && content ? content.summary : 'Select a scene or hotspot to inspect it.'}</p>}
             </div>
             </ScrollArea>
           </Tabs.Panel>
           <Tabs.Panel value="codex" className="tool-body tools-chat" keepMounted>
             <StudioChat key={game.id} game={game} active={toolTab === 'codex' && toolsOpen} draft={chatDraft}
-              selection={tab === 'Scenes' && scene ? { sceneId: scene.id, ...(hotspotId ? { hotspotId } : {}) } : {}}
+              selection={sceneTools && scene ? { sceneId: scene.id, ...(hotspotId ? { hotspotId } : {}) }
+                : catalogView && content ? { contentId: content.id } : {}}
               onChange={actions.refreshWorkspace} />
           </Tabs.Panel>
         </Tabs.Root>
       </aside>}
-      </div>
-      </Tabs.Root>
     </main>
   );
 }
 
-function PlaytestControl({ gameId }: { gameId: string }) {
+function RailTooltip({ children }: { children: string }) {
+  return <Tooltip.Portal>
+    <Tooltip.Positioner side="right" sideOffset={8} className="appearance-positioner">
+      <Tooltip.Popup className="studio-tooltip" role="tooltip">{children}</Tooltip.Popup>
+    </Tooltip.Positioner>
+  </Tooltip.Portal>;
+}
+
+function PlaytestControl({ gameId }: { gameId: string | undefined }) {
   const preview = useStudio((state) => state.preview);
   const playPending = useStudio((state) => state.playPending);
-  const playError = useStudio((state) => state.playError);
   const actions = useStudio((state) => state.actions);
 
   async function togglePlaytest() {
     const { playPending, preview } = useStudio.getState();
-    if (playPending) return;
+    if (playPending || !gameId) return;
     const starting = preview?.gameId !== gameId;
     const tab = starting ? window.open('about:blank', '_blank') : null;
     if (tab) {
@@ -286,16 +374,24 @@ function PlaytestControl({ gameId }: { gameId: string }) {
       actions.finishPlaytestRequest(failure);
     }
   }
-  const playing = preview?.gameId === gameId;
-  return <div className="playtest-control">
-    <Button variant="outline" disabled={playPending} onClick={() => void togglePlaytest()}>
-      {playing ? <Square /> : <Play />}
-      {playPending ? 'Working…' : playing ? 'Stop playtest' : 'Playtest'}
-    </Button>
-    {playing && <a className="preview-link" href={preview.url} target="_blank" rel="noopener noreferrer"
-      aria-label="Open playtest tab" title="Open playtest tab"><ExternalLink size={15} aria-hidden="true" /></a>}
-    {playError && <p className="playtest-error problem" role="alert">{playError}</p>}
-  </div>;
+  const playing = preview && preview.gameId === gameId;
+  const label = playPending ? 'Working…' : playing ? 'Stop playtest' : 'Playtest';
+  return <>
+    <IconButton label={label} side="right"
+      disabled={playPending || !gameId} onClick={() => void togglePlaytest()}>
+      {playPending ? <Spinner /> : playing ? <>
+        <span className="group-hover/button:hidden group-focus-visible/button:hidden"><Spinner /></span>
+        <Square className="hidden group-hover/button:block group-focus-visible/button:block" aria-hidden="true" />
+      </> : <Play aria-hidden="true" />}
+    </IconButton>
+    {playing && <Tooltip.Root>
+      <Tooltip.Trigger render={<a className={buttonVariants({ variant: 'ghost', size: 'icon' })} href={preview.url}
+        target="_blank" rel="noopener noreferrer" aria-label="Open playtest tab" />}>
+        <ExternalLink size={15} aria-hidden="true" />
+      </Tooltip.Trigger>
+      <RailTooltip>Open playtest tab</RailTooltip>
+    </Tooltip.Root>}
+  </>;
 }
 
 function Overview({ game }: { game: GameInspection }) {
@@ -315,35 +411,85 @@ function Overview({ game }: { game: GameInspection }) {
   );
 }
 
-function Assets({ game, refresh, asset, path, askCodex, uploaded }: {
+function assetHasMedia(asset: Asset) {
+  return !!asset.runtime || asset.sourceFiles.length > 0;
+}
+
+function assetPreviewUrl(gameId: string, assetId: string, refresh: number, path: string | undefined) {
+  const query = new URLSearchParams({ refresh: String(refresh) });
+  if (path) query.set('file', path);
+  return `/api/studio/media/${gameId}/${assetId}?${query}`;
+}
+
+function ImageAssetCanvas({ title, src, inspect }: { title: string; src: string; inspect: () => void }) {
+  const [imageSize, setImageSize] = useState<{ width: number; height: number }>();
+  const [failed, setFailed] = useState(false);
+  const { shell, zoom, ...zoomActions } = useCanvasZoom(imageSize?.width || 1, imageSize?.height || 1, !!imageSize);
+  return <div ref={shell} className="scene-stage-shell" data-drawing="false">
+    <h2 className="floating-scene-name">{title}</h2>
+    <div className="floating-scene-variant">
+      <IconButton label="Inspect asset" side="left" variant="outline" aria-controls="studio-tools" onClick={async () => {
+        if (document.fullscreenElement === shell.current) await document.exitFullscreen();
+        inspect();
+      }}><SlidersHorizontal aria-hidden="true" /></IconButton>
+    </div>
+    <CanvasViewport label="Image asset canvas">
+      {failed ? <p className="notice">Preview unavailable for this file.</p> :
+        <img src={src} alt={title} draggable={false} style={{ width: Math.max(1, (imageSize?.width ?? 1) * zoom) }}
+          onLoad={({ currentTarget }) => setImageSize({ width: currentTarget.naturalWidth, height: currentTarget.naturalHeight })}
+          onError={() => setFailed(true)} />}
+    </CanvasViewport>
+    <ViewportControls label="Canvas" target={shell} zoom={zoom}
+      canZoomOut={!!imageSize && zoom > .05} canZoomIn={!!imageSize && zoom < 4} canFit={!!imageSize} {...zoomActions} />
+  </div>;
+}
+
+function Assets({ game, refresh, asset, path, askCodex, uploaded, choose, deliverySaved }: {
   game: GameInspection; refresh: number; asset: Asset | undefined; path: string | undefined;
   askCodex: (id: string) => void; uploaded: (result: UploadResult) => void;
+  choose: (selection: AssetSelection) => void;
+  deliverySaved: (assets: UploadResult['assets']) => void;
 }) {
   if (!game.assets) return <p className="notice">The asset manifest has errors. See Overview for validation details.</p>;
   if (!game.assets.length) return <p className="notice">No asset records in <code>content/assets.json</code>.</p>;
   if (!asset) return <p className="notice">Choose an available asset from the sidebar.</p>;
-  const query = new URLSearchParams({ refresh: String(refresh) });
-  if (path) query.set('file', path);
+  const mediaUrl = `/api/studio/media/${game.id}/${asset.id}`;
+  const hasMedia = assetHasMedia(asset);
+  const preview = assetPreviewUrl(game.id, asset.id, refresh, path);
+  const uses = game.scenes?.flatMap((scene) => [
+    ...scene.references.filter(({ assetId }) => assetId === asset.id).map(({ role }) => role),
+    ...scene.props.filter(({ assetId }) => assetId === asset.id).map(({ label }) => label),
+    ...(scene.variants ?? []).filter(({ assetId }) => assetId === asset.id).map(({ label }) => label),
+    ...(scene.backgroundAssetId === asset.id && !scene.references.some(({ assetId }) => assetId === asset.id) ? ['Default background'] : []),
+  ].map((label) => ({ scene, label })));
+  const contentUses = game.catalog?.filter((record) =>
+    record.references.some(({ assetId }) => assetId === asset.id) ||
+    record.variants.some(({ assetId }) => assetId === asset.id) ||
+    (record.kind === 'dialogue' && record.lines.some(({ voiceId }) => voiceId === asset.id)));
   return (
     <article className="asset-detail">
-      <header className="game-heading"><h2>{path?.split('/').at(-1) ?? asset.title ?? asset.id}</h2>
-        {path && <code>{path}</code>}
-      </header>
-      {path ? <Preview kind={asset.kind} url={`/api/studio/media/${game.id}/${asset.id}?${query}`} id={asset.id}
-        key={`${asset.id}:${path}:${refresh}`} /> : <p className="notice">This asset has no registered files.</p>}
+      <header className="game-heading"><h2>{assetTitle(asset)}</h2></header>
+      {hasMedia ? <>
+        <AssetVersions key={`${mediaUrl}:${refresh}`} url={mediaUrl} asset={asset} path={path} choose={choose} />
+        {asset.kind === 'audio' && <AudioPreview url={preview} id={asset.id} key={preview} />}
+      </> : <p className="notice">This asset has no registered files.</p>}
       <dl className="facts">
         <div><dt>Asset ID</dt><dd><code>{asset.id}</code></dd></div>
         <div><dt>Type</dt><dd>{asset.kind}</dd></div>
-        {asset.title && path && <div><dt>Title</dt><dd>{asset.title}</dd></div>}
         {asset.description && <div><dt>Description</dt><dd>{asset.description}</dd></div>}
         <div><dt>Source</dt><dd>{asset.provenance.source}</dd></div>
         <div><dt>Usage rights</dt><dd>{asset.provenance.rights}</dd></div>
         {asset.runtime && <div><dt>Runtime file</dt><dd><code>{asset.runtime}</code></dd></div>}
-        {!!asset.sourceFiles.length && <div><dt>Original files</dt><dd>
-          <ul>{asset.sourceFiles.map((file, index) => <li key={`${file}:${index}`}><code>{file}</code></li>)}</ul>
+        {!!(uses?.length || contentUses?.length) && <div><dt>Used in</dt><dd>
+          <ul>{uses?.map(({ scene, label }, index) => <li key={index}>
+            <a className="record-link" href={recordHref(game.id, { kind: 'scene', sceneId: scene.id })}>{scene.title}</a> · {label}
+          </li>)}{contentUses?.map((record) => <li key={record.id}>
+            <a className="record-link" href={recordHref(game.id, { kind: 'content', contentId: record.id })}>{record.title}</a>
+          </li>)}</ul>
         </dd></div>}
       </dl>
-      {!asset.runtime && <div className="hotspot-list record-media" key={asset.id}>
+      {asset.delivery && <AssetDelivery key={asset.id} gameId={game.id} asset={asset} saved={deliverySaved} />}
+      {!asset.runtime && !asset.delivery && <div className="hotspot-list record-media" key={asset.id}>
         <AttachFile gameId={game.id} target={{ asset: asset.id }} kind={asset.kind} label="Attach file" uploaded={uploaded} />
         <Button variant="outline" onClick={() => askCodex(asset.id)}><Sparkles aria-hidden="true" />Create with Codex</Button>
       </div>}
@@ -351,19 +497,84 @@ function Assets({ game, refresh, asset, path, askCodex, uploaded }: {
   );
 }
 
-function Preview({ kind, url, id }: { kind: Asset['kind']; url: string; id: string }) {
+type MediaDetails = {
+  originals: { path: string; bytes: number | null }[];
+  runtime: { bytes: number; extension: string; generated: boolean } | null;
+  error?: string;
+};
+
+function bytesLabel(bytes: number) {
+  return bytes >= 1_000_000 ? (bytes / 1_000_000).toFixed(1) + ' MB' : Math.max(1, Math.round(bytes / 1000)) + ' KB';
+}
+
+function AssetVersions({ url, asset, path, choose }: {
+  url: string; asset: Asset; path: string | undefined; choose: (selection: AssetSelection) => void;
+}) {
+  const [details, setDetails] = useState<MediaDetails>();
+  useEffect(() => {
+    const controller = new AbortController();
+    void fetch(url + '?details=1', { signal: controller.signal }).then(async (response) => {
+      if (response.ok) setDetails(await response.json() as MediaDetails);
+    }).catch(() => undefined);
+    return () => controller.abort();
+  }, [url]);
+  const runtime = details?.runtime;
+  return <div className="asset-versions" aria-label="Asset file previews" role="group">
+    {(asset.delivery || asset.runtime) && <Button variant="outline" aria-pressed={!path || path === asset.runtime}
+      onClick={() => choose({ id: asset.id })}>
+      Game-ready{runtime && ` · ${runtime.extension.slice(1).toUpperCase()} · ${bytesLabel(runtime.bytes)}`}
+    </Button>}
+    {asset.sourceFiles.map((file, index) => {
+      const bytes = details?.originals.find((original) => original.path === file)?.bytes;
+      return <Button variant="outline" aria-pressed={file === path || (!asset.delivery && !asset.runtime && !path && index === 0)}
+        key={file} title={file} onClick={() => choose({ id: asset.id, path: file })}>
+        {index === 0 ? 'Original' : file.split('/').at(-1)}{bytes != null && ` · ${bytesLabel(bytes)}`}
+      </Button>;
+    })}
+    {path && path !== asset.runtime && <code>{path}</code>}
+    {runtime && !runtime.generated && asset.delivery && <small>Uses the original file</small>}
+    {details?.error && <p className="problem" role="status">{details.error}</p>}
+  </div>;
+}
+
+function AssetDelivery({ gameId, asset, saved }: {
+  gameId: string; asset: Asset; saved: (assets: UploadResult['assets']) => void;
+}) {
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+  return <div className="asset-delivery">
+    <label>Game delivery <NativeSelect value={asset.delivery} disabled={saving} onChange={async (event) => {
+      const delivery = event.currentTarget.value;
+      setSaving(true);
+      setError('');
+      try {
+        const response = await studioPost('asset-delivery', { gameId, assetId: asset.id, delivery });
+        const { assets } = await response.json() as Pick<UploadResult, 'assets'>;
+        saved(assets);
+      } catch (failure) {
+        setError(failure instanceof Error ? failure.message : 'Could not update game delivery.');
+      } finally { setSaving(false); }
+    }}>
+      <option value="auto">Automatic</option>
+      {asset.kind === 'image' && <option value="lossless">Lossless</option>}
+      <option value="original">Original file</option>
+    </NativeSelect></label>
+    {error && <p className="problem" role="alert">{error}</p>}
+  </div>;
+}
+
+function AudioPreview({ url, id }: { url: string; id: string }) {
   const [failed, setFailed] = useState(false);
   if (failed) return <p className="notice">Preview unavailable for this file.</p>;
-  return kind === 'image'
-    ? <img className="image-preview" src={url} alt={id} onError={() => setFailed(true)} />
-    : <audio className="audio-preview" src={url} controls preload="metadata"
-      aria-label={id} onError={() => setFailed(true)} />;
+  return <audio className="audio-preview" src={url} controls preload="metadata"
+    aria-label={id} onError={() => setFailed(true)} />;
 }
 
 function CheckStatus({ count }: { count: number }) {
-  return <span className={count ? 'check-status problem' : 'check-status success'}>
+  return <Badge variant={count ? 'destructive' : 'secondary'}>
+    {count ? <TriangleAlert aria-hidden="true" /> : <Check aria-hidden="true" />}
     {count ? `${count} ${count === 1 ? 'issue' : 'issues'}` : 'Passed'}
-  </span>;
+  </Badge>;
 }
 
 function Validation({ game }: { game: GameInspection }) {
@@ -374,7 +585,8 @@ function Validation({ game }: { game: GameInspection }) {
         <ul className="diagnostics">
           {game.diagnostics.map(({ message, target }, index) => <li key={`${index}:${message}`}>
             {message}
-            {target && <a className="record-link block" href={recordHref(game.id, target)}>Open {target.kind}</a>}
+            {target && <a className={buttonVariants({ variant: 'link', size: 'xs', className: 'w-fit px-0' })}
+              href={recordHref(game.id, target)}>Open {target.kind}</a>}
           </li>)}
         </ul>
       ) : <p className="notice">Manifests and asset references are valid.</p>}
@@ -384,4 +596,4 @@ function Validation({ game }: { game: GameInspection }) {
 
 const root = document.getElementById('root');
 if (!root) throw new Error('Missing Studio root.');
-createRoot(root).render(<Studio />);
+createRoot(root).render(<StudioIconProvider><Tooltip.Provider delay={350}><Studio /></Tooltip.Provider></StudioIconProvider>);

@@ -1,6 +1,9 @@
 import { Collapsible } from '@base-ui/react/collapsible';
-import { ChevronDown, FileAudio, FileImage, Folder } from 'lucide-react';
+import { Tabs } from '@base-ui/react/tabs';
+import { ChevronDown, FileAudio, FileImage, Folder } from './studio-icons.tsx';
+import { Button } from './button.tsx';
 import type { GameInspection } from './contracts.ts';
+import type { AssetView } from './studio-store.ts';
 
 type Assets = NonNullable<GameInspection['assets']>;
 export type AssetSelection = { id: string; path?: string | undefined };
@@ -16,7 +19,6 @@ function buildTree(assets: Assets): Directory {
   const paths = new Set<string>();
   for (const asset of assets) {
     const files = [...asset.sourceFiles, ...(asset.runtime ? [asset.runtime] : [])];
-    if (!files.length) root.files.push({ id: asset.id, name: asset.id, kind: asset.kind });
     for (const path of files) {
       const key = `${asset.id}/${path}`;
       if (paths.has(key)) continue;
@@ -60,22 +62,50 @@ function AssetEntries({ entries, parent, selected, choose }: {
     {[...entries.files].sort((a, b) => a.name.localeCompare(b.name)).map(({ id, name, path, kind }) => {
       const Icon = kind === 'image' ? FileImage : FileAudio;
       return <li key={`${id}/${path ?? ''}`}>
-        <button type="button" className="asset-file" title={path ?? name}
+        <Button variant="ghost" size="sm" className="asset-file" title={path ?? name}
           aria-current={selected?.id === id && selected.path === path ? 'true' : undefined}
-          onClick={() => choose({ id, path })}><Icon size={14} aria-hidden="true" /><span>{name}</span></button>
+          onClick={() => choose({ id, path })}><Icon size={14} aria-hidden="true" /><span>{name}</span></Button>
       </li>;
     })}
   </ul>;
 }
 
-export function AssetNavigator({ assets, selected, choose }: {
+export function assetTitle(asset: Assets[number]): string {
+  return asset.title ?? asset.id.replaceAll('-', ' ').replace(/\b[a-z]/g, (letter) => letter.toUpperCase());
+}
+
+export function AssetNavigator({ assets, selected, choose, view, selectView }: {
   assets: Assets;
   selected: AssetSelection | undefined;
   choose: (selection: AssetSelection) => void;
+  view: AssetView;
+  selectView: (view: AssetView) => void;
 }) {
-  if (!assets.length) return <p className="rail-empty notice">No assets yet.</p>;
-  return <nav className="scene-navigator asset-navigator" aria-label="Asset folders">
-    <h2 className="rail-label">Files</h2>
-    <AssetEntries entries={buildTree(assets)} parent="" selected={selected} choose={choose} />
+  return <nav className="scene-navigator asset-navigator" aria-label="Asset browser">
+    <Tabs.Root value={view} onValueChange={(value) => {
+      if (value === 'image' || value === 'audio' || value === 'files') selectView(value);
+    }}>
+      <Tabs.List className="workspace-views asset-views" aria-label="Asset views">
+        <Tabs.Tab value="image"><FileImage size={14} aria-hidden="true" /> Images</Tabs.Tab>
+        <Tabs.Tab value="audio"><FileAudio size={14} aria-hidden="true" /> Audio</Tabs.Tab>
+        <Tabs.Tab value="files"><Folder size={14} aria-hidden="true" /> Files</Tabs.Tab>
+      </Tabs.List>
+      {(['image', 'audio'] as const).map((kind) => {
+        const filtered = assets.filter((asset) => asset.kind === kind).sort((a, b) => assetTitle(a).localeCompare(assetTitle(b)));
+        const Icon = kind === 'image' ? FileImage : FileAudio;
+        return <Tabs.Panel value={kind} key={kind}>
+          {filtered.length ? <ul className="asset-entries">{filtered.map((asset) => <li key={asset.id}>
+            <Button variant="ghost" size="sm" className="asset-file" title={asset.id}
+              aria-current={selected?.id === asset.id ? 'true' : undefined}
+              onClick={() => choose({ id: asset.id })}><Icon size={14} aria-hidden="true" /><span>{assetTitle(asset)}</span></Button>
+          </li>)}</ul> : <p className="rail-empty notice">{kind === 'image' ? 'No images yet.' : 'No audio yet.'}</p>}
+        </Tabs.Panel>;
+      })}
+      <Tabs.Panel value="files">
+        {assets.some(({ runtime, sourceFiles }) => runtime || sourceFiles.length)
+          ? <AssetEntries entries={buildTree(assets)} parent="" selected={selected} choose={choose} />
+          : <p className="rail-empty notice">No registered files yet.</p>}
+      </Tabs.Panel>
+    </Tabs.Root>
   </nav>;
 }

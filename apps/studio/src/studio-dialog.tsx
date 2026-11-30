@@ -1,6 +1,6 @@
 import { Dialog } from '@base-ui/react/dialog';
 import type { ReactElement, ReactNode } from 'react';
-import { X } from 'lucide-react';
+import { X } from './studio-icons.tsx';
 import { Button } from './button.tsx';
 
 export function StudioDialog({ open, onOpenChange, title, children, trigger, className, container }: {

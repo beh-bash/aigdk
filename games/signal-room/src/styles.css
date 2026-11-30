@@ -121,6 +121,16 @@ button:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
 .game-menu::backdrop { background: rgb(0 0 0 / 30%); }
 .inventory-item img { width: 2.8rem; height: 1.65rem; }
 .empty-inventory { display: grid; place-items: center; width: 2.75rem; }
+.game-dialogue { position: absolute; inset: 0; z-index: 2; display: grid; align-content: end; padding: 3%; pointer-events: none; }
+.dialogue-portraits { position: absolute; inset: 10% 4% 10%; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: end; }
+.dialogue-portraits img { grid-row: 1; width: 100%; height: min(58vh, 100%); object-fit: contain; object-position: bottom; }
+.dialogue-portraits [data-position="left"] { grid-column: 1; }
+.dialogue-portraits [data-position="center"] { grid-column: 2; }
+.dialogue-portraits [data-position="right"] { grid-column: 3; }
+.dialogue-text { position: relative; pointer-events: auto; color: white; background: rgb(32 32 32 / .94); padding: 1rem; }
+.dialogue-choices { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .6rem; }
+.dialogue-choices button { background: rgb(255 255 255 / .14); color: inherit; padding: .35rem .65rem; }
+.dialogue-choices button:is(:hover, :focus-visible) { background: rgb(255 255 255 / .26); }
 
 @media (max-width: 530px) {
   .game-hud { gap: .25rem; }

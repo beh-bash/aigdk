@@ -1,4 +1,14 @@
+import { createGameRuntime, type GameState, type GameUpdate } from '@aigdk/engine';
+import { contentCatalog, sceneManifest } from '@aigdk/schemas';
+import catalog from '../content/catalog.json';
+import scenes from '../content/scenes.json';
+
+export const authoredScenes = sceneManifest.parse(scenes);
+export const runtime = createGameRuntime(authoredScenes, contentCatalog.parse(catalog));
+
 export interface PuzzleState {
+  runtime: GameState;
+  cues: GameUpdate['cues'];
   sceneId: string;
   drawerOpen: boolean;
   keyAt: 'drawer' | 'inventory' | 'lock';
@@ -6,32 +16,40 @@ export interface PuzzleState {
   message: string;
 }
 
-export const initialPuzzle: PuzzleState = {
-  sceneId: 'signal-room',
-  drawerOpen: false,
-  keyAt: 'drawer',
-  selected: false,
-  message: 'Rain hits the window. The steel exit is locked.',
-};
+export function present(update: GameUpdate, message: string, selected = false): PuzzleState {
+  const game = update.state;
+  return {
+    runtime: game, cues: update.cues, sceneId: game.sceneId, drawerOpen: game.flags['drawer-open'] === true,
+    keyAt: game.completedPuzzles.includes('unlock-exit') ? 'lock' : game.inventory.includes('brass-key') ? 'inventory' : 'drawer',
+    selected: selected && game.inventory.includes('brass-key'), message,
+  };
+}
+
+export const initialPuzzle = present(runtime.start('signal-room'), 'Rain hits the window. The steel exit is locked.');
 
 export function act(state: PuzzleState, action: string, destination?: string): PuzzleState {
+  if (state.runtime.active) return state;
+  const interaction = () => runtime.clickHotspot(state.runtime, action);
   switch (action) {
     case 'desk-drawer':
-      return destination ? { ...state, drawerOpen: true, sceneId: destination,
-        message: state.keyAt === 'drawer' ? 'A brass key lies in the open drawer.' : 'The drawer is still open.' } : state;
-    case 'take-key':
-      return state.sceneId === 'desk-drawer' && state.keyAt === 'drawer'
-        ? { ...state, keyAt: 'inventory', selected: false, message: 'You take the brass key.' } : state;
+      return destination ? present(interaction(), state.keyAt === 'drawer'
+        ? 'A brass key lies in the open drawer.' : 'The drawer is still open.', state.selected) : state;
+    case 'take-key': {
+      const next = interaction();
+      return next.state === state.runtime ? state : present(next, 'You take the brass key.');
+    }
     case 'select-key':
-      return state.keyAt === 'inventory'
-        ? { ...state, selected: true, message: 'Brass key selected. Choose where to use it.' } : state;
+      return state.keyAt === 'inventory' ? { ...state, cues: [], selected: true, message: 'Brass key selected. Choose where to use it.' } : state;
     case 'exit-lock':
       if (state.keyAt === 'lock') return destination
-        ? { ...state, sceneId: destination, message: 'You step onto the service landing.' } : state;
+        ? present(runtime.enterScene(destination, state.runtime), 'You step onto the service landing.') : state;
       return state.keyAt === 'inventory' && state.selected
-        ? { ...state, keyAt: 'lock', selected: false, message: 'The bolt slides back. Open the door to step outside.' }
-        : { ...state, message: 'The door is locked. Find and select the key.' };
-    default:
-      return destination ? { ...state, sceneId: destination, message: 'You return to the signal room.' } : state;
+        ? present(interaction(), 'The bolt slides back. Open the door to step outside.')
+        : { ...state, cues: [], message: 'The door is locked. Find and select the key.' };
+    default: {
+      const next = interaction();
+      return next.state === state.runtime && !next.cues.length ? state
+        : present(next, action === 'return-to-room' ? 'You return to the signal room.' : state.message, state.selected);
+    }
   }
 }

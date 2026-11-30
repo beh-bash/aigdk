@@ -2,10 +2,11 @@ import { createReadStream } from 'node:fs';
 import { realpath, stat } from 'node:fs/promises';
 import type { ServerResponse } from 'node:http';
 import { startGameDev, stopGameDev } from '@aigdk/devkit/game-dev';
+import { deliveryFile } from '@aigdk/devkit/media';
 import { extname } from 'node:path';
 import { pipeline } from 'node:stream/promises';
-import { addAsset, addScene, assetPreviewFile, attachAssetFile, connectScenes, inspectGame, listGames, saveHotspot, saveSceneDetails } from '@aigdk/devkit/project';
-import { assetRecord, gameId, hotspotRecord, sceneDetails, sceneRecord } from '@aigdk/schemas';
+import { addAsset, addScene, assetPreviewFile, attachAssetFile, connectScenes, gameDirectory, inspectGame, listGames, readAsset, resolveAssetFile, saveContentRecord, saveHotspot, saveSceneDetails, setAssetDelivery } from '@aigdk/devkit/project';
+import { assetRecord, contentRecord, gameId, hotspotRecord, sceneDetails, sceneRecord } from '@aigdk/schemas';
 import type { Connect, Plugin } from 'vite';
 import type { StudioWorkspace } from '../src/contracts.ts';
 import { StudioChat } from './chat.ts';
@@ -17,7 +18,7 @@ const mediaTypes = {
   ]),
   audio: new Map([
     ['.m4a', 'audio/mp4'], ['.mp3', 'audio/mpeg'], ['.ogg', 'audio/ogg'],
-    ['.wav', 'audio/wav'], ['.webm', 'audio/webm'],
+    ['.opus', 'audio/ogg'], ['.wav', 'audio/wav'], ['.webm', 'audio/webm'],
   ]),
 };
 
@@ -87,15 +88,17 @@ export function studioWorkspace(repository: string): Plugin {
         } finally { pendingSaves.delete(game.data); }
         return;
       }
-      if (!['/hotspot', '/scene-details', '/chat', '/chat-history', '/playtest', '/stop-playtest', '/add-scene', '/add-asset', '/connect-scenes'].includes(url.pathname)) {
+      if (!['/hotspot', '/scene-details', '/content-record', '/chat', '/chat-history', '/playtest', '/stop-playtest', '/add-scene', '/add-asset', '/asset-delivery', '/connect-scenes'].includes(url.pathname)) {
         json(response, 404, { error: 'Studio route not found.' });
         return;
       }
       const chunks: Buffer[] = [];
       let size = 0;
-      for await (const chunk of request) {
+      const maxBody = url.pathname === '/content-record' ? 512 * 1024 : 24_576;
+      for await (const chunk of request.iterator({ destroyOnReturn: false })) {
         size += chunk.length;
-        if (size > 24_576) {
+        if (size > maxBody) {
+          request.resume();
           json(response, 413, { error: 'The Studio request is too large.' });
           return;
         }
@@ -124,6 +127,23 @@ export function studioWorkspace(repository: string): Plugin {
         json(response, 200, {});
         return;
       }
+      if (url.pathname === '/content-record') {
+        const record = contentRecord.safeParse(body.record);
+        const previous = contentRecord.nullable().safeParse(body.previous);
+        if (!record.success || !previous.success) {
+          const issues = !record.success ? record.error.issues : !previous.success ? previous.error.issues : [];
+          json(response, 400, { error: issues.map((issue) => [issue.path.join('.'), issue.message].filter(Boolean).join(': ')).join('\n') });
+          return;
+        }
+        if (pendingSaves.has(id.data)) { json(response, 409, { error: 'Another project save is in progress.' }); return; }
+        pendingSaves.add(id.data);
+        try {
+          const catalog = await saveContentRecord(repository, id.data, record.data, previous.data);
+          if (catalog) json(response, 200, { catalog });
+          else json(response, 409, { error: 'This record changed on disk or its ID is already in use.' });
+        } finally { pendingSaves.delete(id.data); }
+        return;
+      }
       if (url.pathname === '/add-asset') {
         const asset = assetRecord.safeParse({
           id: body.id, kind: body.kind, title: body.title, description: body.description,
@@ -136,6 +156,21 @@ export function studioWorkspace(repository: string): Plugin {
           const assets = await addAsset(repository, id.data, asset.data);
           if (!assets) json(response, 409, { error: 'The asset ID is already in use or the registry changed.' });
           else json(response, 200, { assets });
+        } finally { pendingSaves.delete(id.data); }
+        return;
+      }
+      if (url.pathname === '/asset-delivery') {
+        const asset = gameId.safeParse(body.assetId);
+        const { delivery } = body;
+        if (!asset.success || (delivery !== 'auto' && delivery !== 'lossless' && delivery !== 'original')) {
+          json(response, 400, { error: 'Choose an asset and a delivery setting.' }); return;
+        }
+        if (pendingSaves.has(id.data)) { json(response, 409, { error: 'Another project save is in progress.' }); return; }
+        pendingSaves.add(id.data);
+        try {
+          const assets = await setAssetDelivery(repository, id.data, asset.data, delivery);
+          if (assets) json(response, 200, { assets });
+          else json(response, 409, { error: 'This asset does not support that delivery setting or changed on disk.' });
         } finally { pendingSaves.delete(id.data); }
         return;
       }
@@ -210,15 +245,17 @@ export function studioWorkspace(repository: string): Plugin {
         return;
       }
       const hotspotId = gameId.optional().safeParse(body.hotspotId);
+      const contentId = gameId.optional().safeParse(body.contentId);
       const prompt = typeof body.prompt === 'string' ? body.prompt.trim() : '';
-      if (!hotspotId.success || !prompt || prompt.length > 4000 || (hotspotId.data && !sceneId.data)) {
+      if (!hotspotId.success || !contentId.success || !prompt || prompt.length > 4000 || (hotspotId.data && !sceneId.data)) {
         json(response, 400, { error: 'Enter a message of up to 4,000 characters with a valid selection.' });
         return;
       }
       const project = await inspectGame(repository, id.data);
       const scene = project.scenes?.find(({ id }) => id === sceneId.data);
       const hotspot = scene?.hotspots.find(({ id }) => id === hotspotId.data);
-      if (!project.game || (sceneId.data && !scene) || (hotspotId.data && !hotspot)) {
+      const content = project.catalog?.find(({ id }) => id === contentId.data);
+      if (!project.game || (sceneId.data && !scene) || (hotspotId.data && !hotspot) || (contentId.data && !content)) {
         json(response, 409, { error: 'The selected game, scene, or hotspot is no longer available. Refresh and try again.' });
         return;
       }
@@ -226,6 +263,7 @@ export function studioWorkspace(repository: string): Plugin {
         gameId: id.data, gameDirectory: `games/${id.data}`,
         ...(scene ? { sceneFile: `games/${id.data}/content/scenes.json`, sceneId: scene.id } : {}),
         ...(hotspot ? { hotspot } : {}),
+        ...(content ? { contentFile: `games/${id.data}/content/catalog.json`, contentId: content.id, contentKind: content.kind, contentTitle: content.title } : {}),
       });
       await chat.stream(repository, context, prompt, threadId, response);
       return;
@@ -258,8 +296,28 @@ export function studioWorkspace(repository: string): Plugin {
       json(response, 404, { error: 'Studio route not found.' });
       return;
     }
-    const file = await assetPreviewFile(repository, id.data, assetId.data, url.searchParams.get('file') ?? undefined)
-      .catch(() => undefined);
+    const directory = await gameDirectory(repository, id.data);
+    const asset = await readAsset(directory, assetId.data).catch(() => undefined);
+    const selected = url.searchParams.get('file');
+    if (asset && url.searchParams.has('details')) {
+      const originals = await Promise.all(asset.sourceFiles.map(async (path) => ({
+        path,
+        bytes: await resolveAssetFile(directory, path).then((file) => stat(file)).then(({ size }) => size).catch(() => null),
+      })));
+      try {
+        const runtime = await deliveryFile(directory, asset);
+        json(response, 200, { originals, runtime: runtime ? {
+          bytes: (await stat(runtime)).size, extension: extname(runtime),
+          generated: asset.delivery !== undefined && runtime !== await resolveAssetFile(directory, asset.sourceFiles[0]!),
+        } : null });
+      } catch (error) {
+        json(response, 200, { originals, runtime: null, error: error instanceof Error ? error.message : 'Could not prepare the game-ready file.' });
+      }
+      return;
+    }
+    const runtime = asset && !selected && await deliveryFile(directory, asset).catch(() => undefined);
+    const file = runtime && asset ? { path: runtime, kind: asset.kind }
+      : await assetPreviewFile(repository, id.data, assetId.data, selected ?? undefined).catch(() => undefined);
     const type = file && mediaTypes[file.kind].get(extname(file.path).toLowerCase());
     if (!file || !type) {
       json(response, 404, { error: 'No supported preview for this asset file.' });

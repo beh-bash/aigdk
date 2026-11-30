@@ -73,8 +73,8 @@ function selectionMessage(text: string): Pick<ChatExchange, 'text' | 'context'> 
   const match = /^AIGDK Studio selection when this message was sent:\n([^\n]+)\n\nUser request:\n([\s\S]*)$/.exec(text);
   if (!match?.[1] || match[2] === undefined) return { text };
   try {
-    const selection = JSON.parse(match[1]) as { sceneId?: string; hotspot?: { label?: string } };
-    return { text: match[2], context: selection.hotspot?.label ?? selection.sceneId };
+    const selection = JSON.parse(match[1]) as { sceneId?: string; hotspot?: { label?: string }; contentTitle?: string };
+    return { text: match[2], context: selection.hotspot?.label ?? selection.sceneId ?? selection.contentTitle };
   } catch { return { text }; }
 }
 
