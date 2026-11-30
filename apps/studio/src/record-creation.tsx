@@ -1,0 +1,100 @@
+import { useRef, useState } from 'react';
+import { Sparkles, Upload } from 'lucide-react';
+import type { AssetManifest, SceneManifest } from '@aigdk/schemas';
+import { Button } from './button.tsx';
+import { studioPost, studioUpload } from './studio-api.ts';
+import { StudioDialog } from './studio-dialog.tsx';
+
+export type Creation =
+  | { kind: 'scene'; id: string; scenes: SceneManifest }
+  | { kind: 'asset'; id: string; assets: AssetManifest };
+
+export function CreateRecord({ kind, gameId, close, created }: {
+  kind: Creation['kind'];
+  gameId: string;
+  close: () => void;
+  created: (record: Creation, askCodex: boolean) => void;
+}) {
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState('');
+  return <StudioDialog open onOpenChange={(open) => { if (!open && !pending) close(); }}
+    title={kind === 'scene' ? 'New scene' : 'New asset'}>
+    <form className="scene-inspector" onSubmit={async (event) => {
+      event.preventDefault();
+      if (pending) return;
+      const submitter = (event.nativeEvent as SubmitEvent).submitter;
+      const fields = new FormData(event.currentTarget, submitter);
+      const id = String(fields.get('id') ?? '').trim();
+      const title = fields.get('title');
+      const notes = String(fields.get('notes') ?? '').trim();
+      setPending(true);
+      setError('');
+      try {
+        const response = await studioPost(kind === 'scene' ? 'add-scene' : 'add-asset', {
+          gameId, id, title,
+          ...(kind === 'scene' ? { summary: notes, group: String(fields.get('group') ?? '').trim() || undefined }
+            : { kind: fields.get('type'), description: notes || undefined }),
+        });
+        const ask = fields.get('next') !== 'blank';
+        if (kind === 'scene') {
+          const { scenes } = await response.json() as { scenes: SceneManifest };
+          created({ id, kind, scenes }, ask);
+        } else {
+          const { assets } = await response.json() as { assets: AssetManifest };
+          created({ id, kind, assets }, ask);
+        }
+      } catch (failure) {
+        setError(failure instanceof Error ? failure.message : 'Could not save the new record.');
+      } finally { setPending(false); }
+    }}>
+      <label>Title<input name="title" required maxLength={120} /></label>
+      <label>{kind === 'scene' ? 'Scene ID' : 'Asset ID'}
+        <input name="id" required maxLength={64} placeholder="kebab-case" pattern="[a-z][a-z0-9]*(?:-[a-z0-9]+)*" />
+      </label>
+      {kind === 'scene' ? <label>Group<input name="group" maxLength={80} /></label>
+        : <label>Asset type<select name="type"><option value="image">Image</option><option value="audio">Audio</option></select></label>}
+      <label>{kind === 'scene' ? 'Summary' : 'Description'}<textarea name="notes" rows={3} maxLength={2000} required={kind === 'scene'} /></label>
+      {error && <p className="problem" role="alert">{error}</p>}
+      <div className="hotspot-list">
+        <Button type="submit" name="next" value="codex" disabled={pending}><Sparkles aria-hidden="true" />Create and draft in Codex</Button>
+        <Button type="submit" name="next" value="blank" variant="outline" disabled={pending}>Create blank</Button>
+      </div>
+    </form>
+  </StudioDialog>;
+}
+
+export type UploadResult = { assets: AssetManifest; asset: AssetManifest[number]; scenes?: SceneManifest };
+
+export function AttachFile({ gameId, target, kind, label, uploaded }: {
+  gameId: string;
+  target: { asset: string } | { scene: string };
+  kind: 'image' | 'audio';
+  label: string;
+  uploaded: (result: UploadResult) => void;
+}) {
+  const input = useRef<HTMLInputElement>(null);
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState('');
+  return <>
+    <input ref={input} type="file" hidden
+      accept={kind === 'image' ? 'image/png,image/jpeg,image/webp,image/gif,image/avif' : '.mp3,.m4a,.ogg,.wav,.webm'}
+      onChange={async (event) => {
+        const file = event.currentTarget.files?.[0];
+        event.currentTarget.value = '';
+        if (!file || pending) return;
+        if (file.size > 20 * 1024 * 1024) { setError('Choose a file up to 20 MB.'); return; }
+        setPending(true);
+        setError('');
+        try {
+          const response = await studioUpload(gameId, target, file);
+          uploaded(await response.json() as UploadResult);
+        } catch (failure) {
+          setError(failure instanceof Error ? failure.message : 'Could not attach the file.');
+        } finally { setPending(false); }
+      }} />
+    <Button variant="outline" type="button" disabled={pending} onClick={() => input.current?.click()}>
+      <Upload aria-hidden="true" />{pending ? 'Attaching…' : label}
+    </Button>
+    {error && <p className="problem" role="alert">{error}</p>}
+  </>;
+}

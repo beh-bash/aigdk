@@ -4,8 +4,8 @@ import type { ServerResponse } from 'node:http';
 import { startGameDev, stopGameDev } from '@aigdk/devkit/game-dev';
 import { extname } from 'node:path';
 import { pipeline } from 'node:stream/promises';
-import { addScene, assetPreviewFile, connectScenes, inspectGame, listGames, saveHotspot, saveSceneDetails } from '@aigdk/devkit/project';
-import { gameId, hotspotRecord, sceneDetails, sceneRecord } from '@aigdk/schemas';
+import { addAsset, addScene, assetPreviewFile, attachAssetFile, connectScenes, inspectGame, listGames, saveHotspot, saveSceneDetails } from '@aigdk/devkit/project';
+import { assetRecord, gameId, hotspotRecord, sceneDetails, sceneRecord } from '@aigdk/schemas';
 import type { Connect, Plugin } from 'vite';
 import type { StudioWorkspace } from '../src/contracts.ts';
 import { StudioChat } from './chat.ts';
@@ -51,12 +51,43 @@ export function studioWorkspace(repository: string): Plugin {
   async function respond(request: Connect.IncomingMessage, response: ServerResponse): Promise<void> {
     const url = new URL(request.url ?? '/', 'http://127.0.0.1');
     if (request.method === 'POST') {
+      const isUpload = url.pathname === '/attach-file';
       if (request.headers.origin !== `http://${request.headers.host}` ||
-          request.headers['content-type']?.split(';')[0] !== 'application/json') {
+          request.headers['content-type']?.split(';')[0] !== (isUpload ? 'application/octet-stream' : 'application/json')) {
         json(response, 403, { error: 'Open Studio directly to make edits or send messages.' });
         return;
       }
-      if (!['/hotspot', '/scene-details', '/chat', '/playtest', '/stop-playtest', '/add-scene', '/connect-scenes'].includes(url.pathname)) {
+      if (isUpload) {
+        const game = gameId.safeParse(url.searchParams.get('game'));
+        const asset = gameId.optional().safeParse(url.searchParams.get('asset') ?? undefined);
+        const scene = gameId.optional().safeParse(url.searchParams.get('scene') ?? undefined);
+        const extension = extname(url.searchParams.get('name') ?? '').toLowerCase();
+        const kind = mediaTypes.image.has(extension) ? 'image' : mediaTypes.audio.has(extension) ? 'audio' : null;
+        if (!game.success || !asset.success || !scene.success || !!asset.data === !!scene.data || !kind || (scene.data && kind !== 'image')) {
+          json(response, 400, { error: 'Choose a supported file for an existing asset or scene.' });
+          return;
+        }
+        if (pendingSaves.has(game.data)) { json(response, 409, { error: 'Another project save is in progress.' }); return; }
+        pendingSaves.add(game.data);
+        try {
+          const chunks: Buffer[] = [];
+          let length = 0;
+          for await (const chunk of request.iterator({ destroyOnReturn: false })) {
+            length += chunk.length;
+            if (length > 20 * 1024 * 1024) { request.resume(); json(response, 413, { error: 'Choose a file up to 20 MB.' }); return; }
+            chunks.push(chunk);
+          }
+          if (!length) { json(response, 400, { error: 'The selected file is empty.' }); return; }
+          const uploaded = await attachAssetFile(repository, game.data, {
+            ...(asset.data ? { assetId: asset.data } : {}),
+            ...(scene.data ? { sceneId: scene.data } : {}),
+            kind, extension: extension.slice(1), data: Buffer.concat(chunks),
+          });
+          json(response, 200, uploaded);
+        } finally { pendingSaves.delete(game.data); }
+        return;
+      }
+      if (!['/hotspot', '/scene-details', '/chat', '/chat-history', '/playtest', '/stop-playtest', '/add-scene', '/add-asset', '/connect-scenes'].includes(url.pathname)) {
         json(response, 404, { error: 'Studio route not found.' });
         return;
       }
@@ -93,6 +124,21 @@ export function studioWorkspace(repository: string): Plugin {
         json(response, 200, {});
         return;
       }
+      if (url.pathname === '/add-asset') {
+        const asset = assetRecord.safeParse({
+          id: body.id, kind: body.kind, title: body.title, description: body.description,
+          provenance: { source: 'Pending creation', rights: 'Rights not recorded' }, sourceFiles: [],
+        });
+        if (!asset.success) { json(response, 400, { error: 'Enter a title, asset type, and a unique kebab-case ID.' }); return; }
+        if (pendingSaves.has(id.data)) { json(response, 409, { error: 'Another project save is in progress.' }); return; }
+        pendingSaves.add(id.data);
+        try {
+          const assets = await addAsset(repository, id.data, asset.data);
+          if (!assets) json(response, 409, { error: 'The asset ID is already in use or the registry changed.' });
+          else json(response, 200, { assets });
+        } finally { pendingSaves.delete(id.data); }
+        return;
+      }
       if (url.pathname === '/add-scene' || url.pathname === '/connect-scenes') {
         if (pendingSaves.has(id.data)) { json(response, 409, { error: 'Another scene save is in progress.' }); return; }
         pendingSaves.add(id.data);
@@ -100,7 +146,7 @@ export function studioWorkspace(repository: string): Plugin {
           let scenes;
           if (url.pathname === '/add-scene') {
             const scene = sceneRecord.safeParse({
-              id: body.id, title: body.title, summary: body.summary, entrances: [], props: [], references: [], hotspots: [],
+              id: body.id, title: body.title, summary: body.summary, group: body.group, entrances: [], props: [], references: [], hotspots: [],
             });
             if (!scene.success) { json(response, 400, { error: 'Enter a unique kebab-case scene ID, title, and summary.' }); return; }
             scenes = await addScene(repository, id.data, scene.data);
@@ -152,6 +198,17 @@ export function studioWorkspace(repository: string): Plugin {
         }
         return;
       }
+      const threadId = body.threadId ?? null;
+      if (threadId !== null && (typeof threadId !== 'string' || !/^[a-zA-Z0-9_-]{1,128}$/.test(threadId))) {
+        json(response, 400, { error: 'Choose a valid Codex chat.' });
+        return;
+      }
+      if (url.pathname === '/chat-history') {
+        const cursor = typeof body.cursor === 'string' ? body.cursor : undefined;
+        if (threadId) json(response, 200, await chat.history(repository, threadId, cursor));
+        else json(response, 200, { threads: await chat.list(repository) });
+        return;
+      }
       const hotspotId = gameId.optional().safeParse(body.hotspotId);
       const prompt = typeof body.prompt === 'string' ? body.prompt.trim() : '';
       if (!hotspotId.success || !prompt || prompt.length > 4000 || (hotspotId.data && !sceneId.data)) {
@@ -170,7 +227,7 @@ export function studioWorkspace(repository: string): Plugin {
         ...(scene ? { sceneFile: `games/${id.data}/content/scenes.json`, sceneId: scene.id } : {}),
         ...(hotspot ? { hotspot } : {}),
       });
-      await chat.stream(repository, id.data, context, prompt, typeof body.session === 'string' ? body.session : null, response);
+      await chat.stream(repository, context, prompt, threadId, response);
       return;
     }
     if (request.method !== 'GET') {

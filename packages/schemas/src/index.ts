@@ -17,9 +17,11 @@ const portablePath = z.string().refine(
   'Use a portable lowercase relative path',
 );
 
-export const assetManifest = z.array(z.strictObject({
+export const assetRecord = z.strictObject({
   id: gameId,
   kind: z.enum(['image', 'audio']),
+  title: z.string().trim().min(1).max(120).optional(),
+  description: z.string().trim().min(1).max(2000).optional(),
   provenance: z.strictObject({
     source: z.string().trim().min(1),
     rights: z.string().trim().min(1),
@@ -28,7 +30,8 @@ export const assetManifest = z.array(z.strictObject({
   sourceFiles: z.array(portablePath.refine(
     (path) => path.startsWith('assets/masters/') || path.startsWith('assets/references/'),
   )),
-})).superRefine((records, context) => {
+});
+export const assetManifest = z.array(assetRecord).superRefine((records, context) => {
   const ids = new Set<string>();
   records.forEach((record, index) => {
     if (ids.has(record.id)) {

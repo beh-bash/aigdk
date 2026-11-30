@@ -1,12 +1,11 @@
-import { useRef, useState, type CSSProperties, type PointerEvent } from 'react';
+import { useEffect, useRef, useState, type PointerEvent } from 'react';
 import { createPortal } from 'react-dom';
-import { Hand, Maximize, Minus, MousePointer2, Plus, Scan } from 'lucide-react';
 import type { SceneManifest } from '@aigdk/schemas';
 import { Button } from './button.tsx';
-import { CanvasMenu } from './canvas-menu.tsx';
 import { ScrollArea } from './scroll-area.tsx';
 import type { GameInspection, Hotspot } from './contracts.ts';
 import { studioPost } from './studio-api.ts';
+import { ViewportControls } from './viewport-controls.tsx';
 
 type Bounds = Hotspot['bounds'];
 type Point = { x: number; y: number };
@@ -33,8 +32,6 @@ function rectangle(start: Point, end: Point): Bounds {
   return { x, y, width: round(round(Math.max(start.x, end.x)) - x), height: round(round(Math.max(start.y, end.y)) - y) };
 }
 
-const zoomLevels = [0.5, 0.75, 1, 1.25, 1.5, 2, 3, 4];
-
 export function HotspotEditor({ game, scene, selected, choose, onSave, inspectorTarget, showInspector, prepareDrawing }: {
   game: GameInspection;
   scene: SceneManifest[number];
@@ -48,13 +45,13 @@ export function HotspotEditor({ game, scene, selected, choose, onSave, inspector
   const [draft, setDraft] = useState<{ previous: Hotspot | null; next: Hotspot }>();
   const [draw, setDraw] = useState<'rectangle' | 'polygon'>();
   const [vertices, setVertices] = useState<Point[]>([]);
-  const [mode, setMode] = useState<'select' | 'pan'>('select');
   const [outline, setOutline] = useState<Bounds>();
   const [pending, setPending] = useState(false);
   const [notice, setNotice] = useState<{ text: string; error?: boolean }>();
   const [imageLoaded, setImageLoaded] = useState(false);
   const [aspect, setAspect] = useState(16 / 9);
-  const [zoom, setZoom] = useState(2);
+  const [manualZoom, setManualZoom] = useState<number>();
+  const [size, setSize] = useState({ width: 0, height: 0 });
   const start = useRef<{ point: Point; pointer: number } | null>(null);
   const vertexDrag = useRef<number | null>(null);
   const pan = useRef<{ id: number; x: number; y: number; left: number; top: number } | null>(null);
@@ -63,12 +60,26 @@ export function HotspotEditor({ game, scene, selected, choose, onSave, inspector
   const current = scene.hotspots.find(({ id }) => id === selected);
   const image = scene.references.map(({ assetId }) => game.assets?.find(({ id }) => id === assetId))
     .find((asset) => asset?.kind === 'image' && asset.runtime);
+  const nativeWidth = 1080 * aspect;
+  const fitZoom = Math.min(size.width / nativeWidth, size.height / 1080) || 1;
+  const zoom = manualZoom ?? fitZoom;
   const bounds = outline ?? draft?.next.bounds;
+
+  useEffect(() => {
+    const element = shell.current;
+    if (!element) return;
+    const observer = new ResizeObserver(([entry]) => {
+      if (entry?.contentRect.width && entry.contentRect.height) setSize({
+        width: entry.contentRect.width, height: entry.contentRect.height,
+      });
+    });
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [image?.id]);
 
   function startDrawing(shape: 'rectangle' | 'polygon') {
     setDraw(shape);
     setVertices([]);
-    setMode('select');
     setOutline(undefined);
     prepareDrawing();
   }
@@ -131,53 +142,45 @@ export function HotspotEditor({ game, scene, selected, choose, onSave, inspector
 
   return (
     <section className="hotspot-editor" aria-label="Hotspot editor">
-      {image ? <div ref={shell} className="scene-stage-shell" data-pan={mode === 'pan'}>
+      {image ? <div ref={shell} className="scene-stage-shell" data-drawing={!!draw}>
           <h2 className="floating-scene-name">{scene.title}</h2>
-          <div className="canvas-mode" aria-label="Canvas tools">
-            <Button variant="ghost" size="icon" aria-label="Select" title="Select" aria-pressed={mode === 'select'}
-              disabled={!!draw} onClick={() => setMode('select')}><MousePointer2 /></Button>
-            <Button variant="ghost" size="icon" aria-label="Pan" title="Pan" aria-pressed={mode === 'pan'}
-              disabled={!!draw} onClick={() => setMode('pan')}><Hand /></Button>
-          </div>
-          <div className="zoom-tools" role="group" aria-label="Canvas zoom">
-            <Button variant="ghost" size="icon" aria-label="Zoom out" disabled={!imageLoaded || zoom === 0}
-              onClick={() => setZoom(zoom - 1)}><Minus /></Button>
-            <span aria-live="polite">{Math.round((zoomLevels[zoom] ?? 1) * 100)}%</span>
-            <Button variant="ghost" size="icon" aria-label="Zoom in" disabled={!imageLoaded || zoom === zoomLevels.length - 1}
-              onClick={() => setZoom(zoom + 1)}><Plus /></Button>
-            <Button variant="ghost" size="icon" aria-label="Fit canvas" disabled={!imageLoaded}
-              onClick={() => setZoom(2)}><Scan /></Button>
-            <Button variant="ghost" size="icon" aria-label="Toggle canvas fullscreen"
-              onClick={() => { if (document.fullscreenElement) void document.exitFullscreen(); else void shell.current?.requestFullscreen().catch(() => undefined); }}><Maximize /></Button>
-          </div>
+          <ViewportControls label="Canvas" target={shell} zoom={zoom}
+            canZoomOut={imageLoaded && zoom > .05} canZoomIn={imageLoaded && zoom < 4} canFit={imageLoaded}
+            zoomOut={() => setManualZoom(Math.max(.05, zoom / 1.25))} zoomIn={() => setManualZoom(Math.min(4, zoom * 1.25))}
+            reset={() => setManualZoom(1)} fit={() => setManualZoom(undefined)} />
           {draw && <div className="drawing-status" role="status">
             {draw === 'polygon' ? 'Click to add vertices.' : 'Drag to draw a rectangle.'}
             {draw === 'polygon' && <Button disabled={vertices.length < 3} onClick={finishPolygon}>Finish polygon</Button>}
             <Button variant="outline" onClick={() => { setDraw(undefined); setVertices([]); showInspector(); }}>Stop drawing</Button>
           </div>}
-        <CanvasMenu actions={[
-          { label: 'New rectangle hotspot', run: () => begin(null, 'rectangle'), disabled: !imageLoaded || !!draft },
-          { label: 'New polygon hotspot', run: () => begin(null, 'polygon'), disabled: !imageLoaded || !!draft },
-          { label: 'Fit canvas', run: () => setZoom(2) },
-        ]}>
         <ScrollArea className="scene-viewport" viewport={{
           'aria-label': 'Scene canvas',
           onPointerDown: (event: PointerEvent<HTMLDivElement>) => {
-            if (mode !== 'pan' || event.button !== 0) return;
+            if (draw || event.button !== 0 || event.pointerType === 'touch' ||
+              (event.target instanceof Element && event.target.closest('button, [data-canvas-interactive]'))) return;
             const view = event.currentTarget;
             pan.current = { id: event.pointerId, x: event.clientX, y: event.clientY, left: view.scrollLeft, top: view.scrollTop };
-            view.setPointerCapture(event.pointerId);
           },
           onPointerMove: (event: PointerEvent<HTMLDivElement>) => {
             const start = pan.current;
             if (start?.id !== event.pointerId) return;
-            event.currentTarget.scrollLeft = start.left + start.x - event.clientX;
-            event.currentTarget.scrollTop = start.top + start.y - event.clientY;
+            const view = event.currentTarget;
+            if (!view.hasPointerCapture(event.pointerId)) {
+              if (Math.hypot(start.x - event.clientX, start.y - event.clientY) < 4) return;
+              view.setPointerCapture(event.pointerId);
+            }
+            view.scrollLeft = start.left + start.x - event.clientX;
+            view.scrollTop = start.top + start.y - event.clientY;
+          },
+          onPointerUp: () => { pan.current = null; },
+          onPointerCancel: () => { pan.current = null; },
+          onPointerLeave: (event: PointerEvent<HTMLDivElement>) => {
+            if (!event.currentTarget.hasPointerCapture(event.pointerId)) pan.current = null;
           },
           onLostPointerCapture: () => { pan.current = null; },
         }}>
         <div className="canvas-stage"><div ref={canvas} className="scene-canvas" data-drawing={!!draw}
-        style={{ '--image-aspect': aspect, '--canvas-zoom': zoomLevels[zoom] ?? 1 } as CSSProperties}
+        style={{ width: Math.max(1, nativeWidth * zoom) }}
         onPointerDown={(event) => {
           if (draw !== 'rectangle' || !imageLoaded || !event.isPrimary || event.button !== 0) return;
           start.current = { point: point(event.currentTarget, event), pointer: event.pointerId };
@@ -198,7 +201,7 @@ export function HotspotEditor({ game, scene, selected, choose, onSave, inspector
           const propAsset = game.assets?.find(({ id, kind, runtime }) => id === propAssetId && kind === 'image' && runtime);
           return <button key={hotspot.id} type="button"
             className="canvas-hotspot" aria-label={hotspot.label} aria-pressed={selected === hotspot.id}
-            disabled={!!draft || mode === 'pan'} style={placement(hotspot.bounds, hotspot.points)} onClick={() => choose(hotspot.id)}>
+            disabled={!!draft} style={placement(hotspot.bounds, hotspot.points)} onClick={() => choose(hotspot.id)}>
             {propAsset && <img className="studio-prop" src={`/api/studio/media/${game.id}/${propAsset.id}`} alt="" draggable={false} />}
           </button>;
         })}
@@ -210,7 +213,7 @@ export function HotspotEditor({ game, scene, selected, choose, onSave, inspector
         {!draw && draft?.next.points?.map(({ x, y }, i) => <button type="button" key={i} className="polygon-vertex"
           style={{left: `${x * 100}%`, top: `${y * 100}%`}} aria-label={`Vertex ${i + 1}`}
           onPointerDown={(event) => {
-            if (mode === 'pan') return;
+            if (event.button !== 0) return;
             vertexDrag.current = i;
             event.currentTarget.setPointerCapture(event.pointerId);
           }}
@@ -222,7 +225,11 @@ export function HotspotEditor({ game, scene, selected, choose, onSave, inspector
               return current && points ? { ...current, next: { ...current.next, points, bounds: polygon(points) } } : current;
             });
           }} onLostPointerCapture={() => { vertexDrag.current = null; }} />)}
-      </div></div></ScrollArea></CanvasMenu></div> : <p className="notice">Add an image reference with a runtime file to draw on this scene.</p>}
+      </div></div></ScrollArea></div> : <div className="canvas-empty">
+        <h2>{scene.title}</h2>
+        <p className="notice">Attach an image to start working on this canvas.</p>
+        <Button variant="outline" onClick={showInspector}>Open Inspector</Button>
+      </div>}
       {inspectorTarget && createPortal(<>
       {notice && <p className={notice.error ? 'problem' : 'notice'} role={notice.error ? 'alert' : 'status'}>{notice.text}</p>}
       {!draft && <div className="hotspot-list">

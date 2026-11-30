@@ -1,6 +1,7 @@
 # AIGDK
 
 - Work in the [standalone Studio web app](apps/studio/README.md). Launch Studio in an external browser when requested. Start game previews through Studio’s Playtest control or on explicit request.
+- Follow the [Studio state management guide](apps/studio/state-management.md) when changing shared client state.
 - Use pnpm for package management and workspace scripts.
 - Use kebab-case for project-owned files, folders, package names, and content IDs. Follow TypeScript conventions for identifiers and preserve standard filenames such as `AGENTS.md` and `README.md`.
 - Put reusable runtime rules in the Engine and game-specific mechanics in each game. Import shared packages through the workspace.

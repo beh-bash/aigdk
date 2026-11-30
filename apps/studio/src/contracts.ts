@@ -25,8 +25,27 @@ export interface ChatSelection {
   hotspotId?: string;
 }
 
+export interface ChatThread {
+  id: string;
+  title: string;
+}
+
+export interface ChatExchange {
+  text: string;
+  context?: string | undefined;
+  reply: string;
+  notice?: string;
+}
+
+export interface ChatHistory {
+  thread: ChatThread;
+  exchanges: ChatExchange[];
+  nextCursor: string | null;
+}
+
 export type ChatEvent =
+  | { type: 'thread'; thread: ChatThread }
   | { type: 'delta'; text: string }
   | { type: 'activity'; text: string }
   | { type: 'done' }
-  | { type: 'error'; text: string };
+  | { type: 'error'; text: string; code?: 'thread-busy' };

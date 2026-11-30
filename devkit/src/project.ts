@@ -99,6 +99,80 @@ async function readScenes(directory: string): Promise<SceneManifest> {
 }
 
 type Hotspot = SceneManifest[number]['hotspots'][number];
+type Asset = AssetManifest[number];
+
+export async function addAsset(repository: string, id: string, asset: Asset): Promise<AssetManifest | null> {
+  const directory = await existingGameDirectory(repository, id);
+  const { file, original, assets } = await editableAssets(directory);
+  if (assets.some(({ id }) => id === asset.id)) return null;
+  const next = assetManifest.parse([...assets, asset]);
+  return await replaceManifest(file, original, next) ? next : null;
+}
+
+async function editableAssets(directory: string) {
+  const manifest = 'content/assets.json';
+  const file = await resolveGameFile(directory, manifest);
+  if (relative(join(directory, manifest), file) !== '' || (await lstat(file)).nlink !== 1) {
+    throw new Error('Expected a regular asset manifest in the game’s content folder.');
+  }
+  const original = await readFile(file, 'utf8');
+  return { file, original, assets: assetManifest.parse(JSON.parse(original)) };
+}
+
+export async function attachAssetFile(repository: string, game: string, options: {
+  assetId?: string;
+  sceneId?: string;
+  kind: Asset['kind'];
+  extension: string;
+  data: Uint8Array;
+}): Promise<{ assets: AssetManifest; asset: Asset; scenes?: SceneManifest }> {
+  const directory = await existingGameDirectory(repository, game);
+  const { file, original, assets } = await editableAssets(directory);
+  const { sceneId, assetId, kind, extension, data } = options;
+  if (!/^[a-z0-9]{1,5}$/.test(extension) || !data.byteLength) throw new Error('Choose a supported, non-empty media file.');
+  let asset: Asset;
+  if (sceneId) {
+    const scene = (await readScenes(directory)).find(({ id }) => id === sceneId);
+    if (!scene || kind !== 'image') throw new Error('Choose an image for an existing scene.');
+    const base = scene.id.slice(0, 54).replace(/-$/, '') + '-plate';
+    let id = base;
+    for (let index = 2; assets.some((entry) => entry.id === id); index++) id = `${base}-${index}`;
+    asset = { id, title: scene.title + ' image', kind: 'image',
+      provenance: { source: 'Uploaded in Studio', rights: 'Rights not recorded' }, sourceFiles: [] };
+  } else {
+    const existing = assets.find(({ id }) => id === assetId);
+    if (!existing) throw new Error('The selected asset is missing.');
+    if (existing.kind !== kind) throw new Error('Choose a file that matches the asset type.');
+    if (existing.runtime) throw new Error('This asset already has a runtime file.');
+    asset = existing;
+  }
+  const runtime = `src/assets/${asset.id}.${extension}`;
+  const sourceDirectory = join(directory, 'src');
+  if (relative(sourceDirectory, await realpath(sourceDirectory)) !== '') throw new Error('Expected a game source folder.');
+  const mediaDirectory = join(sourceDirectory, 'assets');
+  await mkdir(mediaDirectory, { recursive: true });
+  if (relative(mediaDirectory, await realpath(mediaDirectory)) !== '') throw new Error('Expected a game asset folder.');
+  const destination = join(directory, runtime);
+  asset = { ...asset, runtime, provenance: asset.provenance.source === 'Pending creation'
+    ? { ...asset.provenance, source: 'Uploaded in Studio' } : asset.provenance };
+  const next = assetManifest.parse(sceneId ? [...assets, asset] : assets.map((entry) => entry.id === asset.id ? asset : entry));
+  const handle = await open(destination, 'wx');
+  let committed = false;
+  try {
+    try { await handle.writeFile(data); } finally { await handle.close(); }
+    if (!await replaceManifest(file, original, next)) throw new Error('The asset registry changed. Try attaching the file again.');
+    committed = true;
+  } finally {
+    if (!committed) await rm(destination, { force: true });
+  }
+  if (!sceneId) return { assets: next, asset };
+  const scenes = await editScene(repository, game, sceneId, (scene) => {
+    scene.references.unshift({ assetId: asset.id, role: 'Scene background' });
+    return true;
+  });
+  if (!scenes) throw new Error('The image was registered. Add it to the scene using Asset references.');
+  return { assets: next, asset, scenes };
+}
 
 export async function saveHotspot(repository: string, id: string, sceneId: string,
   hotspot: Hotspot, previous: Hotspot | null): Promise<SceneManifest | null> {
@@ -195,12 +269,16 @@ async function updateScenes(repository: string, id: string,
   const scenes = sceneManifest.parse(JSON.parse(original));
   if (!await edit(scenes, directory)) return null;
   const updated = sceneManifest.parse(scenes);
-  const temporary = join(dirname(file), `.scenes-${randomUUID()}.tmp`);
-  await writeFile(temporary, json(updated), { flag: 'wx' });
+  return await replaceManifest(file, original, updated) ? updated : null;
+}
+
+async function replaceManifest(file: string, original: string, updated: unknown): Promise<boolean> {
+  const temporary = join(dirname(file), `.studio-${randomUUID()}.tmp`);
   try {
-    if (await readFile(file, 'utf8') !== original) return null;
+    await writeFile(temporary, json(updated), { flag: 'wx' });
+    if (await readFile(file, 'utf8') !== original) return false;
     await rename(temporary, file);
-    return updated;
+    return true;
   } finally {
     await rm(temporary, { force: true });
   }

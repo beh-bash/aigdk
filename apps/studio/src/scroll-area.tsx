@@ -3,18 +3,20 @@ import { clsx } from 'clsx';
 import type { ReactNode } from 'react';
 
 // shadcn/ui Base Lyra Scroll Area with a second scrollbar for the canvas.
-export function ScrollArea({ className, children, viewport }: {
+export function ScrollArea({ className, children, viewport, horizontal = true }: {
   className: string;
   children: ReactNode;
   viewport?: Primitive.Viewport.Props;
+  horizontal?: boolean;
 }) {
   return <Primitive.Root data-slot="scroll-area" className={clsx('relative', className)}>
     <Primitive.Viewport {...viewport} data-slot="scroll-area-viewport"
       className="size-full rounded-[inherit] transition-[color,box-shadow] outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-1">
-      <Primitive.Content className="w-max min-h-full" style={{ minWidth: '100%' }}>{children}</Primitive.Content>
+      <Primitive.Content className={horizontal ? 'w-max min-h-full' : 'min-h-full'}
+        style={{ minWidth: horizontal ? '100%' : '0' }}>{children}</Primitive.Content>
     </Primitive.Viewport>
     <ScrollBar orientation="vertical" />
-    <ScrollBar orientation="horizontal" />
+    {horizontal && <ScrollBar orientation="horizontal" />}
     <Primitive.Corner />
   </Primitive.Root>;
 }

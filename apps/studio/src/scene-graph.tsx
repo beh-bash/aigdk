@@ -1,10 +1,10 @@
-import { useState } from 'react';
-import { Background, Controls, Handle, Position, ReactFlow, type Connection, type Edge, type Node, type NodeProps } from '@xyflow/react';
+import { useRef, useState } from 'react';
+import { Background, Handle, Position, ReactFlow, type Connection, type Edge, type Node, type NodeProps, type ReactFlowInstance } from '@xyflow/react';
+import { Plus } from 'lucide-react';
 import type { SceneManifest } from '@aigdk/schemas';
 import { Button } from './button.tsx';
-import { CanvasMenu } from './canvas-menu.tsx';
 import { studioPost } from './studio-api.ts';
-import { StudioDialog } from './studio-dialog.tsx';
+import { ViewportControls } from './viewport-controls.tsx';
 import '@xyflow/react/dist/style.css';
 
 type SceneNode = Node<{
@@ -29,16 +29,17 @@ function SceneCard({ data: { scene, choose } }: NodeProps<SceneNode>) {
 
 const nodeTypes = { scene: SceneCard };
 
-export function SceneGraph({ gameId, scenes, selected, choose, onSave, openCanvas }: {
+export function SceneGraph({ gameId, scenes, selected, choose, onSave, addScene }: {
   gameId: string;
   scenes: SceneManifest;
   selected?: string | undefined;
   choose: (id: string, hotspot?: string) => void;
   onSave: (scenes: SceneManifest) => void;
-  openCanvas: () => void;
+  addScene: () => void;
 }) {
-  const [newScene, setNewScene] = useState(false);
-  const [context, setContext] = useState<string>();
+  const [zoom, setZoom] = useState(1);
+  const graph = useRef<HTMLElement>(null);
+  const flow = useRef<ReactFlowInstance<SceneNode, Edge>>(null);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
   const nodes: SceneNode[] = scenes.map((scene, index) => ({
@@ -65,7 +66,6 @@ export function SceneGraph({ gameId, scenes, selected, choose, onSave, openCanva
       const result = await studioPost(route, { gameId, ...payload });
       const { scenes } = await result.json() as { scenes: SceneManifest };
       onSave(scenes);
-      if (route === 'add-scene') setNewScene(false);
     } catch (error) {
       setError(error instanceof Error ? error.message : 'Could not update scene flow.');
     } finally {
@@ -82,38 +82,24 @@ export function SceneGraph({ gameId, scenes, selected, choose, onSave, openCanva
   }
 
   return <>
-    <div className="flow-actions">
-      <Button variant="outline" onClick={() => { setError(''); setNewScene(true); }}>Add scene</Button>
-      <Button variant="outline" disabled={!selected} onClick={openCanvas}>Open selected canvas</Button>
-      {error && !newScene && <p className="problem" role="alert">{error}</p>}
-    </div>
-    <CanvasMenu actions={[
-      { label: 'Add scene', run: () => { setError(''); setNewScene(true); } },
-      { label: 'Connect selected scene here', disabled: pending || !selected || !context || context === selected,
-        run: () => void mutate('connect-scenes', { sceneId: selected, targetId: context }) },
-    ]}>
-      <section className="scene-graph" aria-label="Scene graph" onContextMenuCapture={(event) => {
-        setContext((event.target as HTMLElement).closest('.react-flow__node')?.getAttribute('data-id') ?? undefined);
-      }}>
+      <section className="scene-graph" aria-label="Scene graph" ref={graph}>
         <ReactFlow nodes={nodes} edges={edges} nodeTypes={nodeTypes} onNodeClick={(_, node) => choose(node.id)}
-          onConnect={connect} nodesDraggable={false} fitView fitViewOptions={{ maxZoom: 1.05 }} zoomOnScroll>
+          onInit={(instance) => { flow.current = instance; setZoom(instance.getViewport().zoom); }}
+          onViewportChange={(viewport) => setZoom(viewport.zoom)}
+          onConnect={connect} nodesDraggable={false} panOnDrag={[0]} fitView fitViewOptions={{ maxZoom: 1.05 }} minZoom={0.25} maxZoom={4} zoomOnScroll>
           <Background gap={20} />
-          <Controls showInteractive={false} />
         </ReactFlow>
+        <div className="flow-actions">
+          <Button variant="outline" onClick={async () => {
+            if (document.fullscreenElement === graph.current) await document.exitFullscreen();
+            addScene();
+          }}><Plus aria-hidden="true" />Add scene</Button>
+          {error && <p className="problem" role="alert">{error}</p>}
+        </div>
+        <ViewportControls label="Flow" target={graph} zoom={zoom} canZoomOut={zoom > 0.25}
+          canZoomIn={zoom < 4} canFit={nodes.length > 0}
+          zoomIn={() => void flow.current?.zoomIn()} zoomOut={() => void flow.current?.zoomOut()} reset={() => void flow.current?.zoomTo(1)}
+          fit={() => void flow.current?.fitView({ maxZoom: 1.05 })} />
       </section>
-    </CanvasMenu>
-    <StudioDialog open={newScene} onOpenChange={setNewScene} title="Add scene">
-      <form className="scene-inspector" onSubmit={(event) => {
-        event.preventDefault();
-        const data = new FormData(event.currentTarget);
-        void mutate('add-scene', { id: data.get('id'), title: data.get('title'), summary: data.get('summary') });
-      }}>
-        <label>Scene ID<input name="id" required maxLength={64} pattern="[a-z][a-z0-9]*(?:-[a-z0-9]+)*" /></label>
-        <label>Title<input name="title" required /></label>
-        <label>Summary<textarea name="summary" required rows={3} /></label>
-        {error && <p role="alert" className="problem">{error}</p>}
-        <Button disabled={pending} type="submit">Create scene</Button>
-      </form>
-    </StudioDialog>
   </>;
 }
