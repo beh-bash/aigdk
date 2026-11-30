@@ -4,6 +4,8 @@ import { fileURLToPath } from 'node:url';
 import { assetManifest, gameId, gameManifest } from '@aigdk/schemas';
 import type { AssetManifest, GameManifest } from '@aigdk/schemas';
 import type { ZodType } from 'zod';
+import { getVisualLook, visualDirection } from './visual-look.ts';
+import type { VisualDirection } from './visual-look.ts';
 
 const template = fileURLToPath(new URL('../templates/game/', import.meta.url));
 
@@ -24,8 +26,9 @@ export async function gameDirectory(repository: string, id: string): Promise<str
   return join(await gamesDirectory(repository), gameId.parse(id));
 }
 
-export async function createGame(repository: string, id: string, title: string): Promise<string> {
+export async function createGame(repository: string, id: string, title: string, look?: VisualDirection): Promise<string> {
   const manifest = gameManifest.parse({ schemaVersion: 1, id, title });
+  const direction = visualDirection.parse(look ?? await getVisualLook('casual-photo'));
   const directory = await gameDirectory(repository, id);
   await mkdir(dirname(directory), { recursive: true });
   await mkdir(directory);
@@ -43,6 +46,8 @@ export async function createGame(repository: string, id: string, title: string):
       scripts: { ...packageTemplate.scripts, dev: `pnpm --workspace-root game:dev ${id}` },
     }));
     await writeFile(join(directory, 'content', 'game.json'), json(manifest), { flag: 'wx' });
+    await mkdir(join(directory, 'design'));
+    await writeFile(join(directory, 'design', 'visual-direction.json'), json(direction), { flag: 'wx' });
     return directory;
   } catch (error) {
     await rm(directory, { recursive: true, force: true });
@@ -77,6 +82,10 @@ async function existingGameDirectory(repository: string, id: string): Promise<st
   });
   if (!entry.isDirectory()) throw new Error(`Game "${id}" must be a workspace directory.`);
   return directory;
+}
+
+export async function readGameVisualDirection(repository: string, id: string): Promise<VisualDirection> {
+  return readManifest(await existingGameDirectory(repository, id), 'design/visual-direction.json', visualDirection);
 }
 
 async function readGame(directory: string, id: string): Promise<GameManifest> {

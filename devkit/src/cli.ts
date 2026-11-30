@@ -1,18 +1,23 @@
 import { spawn } from 'node:child_process';
-import { mkdir, mkdtemp, rename, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rename, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-import { createGame, gameDirectory, validateGame } from './project.ts';
+import { createGame, gameDirectory, readGameVisualDirection, validateGame } from './project.ts';
 import { zipBuild } from './archive.ts';
 import { writeLauncher } from './launcher.ts';
 import { startGameDev } from './game-dev.ts';
+import { buildImagePrompt, imageRatio, imageShot } from './image-prompt.ts';
+import { getVisualLook, listVisualLooks, saveVisualLook } from './visual-look.ts';
 
 const repository = fileURLToPath(new URL('../../', import.meta.url));
 const [command, ...args] = process.argv.slice(2);
 const usage = {
+  'image-prompt': `pnpm image:prompt <brief.txt> [--game <id> | --look <template-id|project>] [--shot ${imageShot.options.join('|')}] [--ratio ${imageRatio.options.join('|')}] [--tall]`,
+  'look-list': 'pnpm look:list',
+  'look-save': 'pnpm look:save <template-id> --title <name> --summary <summary> --look-file <direction.txt>',
   launcher: 'pnpm game:launcher',
-  create: 'pnpm game:create <id> [--title <title>]',
+  create: 'pnpm game:create <id> [--title <title>] [--look <template-id> | --look-file <direction.txt>]',
   dev: 'pnpm game:dev <id> [--port <port>]',
   validate: 'pnpm game:validate <id>',
   test: 'pnpm game:test <id>',
@@ -64,8 +69,16 @@ async function main(): Promise<void> {
     allowPositionals: true,
     options: {
       help: { type: 'boolean', short: 'h' },
-      ...(action === 'create' && { title: { type: 'string' } }),
+      ...((action === 'create' || action === 'look-save') && { title: { type: 'string' }, 'look-file': { type: 'string' } }),
+      ...(action === 'look-save' && { summary: { type: 'string' } }),
       ...(action === 'dev' && { port: { type: 'string' } }),
+      ...((action === 'create' || action === 'image-prompt') && { look: { type: 'string' } }),
+      ...(action === 'image-prompt' && {
+        game: { type: 'string' },
+        shot: { type: 'string' },
+        ratio: { type: 'string' },
+        tall: { type: 'boolean' },
+      }),
     },
   });
   if (values.help) {
@@ -77,10 +90,52 @@ async function main(): Promise<void> {
     console.log(await writeLauncher(repository));
     return;
   }
-  const [id] = positionals;
-  if (!id || positionals.length !== 1) throw new Error(usage[action]);
+  if (action === 'look-list') {
+    if (positionals.length) throw new Error(usage[action]);
+    for (const { id, name, summary } of await listVisualLooks()) {
+      console.log(`${id} (${name})  ${summary}`);
+    }
+    return;
+  }
+  const [target] = positionals;
+  if (!target || positionals.length !== 1) throw new Error(usage[action]);
+  if (action === 'image-prompt') {
+    const shot = imageShot.optional().safeParse(values.shot);
+    const ratio = imageRatio.optional().safeParse(values.ratio);
+    if (!shot.success || !ratio.success || (values.game !== undefined && values.look !== undefined)) {
+      throw new Error(usage[action]);
+    }
+    let direction: string | undefined;
+    if (typeof values.game === 'string') {
+      direction = (await readGameVisualDirection(repository, values.game)).direction;
+    } else if (values.look !== 'project') {
+      direction = (await getVisualLook(typeof values.look === 'string' ? values.look : 'casual-photo')).direction;
+    }
+    console.log(buildImagePrompt(await readFile(target, 'utf8'), {
+      ...(direction && { direction }),
+      ...(shot.data && { shot: shot.data }),
+      ...(ratio.data && { ratio: ratio.data }),
+      ...(values.tall === true && { tall: true }),
+    }));
+    return;
+  }
+  if (action === 'look-save') {
+    const { title, summary, 'look-file': file } = values;
+    if (typeof title !== 'string' || typeof summary !== 'string' || typeof file !== 'string') {
+      throw new Error(usage[action]);
+    }
+    await saveVisualLook(target, { name: title, summary, direction: await readFile(file, 'utf8') });
+    console.log(`Saved visual look "${target}".`);
+    return;
+  }
+  const id = target;
   if (action === 'create') {
-    const directory = await createGame(repository, id, typeof values.title === 'string' ? values.title : id);
+    const file = values['look-file'];
+    if (values.look !== undefined && file !== undefined) throw new Error(usage[action]);
+    const look = typeof file === 'string'
+      ? { name: 'Custom', summary: 'Project-defined look', direction: await readFile(file, 'utf8') }
+      : typeof values.look === 'string' ? await getVisualLook(values.look) : undefined;
+    const directory = await createGame(repository, id, typeof values.title === 'string' ? values.title : id, look);
     console.log(`Created ${directory}\nRun pnpm install, then pnpm game:dev ${id}.`);
     return;
   }

@@ -27,7 +27,8 @@ Replace `<id>` with a lowercase game ID such as `my-game`. After creating a game
 
 | Command | What it does |
 | --- | --- |
-| `pnpm game:create <id> --title "My Game"` | Creates an empty SPA in `games/<id>/`. The title defaults to the ID. |
+| `pnpm game:create <id> --title "My Game"` | Creates an empty SPA and saves its editable visual direction. Use `--look <id>` for a saved look or `--look-file <file>` for a custom one. |
+| `pnpm look:list` | Lists the visual looks available for new games. |
 | `pnpm game:dev <id> [--port <port>]` | Starts or reuses the game's loopback dev server. New games get an available port from 5180 by default. An explicit port applies on startup and fails if busy. |
 | `pnpm game:validate <id>` | Checks game metadata, asset records, and referenced files. |
 | `pnpm game:test <id>` | Validates the game, then runs its Vitest suite. |
@@ -37,3 +38,5 @@ Replace `<id>` with a lowercase game ID such as `my-game`. After creating a game
 To try the built game, run `pnpm --filter @aigdk-game/<id> preview`. To verify a ZIP, extract it, serve the extracted directory over HTTP, and open it in a browser. Use the HTML5 option when uploading to itch.io. [itch.io HTML5 publishing guide](https://itch.io/docs/creators/html5)
 
 See [architecture and workflow](docs/architecture.md) for package boundaries, content, assets, and release checks.
+
+See [DevKit authoring](devkit/authoring/README.md) for asset reuse, image prompting, and writing guidance.

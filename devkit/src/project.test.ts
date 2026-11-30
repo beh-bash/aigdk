@@ -2,7 +2,8 @@ import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promi
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, expect, test } from 'vitest';
-import { createGame, validateGame } from './project.ts';
+import { createGame, readGameVisualDirection, validateGame } from './project.ts';
+import { getVisualLook } from './visual-look.ts';
 
 let repository: string;
 const id = 'empty-fixture';
@@ -49,4 +50,13 @@ test('checks asset references and detects an unretrieved LFS object', async () =
   await mkdir(join(project, 'assets/masters'), { recursive: true });
   await writeFile(join(project, file), 'version https://git-lfs.github.com/spec/v1\n');
   await expect(validateGame(repository, id)).rejects.toThrow('Git LFS pointer');
+});
+test('copies a selected look into editable game-local design data', async () => {
+  const look = await getVisualLook('clay-stop-motion');
+  const project = await createGame(repository, id, 'Clay Fixture', look);
+  await expect(readGameVisualDirection(repository, id)).resolves.toEqual(look);
+  const revised = { ...look, direction: 'Painted wooden miniatures.' };
+  await writeFile(join(project, 'design/visual-direction.json'), JSON.stringify(revised));
+  await expect(readGameVisualDirection(repository, id)).resolves.toEqual(revised);
+  await expect(getVisualLook('clay-stop-motion')).resolves.toEqual(look);
 });

@@ -22,6 +22,17 @@
         <input class="form-control" name="title">
       </label>
     </div>
+    <label class="form-label">
+      <span id="aigdk-look-label">Visual look</span>
+      <select name="look" class="form-select" aria-labelledby="aigdk-look-label" aria-describedby="aigdk-look-summary">
+        <!-- LOOK_OPTIONS -->
+        <option value="">Describe a new look</option>
+      </select>
+    </label>
+    <p id="aigdk-look-summary" class="text-small text-muted"></p>
+    <label class="form-label" data-custom-look hidden>Visual direction
+      <textarea class="form-control" name="visualDirection" rows="3" disabled></textarea>
+    </label>
     <button class="btn btn-primary" type="submit">Create game</button>
   </form>
   <form id="aigdk-open-game" hidden>
@@ -44,6 +55,7 @@
   #aigdk-launcher form > button { justify-self: start; }
   #aigdk-launcher [hidden], #aigdk-launcher [data-status]:empty { display: none; }
   #aigdk-launcher [data-status] { overflow-wrap: anywhere; }
+  #aigdk-launcher #aigdk-look-summary:empty { display: none; }
 </style>
 
 <script>
@@ -54,6 +66,8 @@
     const status = panel.querySelector('[data-status]');
     const buttons = [...panel.querySelectorAll('button[aria-controls]')];
     const newId = create.elements.namedItem('id');
+    const look = create.elements.namedItem('look');
+    const visualDirection = create.elements.namedItem('visualDirection');
     const gameSelect = open.elements.namedItem('id');
     const existing = new Set([...gameSelect.options].map(option => option.value));
     let sending = false;
@@ -82,6 +96,16 @@
     }
     newId.addEventListener('input', validateId);
 
+    function showLook() {
+      const custom = !look.value;
+      visualDirection.disabled = !custom;
+      visualDirection.required = custom;
+      panel.querySelector('[data-custom-look]').hidden = !custom;
+      panel.querySelector('#aigdk-look-summary').textContent = look.selectedOptions[0].dataset.summary || '';
+    }
+    look.addEventListener('change', showLook);
+    showLook();
+
     async function send(button, title, prompt, fallback) {
       if (sending) return;
       status.textContent = '';
@@ -108,8 +132,15 @@
       if (!create.reportValidity()) return;
       const id = newId.value;
       const title = create.elements.namedItem('title').value.trim() || id;
-      const fallback = 'Create an empty AIGDK game with ID ' + id + ' and title ' + JSON.stringify(title) + '.';
-      void send(event.submitter, 'Create game', 'AIGDK launcher: create ' + JSON.stringify({ id, title }), fallback);
+      const direction = visualDirection.value.trim();
+      if (!look.value && !direction) {
+        status.textContent = 'Describe the look you want for the game.';
+        visualDirection.focus();
+        return;
+      }
+      const selection = look.value ? { look: look.value } : { visualDirection: direction };
+      const request = 'AIGDK launcher: create ' + JSON.stringify({ id, title, ...selection });
+      void send(event.submitter, 'Create game', request, request);
     });
 
     open.addEventListener('submit', (event) => {

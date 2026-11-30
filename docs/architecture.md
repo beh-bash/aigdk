@@ -3,7 +3,7 @@
 ## Package boundaries
 
 - **AIGDK Engine** spans `packages/engine`, `graphics`, `ui`, `audio`, and `schemas`. The UI package provides the empty React shell. Schemas holds the Zod contracts. Engine, graphics, and audio reserve entry points for pure game rules, PixiJS rendering, and Howler.js playback as projects need them.
-- **AIGDK DevKit** lives in `devkit/`. It owns scaffolding, file validation, and ZIP export. Generated games use workspace dependencies on Engine packages.
+- **AIGDK DevKit** lives in `devkit/`. It gives Codex shared authoring workflows, templates, and small tools. It owns scaffolding, file validation, and ZIP export.
 - **AIGDK Studio** lives in `apps/studio/`. Its separate React and Tailwind SPA inspects metadata, assets, and validation in the Codex sidebar. A loopback-only Vite middleware reads canonical files and uses the same DevKit project readers and checks as the CLI. The browser polls the read-only snapshot. Games depend on the Engine packages and export through DevKit.
 - **Games** live under `games/<id>/`. Each owns its content, assets, configuration, and mechanics. Source-exported ESM workspace packages let Vite watch shared edits directly. Tailwind scans game sources and shared UI explicitly.
 
@@ -21,6 +21,10 @@ Keep temporary generations and rejected drafts under ignored directories, and ba
 
 ## Authoring and release
 
-Keep scoped instructions in each game's `AGENTS.md`. Add focused production skills under `.agents/skills/<skill>/SKILL.md` as their workflows stabilize. Define inputs, outputs, dependencies, steps, validation, quality criteria, and human review points. [OpenAI's example of repository-local Codex skills](https://developers.openai.com/blog/skills-agents-sdk)
+Codex chat is the primary place to direct and review production. Studio is a companion SPA inside the Codex browser. It can grow interactive tools where visual inspection or manipulation helps. Workflows and validation stay in DevKit so chat and Studio can use the same rules.
+
+Keep scoped instructions in each game's `AGENTS.md` and shared production guidance in [DevKit](../devkit/authoring/README.md). Add focused production skills as stable workflows benefit from their own chat entry points.
+
+Studio and the game template use Tailwind. Consider shadcn with Base UI when Studio needs a complex interaction. Games can adopt shared React building blocks or headless primitives and provide their own visual treatment. [shadcn Base UI announcement](https://ui.shadcn.com/docs/changelog/2026-07-base-ui-default) · [Base UI overview](https://base-ui.com/react/overview/about)
 
 Keep build inputs browser-safe. Vite's public directory is disabled in the template so it does not copy working files wholesale. The exporter validates the game, builds in a fresh directory, and archives only the build output with portable relative paths. Check the extracted production build from a nested HTTP path before release.
