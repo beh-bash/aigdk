@@ -17,3 +17,16 @@ export interface StudioWorkspace {
   games: GameSummary[];
   selected: GameInspection | null;
 }
+
+export type Hotspot = SceneManifest[number]['hotspots'][number];
+
+export interface ChatSelection {
+  sceneId?: string;
+  hotspotId?: string;
+}
+
+export type ChatEvent =
+  | { type: 'delta'; text: string }
+  | { type: 'activity'; text: string }
+  | { type: 'done' }
+  | { type: 'error'; text: string };

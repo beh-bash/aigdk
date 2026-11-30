@@ -43,9 +43,12 @@ export type AssetManifest = z.infer<typeof assetManifest>;
 
 const label = z.string().trim().min(1);
 const namedRecord = z.strictObject({ id: gameId, label });
-const hotspot = namedRecord.extend({
+const normalized = z.number().min(0).max(1);
+export const hotspotRecord = namedRecord.extend({
   propId: gameId.optional(),
+  destinationSceneId: gameId.optional(),
   bounds: z.strictObject({ x: z.number(), y: z.number(), width: z.number(), height: z.number() }),
+  points: z.array(z.strictObject({ x: normalized, y: normalized })).min(3).max(24).optional(),
 });
 
 function uniqueIds<T extends { id: string }>(schema: z.ZodType<T>) {
@@ -58,17 +61,21 @@ function uniqueIds<T extends { id: string }>(schema: z.ZodType<T>) {
   });
 }
 
-export const sceneManifest = uniqueIds(z.strictObject({
+export const sceneRecord = z.strictObject({
   id: gameId,
   title: label,
   summary: label,
-  entrances: uniqueIds(namedRecord),
-  props: uniqueIds(namedRecord),
+  group: label.max(80).optional(),
+  entrances: uniqueIds(namedRecord.extend({ destinationSceneId: gameId.optional() })),
+  props: uniqueIds(namedRecord.extend({ assetId: gameId.optional() })),
   references: z.array(z.strictObject({ assetId: gameId, role: label })),
-  hotspots: uniqueIds(hotspot),
-}));
+  hotspots: uniqueIds(hotspotRecord),
+});
+export const sceneManifest = uniqueIds(sceneRecord);
+export const sceneDetails = sceneRecord.pick({ title: true, summary: true, group: true, references: true });
 
 export type SceneManifest = z.infer<typeof sceneManifest>;
+export type SceneDetails = z.infer<typeof sceneDetails>;
 
 export type RecordLink =
   | { kind: 'asset'; assetId: string }

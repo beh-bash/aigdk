@@ -7,7 +7,9 @@
       "rights": "Generated for use in Signal Room."
     },
     "runtime": "src/assets/signal-station.jpg",
-    "sourceFiles": ["assets/masters/signal-station.png"]
+    "sourceFiles": [
+      "assets/masters/signal-station.png"
+    ]
   },
   {
     "id": "lock-click",
@@ -18,5 +20,53 @@
     },
     "runtime": "src/assets/lock-click.wav",
     "sourceFiles": []
+  },
+  {
+    "id": "signal-station-open",
+    "kind": "image",
+    "provenance": {
+      "source": "ImageGen edit of the approved signal station plate showing the drawer pulled open",
+      "rights": "Generated for AIGDK Signal Room"
+    },
+    "runtime": "src/assets/signal-station-open.jpg",
+    "sourceFiles": [
+      "assets/masters/signal-station-open.png"
+    ]
+  },
+  {
+    "id": "drawer-open",
+    "kind": "image",
+    "provenance": {
+      "source": "ImageGen close-up of the walnut drawer using the approved station plate as a reference",
+      "rights": "Generated for AIGDK Signal Room"
+    },
+    "runtime": "src/assets/drawer-open.jpg",
+    "sourceFiles": [
+      "assets/masters/drawer-open.png"
+    ]
+  },
+  {
+    "id": "service-landing",
+    "kind": "image",
+    "provenance": {
+      "source": "ImageGen service landing beyond the steel door using the approved station plate as a reference",
+      "rights": "Generated for AIGDK Signal Room"
+    },
+    "runtime": "src/assets/service-landing.jpg",
+    "sourceFiles": [
+      "assets/masters/service-landing.png"
+    ]
+  },
+  {
+    "id": "brass-key",
+    "kind": "image",
+    "provenance": {
+      "source": "ImageGen isolated brass key with transparent background",
+      "rights": "Generated for AIGDK Signal Room"
+    },
+    "runtime": "src/assets/brass-key.png",
+    "sourceFiles": [
+      "assets/masters/brass-key.png"
+    ]
   }
 ]

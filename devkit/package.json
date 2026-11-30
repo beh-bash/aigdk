@@ -4,6 +4,7 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./game-dev": "./src/game-dev.ts",
     "./project": "./src/project.ts",
     "./local-addresses": "./src/local-addresses.ts"
   },

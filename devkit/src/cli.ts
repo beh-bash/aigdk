@@ -5,7 +5,6 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { createGame, gameDirectory, readGameVisualDirection, sceneBrief, validateGame } from './project.ts';
 import { zipBuild } from './archive.ts';
-import { writeLauncher } from './launcher.ts';
 import { startGameDev } from './game-dev.ts';
 import { buildImagePrompt, imageRatio, imageShot } from './image-prompt.ts';
 import { getVisualLook, listVisualLooks, saveVisualLook } from './visual-look.ts';
@@ -17,7 +16,6 @@ const usage = {
   'look-list': 'pnpm look:list',
   'look-save': 'pnpm look:save <template-id> --title <name> --summary <summary> --look-file <direction.txt>',
   'scene-brief': 'pnpm scene:brief <game-id> <scene-id>',
-  launcher: 'pnpm game:launcher',
   create: 'pnpm game:create <id> [--title <title>] [--look <template-id> | --look-file <direction.txt>]',
   dev: 'pnpm game:dev <id> [--port <port>]',
   validate: 'pnpm game:validate <id>',
@@ -84,11 +82,6 @@ async function main(): Promise<void> {
   });
   if (values.help) {
     console.log(usage[action]);
-    return;
-  }
-  if (action === 'launcher') {
-    if (positionals.length) throw new Error(usage.launcher);
-    console.log(await writeLauncher(repository));
     return;
   }
   if (action === 'look-list') {

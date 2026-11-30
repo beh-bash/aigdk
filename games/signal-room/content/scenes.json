@@ -2,21 +2,159 @@
   {
     "id": "signal-room",
     "title": "Signal Room",
-    "summary": "A coastal relay station at dusk. The desk sits beside a sea-facing window and the steel exit is on the right.",
-    "entrances": [{ "id": "steel-exit", "label": "Steel exit to the service landing" }],
+    "group": "Relay station",
+    "summary": "A coastal relay station at dusk. The desk drawer hides a key to the steel exit.",
+    "entrances": [],
     "props": [
-      { "id": "brass-key", "label": "Brass key" },
-      { "id": "steel-door", "label": "Steel door" }
+      {
+        "id": "walnut-drawer",
+        "label": "Walnut desk drawer"
+      },
+      {
+        "id": "steel-door",
+        "label": "Steel door"
+      }
     ],
     "references": [
-      { "assetId": "signal-station", "role": "Room composition, relative positions, materials, and light" },
-      { "assetId": "lock-click", "role": "Sound for the successful lock action" }
+      {
+        "assetId": "signal-station",
+        "role": "Room plate with the drawer shut"
+      },
+      {
+        "assetId": "signal-station-open",
+        "role": "Room plate after pulling the drawer open"
+      },
+      {
+        "assetId": "lock-click",
+        "role": "Sound for the successful lock action"
+      }
     ],
     "hotspots": [
-      { "id": "desk", "label": "Pick up the brass key", "propId": "brass-key",
-        "bounds": { "x": 0.22, "y": 0.59, "width": 0.24, "height": 0.16 } },
-      { "id": "exit-lock", "label": "Try the steel door", "propId": "steel-door",
-        "bounds": { "x": 0.76, "y": 0.25, "width": 0.21, "height": 0.54 } }
+      {
+        "id": "desk-drawer",
+        "label": "Open desk drawer",
+        "bounds": {
+          "x": 0.232,
+          "y": 0.831,
+          "width": 0.071,
+          "height": 0.088
+        },
+        "propId": "walnut-drawer",
+        "destinationSceneId": "desk-drawer"
+      },
+      {
+        "id": "exit-lock",
+        "label": "Try the steel door",
+        "bounds": {
+          "x": 0.776,
+          "y": 0.413,
+          "width": 0.048,
+          "height": 0.101
+        },
+        "propId": "steel-door",
+        "destinationSceneId": "service-landing",
+        "points": [
+          {
+            "x": 0.776,
+            "y": 0.413
+          },
+          {
+            "x": 0.802,
+            "y": 0.417
+          },
+          {
+            "x": 0.802,
+            "y": 0.472
+          },
+          {
+            "x": 0.824,
+            "y": 0.473
+          },
+          {
+            "x": 0.823,
+            "y": 0.505
+          },
+          {
+            "x": 0.776,
+            "y": 0.514
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "desk-drawer",
+    "title": "Desk Drawer",
+    "group": "Relay station",
+    "summary": "A close view of the open walnut drawer. The key sits on the bare wood until it is taken.",
+    "entrances": [],
+    "props": [
+      {
+        "id": "brass-key",
+        "label": "Brass key",
+        "assetId": "brass-key"
+      }
+    ],
+    "references": [
+      {
+        "assetId": "drawer-open",
+        "role": "Open drawer close-up"
+      },
+      {
+        "assetId": "brass-key",
+        "role": "Transparent key placed in the drawer and inventory"
+      }
+    ],
+    "hotspots": [
+      {
+        "id": "take-key",
+        "label": "Pick up the brass key",
+        "bounds": {
+          "x": 0.429,
+          "y": 0.45,
+          "width": 0.142,
+          "height": 0.15
+        },
+        "propId": "brass-key"
+      },
+      {
+        "id": "return-to-room",
+        "label": "Return to the signal room",
+        "bounds": {
+          "x": 0.02,
+          "y": 0.76,
+          "width": 0.2,
+          "height": 0.22
+        },
+        "destinationSceneId": "signal-room"
+      }
+    ]
+  },
+  {
+    "id": "service-landing",
+    "title": "Service Landing",
+    "group": "Exterior",
+    "summary": "Rain crosses the station service landing. The sea breaks below the railing.",
+    "entrances": [],
+    "props": [],
+    "references": [
+      {
+        "assetId": "service-landing",
+        "role": "Exterior scene plate"
+      }
+    ],
+    "hotspots": [
+      {
+        "id": "return-to-room",
+        "label": "Return to the signal room",
+        "bounds": {
+          "x": 0.015,
+          "y": 0.04,
+          "width": 0.16,
+          "height": 0.85
+        },
+        "destinationSceneId": "signal-room"
+      }
     ]
   }
 ]

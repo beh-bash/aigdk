@@ -56,7 +56,7 @@ Use width:height. Pick the least elongated frame that gives the subject room.
 
 Face close-ups use 3:4. Full-body and worn outfit references default to 3:4 for medium or short characters. Use `--tall` for a tall character to select 9:16. Keep the whole figure from head to shoes. Props default to square. Choose a wider or taller canvas with `--ratio` when it better fits the whole object. For scenes and locations, pick the canvas around the composition and intended display. An explicit ratio takes priority over the shot default.
 
-A matte gray backdrop and soft directional light help when the game needs clean source art. Keep the reference master if the game also needs a transparent cutout. For separately animated layers, identify what belongs in each layer and check the combined frame. Inspect the generator's actual output. Crop spare background or extend the canvas when needed to preserve proportions and the full subject.
+Generate separately placed props and inventory icons on a transparent background with `--shot prop`. Keep real alpha in the runtime PNG or WebP, and check the edges over the actual scene and inventory surfaces. Use `--shot prop-reference` for a separate reference with a neutral backdrop or in its setting when it helps communicate construction, scale, or lighting. Reuse the transparent cutout across the scene and inventory when it reads at both sizes. For separately animated layers, identify what belongs in each layer and check the combined frame.
 
 ## Review and save
 

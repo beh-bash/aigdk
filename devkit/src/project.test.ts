@@ -2,7 +2,7 @@ import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promi
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, expect, test } from 'vitest';
-import { createGame, inspectGame, readGameVisualDirection, sceneBrief, validateGame } from './project.ts';
+import { createGame, inspectGame, readGameVisualDirection, saveHotspot, saveSceneDetails, sceneBrief, validateGame } from './project.ts';
 import { getVisualLook } from './visual-look.ts';
 
 let repository: string;
@@ -82,4 +82,30 @@ test('projects one scene and links diagnostics to their source records', async (
     expect.objectContaining({ target: { kind: 'asset', assetId: 'room-photo' } }),
     expect.objectContaining({ target: { kind: 'hotspot', sceneId: 'room', hotspotId: 'door' } }),
   ]));
+});
+
+test('saves normalized hotspots and rejects a stale edit without overwriting the manifest', async () => {
+  const directory = await createGame(repository, id, 'Scene Fixture');
+  const file = join(directory, 'content/scenes.json');
+  const scene = { id: 'room', title: 'Room', summary: 'Simple room.', group: 'Station',
+    entrances: [{ id: 'exit', label: 'Exit', destinationSceneId: 'landing' }],
+    props: [], references: [], hotspots: [] };
+  const landing = { ...scene, id: 'landing', entrances: [] };
+  await writeFile(file, JSON.stringify([scene, landing]));
+  const door = { id: 'door', label: 'Door', bounds: { x: 0.8, y: 0.1, width: 0.2, height: 0.1 } };
+  const firstSave = [{ ...scene, hotspots: [door] }, landing];
+  await expect(saveHotspot(repository, id, 'room', door, null)).resolves.toEqual(firstSave);
+  await expect(saveHotspot(repository, id, 'room', { ...door, label: 'Stale' }, null)).resolves.toBeNull();
+  expect(JSON.parse(await readFile(file, 'utf8'))).toEqual(firstSave);
+  const updated = { ...door, bounds: { ...door.bounds, width: 0.1 } };
+  await expect(saveHotspot(repository, id, 'room', updated, door)).resolves.toEqual([
+    { ...scene, hotspots: [updated] }, landing,
+  ]);
+  const previousDetails = { title: scene.title, summary: scene.summary, group: scene.group, references: [] };
+  const nextDetails = { title: 'Relay room', summary: scene.summary, references: [] };
+  await expect(saveSceneDetails(repository, id, 'room', nextDetails, previousDetails)).resolves.toEqual([
+    { ...scene, ...nextDetails, group: undefined, hotspots: [updated] }, landing,
+  ]);
+  await expect(saveSceneDetails(repository, id, 'room', previousDetails, previousDetails)).resolves.toBeNull();
+  await expect(validateGame(repository, id)).resolves.toMatchObject({ id });
 });

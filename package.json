@@ -12,7 +12,6 @@
     "studio": "pnpm --filter @aigdk/studio run start",
     "studio:dev": "pnpm studio",
     "studio:build": "pnpm --filter @aigdk/studio run build",
-    "game:launcher": "node devkit/src/cli.ts launcher",
     "game:create": "node devkit/src/cli.ts create",
     "game:dev": "node devkit/src/cli.ts dev",
     "game:validate": "node devkit/src/cli.ts validate",

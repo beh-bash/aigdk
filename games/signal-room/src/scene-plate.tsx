@@ -1,7 +1,7 @@
 import type { Application, Texture } from 'pixi.js';
 import { useEffect, useRef } from 'react';
 
-export function ScenePlate({ source }: { source: string }) {
+export function ScenePlate({ source, description }: { source: string; description: string }) {
   const layer = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -22,7 +22,7 @@ export function ScenePlate({ source }: { source: string }) {
         const { Application, Assets, Sprite } = await import('pixi.js');
         if (disposed) return;
         app = new Application();
-        await app.init({ width: 1280, height: 720, autoStart: false });
+        await app.init({ width: 1920, height: 1080, autoStart: false });
         initialized = true;
         if (disposed) {
           destroy();
@@ -52,8 +52,7 @@ export function ScenePlate({ source }: { source: string }) {
 
   return (
     <>
-      <img className="scene-background" src={source}
-        alt="A coastal station with a desk beside the window and a steel door on the right." />
+      <img className="scene-background" src={source} alt={description} />
       <div className="scene-renderer" ref={layer} aria-hidden="true" />
     </>
   );

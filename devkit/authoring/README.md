@@ -1,6 +1,6 @@
 # Authoring with AIGDK
 
-Codex is the authoring interface. Use chat to establish creative direction, propose changes, and act on feedback. Use Studio to inspect project state, compare work, and preview results alongside chat. Studio can add interactive authoring tools as a workflow needs them. Keep each game playable outside Codex.
+Use Codex chat to establish creative direction, propose changes, and act on feedback. In Studio, edit a scene's clickable areas by hand and send a selected hotspot to Codex to implement its behavior. Use the same project files for manual edits and agent work. Keep each game playable outside Studio and Codex.
 
 Start from the game's scoped instructions and approved examples. Recover durable choices from game files so a new chat can pick up the work. Save a new decision where future contributors will look for it. Ask the creative director when a choice changes the game's identity, affects several games, or needs approval. Handle reversible production choices within the agreed direction.
 

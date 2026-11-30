@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-export const imageShot = z.enum(['scene', 'face', 'full', 'outfit', 'prop', 'location']);
+export const imageShot = z.enum(['scene', 'face', 'full', 'outfit', 'prop', 'prop-reference', 'location']);
 export const imageRatio = z.enum(['4:4', '4:3', '16:9', '21:9', '3:4', '9:16', '1:1']);
 
 type Shot = z.infer<typeof imageShot>;
@@ -11,7 +11,8 @@ const framing: Record<Shot, string> = {
   face: 'Frame an eye-level head-and-shoulders reference. Keep the entire head and hair silhouette, both shoulders, and a little headroom in view. Make identifying features easy to read.',
   full: 'Show the complete figure from head to shoes with space at both ends. Give the subject a natural stance with clear balance, a legible silhouette, and readable hands.',
   outfit: 'Use a front or three-quarter view that shows the full outfit, including shoes. Make the fit, layers, seams, and materials legible while preserving the wearer’s established likeness and build.',
-  prop: 'Show the whole object with its proportions, material, finish, and distinguishing marks intact. Use a three-quarter view when it explains the construction.',
+  prop: 'Show the whole object as an isolated gameplay cutout on a genuinely transparent background. Preserve its proportions, material, and distinguishing marks. Leave clear edges and use no cast shadow outside the object.',
+  'prop-reference': 'Show the whole object with its proportions, material, finish, and distinguishing marks intact. Use a neutral backdrop or its established setting, and use a three-quarter view when it explains the construction.',
   location: 'Frame a view that makes the layout, entrances, surfaces, and important landmarks legible. Preserve established distances and sight lines.',
 };
 
@@ -20,6 +21,7 @@ const defaultRatios: Partial<Record<Shot, Ratio>> = {
   full: '3:4',
   outfit: '3:4',
   prop: '4:4',
+  'prop-reference': '4:4',
 };
 
 export function buildImagePrompt(

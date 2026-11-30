@@ -1,8 +1,9 @@
-import { cp, lstat, mkdir, open, readFile, readdir, realpath, rm, writeFile } from 'node:fs/promises';
+import { randomUUID } from 'node:crypto';
+import { cp, lstat, mkdir, open, readFile, readdir, realpath, rename, rm, writeFile } from 'node:fs/promises';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { assetManifest, gameId, gameManifest, sceneManifest } from '@aigdk/schemas';
-import type { AssetManifest, GameManifest, ProjectDiagnostic, SceneManifest } from '@aigdk/schemas';
+import { assetManifest, gameId, gameManifest, sceneDetails, sceneManifest } from '@aigdk/schemas';
+import type { AssetManifest, GameManifest, ProjectDiagnostic, SceneDetails, SceneManifest } from '@aigdk/schemas';
 import type { ZodType } from 'zod';
 import { getVisualLook, visualDirection } from './visual-look.ts';
 import type { VisualDirection } from './visual-look.ts';
@@ -97,6 +98,119 @@ async function readScenes(directory: string): Promise<SceneManifest> {
   return exists ? readManifest(directory, file, sceneManifest) : [];
 }
 
+type Hotspot = SceneManifest[number]['hotspots'][number];
+
+export async function saveHotspot(repository: string, id: string, sceneId: string,
+  hotspot: Hotspot, previous: Hotspot | null): Promise<SceneManifest | null> {
+  return editScene(repository, id, sceneId, (scene) => {
+    const index = scene.hotspots.findIndex((record) => record.id === hotspot.id);
+    if (JSON.stringify(scene.hotspots[index] ?? null) !== JSON.stringify(previous)) return false;
+    const { x, y, width, height } = hotspot.bounds;
+    if (!fitsScene(x, y, width, height)) throw new Error('Hotspot bounds must fit inside the image.');
+    if (hotspot.points && (hotspot.points.some((point) => point.x < x - 1e-9 || point.y < y - 1e-9 ||
+      point.x > x + width + 1e-9 || point.y > y + height + 1e-9) ||
+      Math.abs(hotspot.points.reduce((area, point, i, points) => {
+        const next = points[(i + 1) % points.length]!;
+        return area + point.x * next.y - next.x * point.y;
+      }, 0)) < 1e-8)) throw new Error('Draw a polygon with an area inside the hotspot bounds.');
+    if (index < 0) scene.hotspots.push(hotspot);
+    else scene.hotspots[index] = hotspot;
+    return true;
+  });
+}
+
+export async function addScene(repository: string, id: string, scene: SceneManifest[number]): Promise<SceneManifest | null> {
+  const directory = await existingGameDirectory(repository, id);
+  const path = join(directory, 'content', 'scenes.json');
+  try {
+    const content = await realpath(dirname(path));
+    if (relative(dirname(path), content) !== '') throw new Error('Expected a game content directory.');
+    await writeFile(path, json(sceneManifest.parse([scene])), { flag: 'wx' });
+    return [scene];
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
+    return updateScenes(repository, id, (scenes) => {
+      if (scenes.some(({ id }) => id === scene.id)) return false;
+      scenes.push(scene);
+      return true;
+    });
+  }
+}
+
+export async function connectScenes(repository: string, id: string, sourceId: string, targetId: string,
+  hotspotId?: string): Promise<SceneManifest | null> {
+  return updateScenes(repository, id, (scenes) => {
+    const source = scenes.find(({ id }) => id === sourceId);
+    const target = scenes.find(({ id }) => id === targetId);
+    if (!source || !target || source === target) return false;
+    if (hotspotId) {
+      const hotspot = source.hotspots.find(({ id }) => id === hotspotId);
+      if (!hotspot) return false;
+      hotspot.destinationSceneId = targetId;
+    } else if (!source.entrances.some(({ destinationSceneId }) => destinationSceneId === targetId)) {
+      const base = targetId.slice(0, 54).replace(/-$/, '');
+      let entranceId = `to-${base}`;
+      for (let suffix = 2; source.entrances.some(({ id }) => id === entranceId); suffix++) entranceId = `to-${base}-${suffix}`;
+      source.entrances.push({ id: entranceId, label: `To ${target.title}`, destinationSceneId: targetId });
+    }
+    return true;
+  });
+}
+
+export async function saveSceneDetails(repository: string, id: string, sceneId: string,
+  details: SceneDetails, previous: SceneDetails): Promise<SceneManifest | null> {
+  return editScene(repository, id, sceneId, async (scene, directory) => {
+    const { title, summary, group, references } = scene;
+    const current = sceneDetails.parse({ title, summary, group, references });
+    if (JSON.stringify(current) !== JSON.stringify(previous)) return false;
+    if (JSON.stringify(references) !== JSON.stringify(details.references)) {
+      const assets = await readManifest(directory, 'content/assets.json', assetManifest);
+      if (details.references.some(({ assetId }) => !assets.some(({ id }) => id === assetId))) {
+        throw new Error('Choose references from the game’s asset registry.');
+      }
+    }
+    Object.assign(scene, details);
+    if (details.group === undefined) delete scene.group;
+    return true;
+  });
+}
+
+async function editScene(repository: string, id: string, sceneId: string,
+  edit: (scene: SceneManifest[number], directory: string) => boolean | Promise<boolean>): Promise<SceneManifest | null> {
+  return updateScenes(repository, id, (scenes, directory) => {
+    const scene = scenes.find((record) => record.id === sceneId);
+    return scene ? edit(scene, directory) : false;
+  });
+}
+
+async function updateScenes(repository: string, id: string,
+  edit: (scenes: SceneManifest, directory: string) => boolean | Promise<boolean>): Promise<SceneManifest | null> {
+  const directory = await existingGameDirectory(repository, id);
+  const path = join(directory, 'content', 'scenes.json');
+  const file = await resolveGameFile(directory, 'content/scenes.json');
+  if (relative(path, file) !== '' || (await lstat(path)).nlink !== 1) {
+    throw new Error('Expected a regular scene manifest in the game’s content folder.');
+  }
+  const original = await readFile(file, 'utf8');
+  const scenes = sceneManifest.parse(JSON.parse(original));
+  if (!await edit(scenes, directory)) return null;
+  const updated = sceneManifest.parse(scenes);
+  const temporary = join(dirname(file), `.scenes-${randomUUID()}.tmp`);
+  await writeFile(temporary, json(updated), { flag: 'wx' });
+  try {
+    if (await readFile(file, 'utf8') !== original) return null;
+    await rename(temporary, file);
+    return updated;
+  } finally {
+    await rm(temporary, { force: true });
+  }
+}
+
+function fitsScene(x: number, y: number, width: number, height: number) {
+  return x >= 0 && y >= 0 && width > 0 && height > 0 &&
+    x + width <= 1 + Number.EPSILON && y + height <= 1 + Number.EPSILON;
+}
+
 export async function sceneBrief(repository: string, id: string, sceneId: string) {
   gameId.parse(sceneId);
   const directory = await existingGameDirectory(repository, id);
@@ -179,6 +293,20 @@ export async function inspectGame(repository: string, id: string) {
     }
   }
   for (const scene of scenes ?? []) {
+    for (const prop of scene.props) {
+      if (prop.assetId && assets && !assets.some(({ id }) => id === prop.assetId)) {
+        diagnostics.push({ message: `Prop "${prop.id}" references missing asset "${prop.assetId}".`,
+          target: { kind: 'scene', sceneId: scene.id } });
+      }
+    }
+    for (const { id, destinationSceneId } of scene.entrances) {
+      if (destinationSceneId && !scenes?.some((record) => record.id === destinationSceneId)) {
+        diagnostics.push({
+          message: `Entrance "${id}" references missing destination scene "${destinationSceneId}".`,
+          target: { kind: 'scene', sceneId: scene.id },
+        });
+      }
+    }
     for (const { assetId } of scene.references) {
       if (assets && !assets.some((asset) => asset.id === assetId)) {
         diagnostics.push({
@@ -190,11 +318,14 @@ export async function inspectGame(repository: string, id: string) {
     for (const hotspot of scene.hotspots) {
       const { x, y, width, height } = hotspot.bounds;
       const target = { kind: 'hotspot', sceneId: scene.id, hotspotId: hotspot.id } as const;
-      if (x < 0 || y < 0 || width <= 0 || height <= 0 || x + width > 1 || y + height > 1) {
+      if (!fitsScene(x, y, width, height)) {
         diagnostics.push({ message: `Hotspot "${hotspot.id}" must fit within the scene bounds.`, target });
       }
       if (hotspot.propId && !scene.props.some((prop) => prop.id === hotspot.propId)) {
         diagnostics.push({ message: `Hotspot "${hotspot.id}" references missing prop "${hotspot.propId}".`, target });
+      }
+      if (hotspot.destinationSceneId && !scenes?.some(({ id }) => id === hotspot.destinationSceneId)) {
+        diagnostics.push({ message: `Hotspot "${hotspot.id}" links to a missing scene.`, target });
       }
     }
   }
@@ -232,10 +363,12 @@ async function resolveAssetFile(directory: string, path: string): Promise<string
   return resolved;
 }
 
-export async function runtimeAssetFile(repository: string, id: string, assetId: string) {
+export async function assetPreviewFile(repository: string, id: string, assetId: string, selectedPath?: string) {
   const directory = await existingGameDirectory(repository, id);
   const assets = await readManifest(directory, 'content/assets.json', assetManifest);
   const asset = assets.find((entry) => entry.id === assetId);
-  if (!asset?.runtime) return undefined;
-  return { kind: asset.kind, path: await resolveAssetFile(directory, asset.runtime) };
+  if (!asset) return undefined;
+  const path = selectedPath ?? asset.runtime;
+  if (!path || (path !== asset.runtime && !asset.sourceFiles.includes(path))) return undefined;
+  return { kind: asset.kind, path: await resolveAssetFile(directory, path) };
 }

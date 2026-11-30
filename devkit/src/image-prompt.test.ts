@@ -17,8 +17,10 @@ test('supports a self-contained brief with or without framing help', () => {
   expect(buildImagePrompt(brief)).toBe(brief);
   const prompt = buildImagePrompt(brief, { shot: 'prop' });
   expect(prompt).toContain('whole object');
+  expect(prompt).toContain('transparent background');
   expect(prompt).toContain('4:4 (1:1)');
   expect(prompt).not.toContain('photograph');
+  expect(buildImagePrompt(brief, { shot: 'prop-reference' })).toContain('neutral backdrop');
 });
 
 test('uses portrait defaults and honors explicit canvases for props and outfits', () => {

@@ -4,7 +4,7 @@
 
 - **AIGDK Engine** spans `packages/engine`, `graphics`, `ui`, `audio`, and `schemas`. The UI package provides the empty React shell. Schemas holds the Zod contracts. Engine, graphics, and audio reserve entry points for pure game rules, PixiJS rendering, and Howler.js playback as projects need them.
 - **AIGDK DevKit** lives in `devkit/`. It gives Codex shared authoring workflows, templates, and small tools. It owns scaffolding, file validation, and ZIP export.
-- **AIGDK Studio** lives in `apps/studio/`. Its separate React and Tailwind SPA inspects metadata, assets, and validation in the Codex sidebar. A loopback-only Vite middleware reads canonical files and uses the same DevKit project readers and checks as the CLI. The browser polls the read-only snapshot. Games depend on the Engine packages and export through DevKit.
+- **AIGDK Studio** lives in `apps/studio/`. Its standalone React and Tailwind web app edits hotspots, visualizes scene connections, and hosts Codex chat. A loopback API reads and writes canonical game files through DevKit and streams Codex App Server events. Games depend on the Engine packages and export through DevKit.
 - **Games** live under `games/<id>/`. Each owns its content, assets, configuration, and mechanics. Source-exported ESM workspace packages let Vite watch shared edits directly. Tailwind scans game sources and shared UI explicitly.
 
 A room's lock puzzle belongs to its game. Keeping hotspots aligned as a scene resizes is a candidate for shared graphics. If authors repeatedly find misaligned hotspots by hand, a DevKit validation check or a Studio overlay could catch the issue earlier. Keep a feature local while its shared purpose is unclear, then extract the smallest useful part when a concrete need emerges.
@@ -25,10 +25,10 @@ Keep temporary generations and rejected drafts under ignored directories, and ba
 
 ## Authoring and release
 
-Codex chat is the primary place to direct and review production. Studio is a companion SPA inside the Codex browser. It can grow interactive tools where visual inspection or manipulation helps. Workflows and validation stay in DevKit so chat and Studio can use the same rules.
+Studio combines the scene editor with Codex chat. Both work on the same game files. Each Studio prompt captures the game and, when attached, the selected scene and hotspot at send time. Workflows and validation stay in DevKit so Studio and the CLI use the same rules.
 
 Keep scoped instructions in each game's `AGENTS.md` and shared production guidance in [DevKit](../devkit/authoring/README.md). Add focused production skills as stable workflows benefit from their own chat entry points.
 
-Studio and the game template use Tailwind. Consider shadcn with Base UI when Studio needs a complex interaction. Games can adopt shared React building blocks or headless primitives and provide their own visual treatment. [shadcn Base UI announcement](https://ui.shadcn.com/docs/changelog/2026-07-base-ui-default) · [Base UI overview](https://base-ui.com/react/overview/about)
+Studio and the game template use Tailwind. Studio uses the shadcn Base UI component patterns and React Flow. Games can adopt shared React building blocks or headless primitives and provide their own visual treatment. [shadcn Base UI announcement](https://ui.shadcn.com/docs/changelog/2026-07-base-ui-default) · [Base UI overview](https://base-ui.com/react/overview/about)
 
 Keep build inputs browser-safe. Vite's public directory is disabled in the template so it does not copy working files wholesale. The exporter validates the game, builds in a fresh directory, and archives only the build output with portable relative paths. Check the extracted production build from a nested HTTP path before release.

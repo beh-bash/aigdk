@@ -13,13 +13,11 @@ pnpm typecheck
 pnpm test
 ```
 
-## Start in Codex
+## Start Studio
 
-Open a new Codex chat in this workspace and send **start**. The inline launcher lets you create an empty game or select an existing one to work on in that chat. You can also give Codex a specific development request directly.
+Run `pnpm studio` and open the printed URL in your browser. Use **Projects** to pick a game, edit its scenes, and use the built-in Codex chat to work on it. Select **Playtest** to start or reuse its dev server and open the game in a new tab. [Studio workflow](apps/studio/README.md)
 
-Studio opens in the right sidebar on the first turn of a new AIGDK chat and uses the same local server across chats. Choose **Open Studio** from the launcher or type **Open Studio** to reopen it. Run `pnpm studio` from a terminal to start or find the same server. [Studio workflow](apps/studio/README.md)
-
-Creating or selecting a game from chat opens its dev preview in the system browser. A new chat that identifies an existing game opens that game's preview too. Each checkout reuses one dev server per game.
+Create a game with `pnpm game:create`, then install its workspace dependencies and select it in Studio.
 
 ## Game commands
 

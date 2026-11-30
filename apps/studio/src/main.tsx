@@ -1,10 +1,26 @@
-import { useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
+import { Tabs } from '@base-ui/react/tabs';
+import { AudioLines, Box, CheckCircle2, ExternalLink, FolderOpen, GitFork, Image, LayoutPanelLeft, MessageSquare, PanelLeft, PanelRight, Play, RefreshCw, SlidersHorizontal, Square } from 'lucide-react';
 import type { RecordLink, SceneManifest } from '@aigdk/schemas';
 import type { GameInspection, StudioWorkspace } from './contracts.ts';
+import { AppearanceMenu } from './appearance.tsx';
+import { AssetNavigator, type AssetSelection } from './asset-navigator.tsx';
+import { Button } from './button.tsx';
+import { HotspotEditor } from './hotspot-editor.tsx';
+import { SceneInspector } from './scene-inspector.tsx';
+import { SceneNavigator } from './scene-navigator.tsx';
+import { StudioChat } from './studio-chat.tsx';
+import { StudioDialog } from './studio-dialog.tsx';
+import { studioPost } from './studio-api.ts';
+import '@fontsource/ibm-plex-mono/latin-400.css';
+import '@fontsource/ibm-plex-mono/latin-500.css';
+import '@fontsource-variable/geist';
 import './styles.css';
 
 const tabs = ['Overview', 'Assets', 'Scenes', 'Checks'] as const;
+const viewIcons = { Overview: Box, Assets: AudioLines, Scenes: LayoutPanelLeft, Checks: CheckCircle2 };
+const SceneGraph = lazy(() => import('./scene-graph.tsx').then(({ SceneGraph }) => ({ default: SceneGraph })));
 type Tab = (typeof tabs)[number];
 type Asset = NonNullable<GameInspection['assets']>[number];
 
@@ -33,7 +49,22 @@ function Studio() {
   const [snapshot, setSnapshot] = useState<StudioWorkspace>();
   const [error, setError] = useState('');
   const [target, setTarget] = useState(readTarget);
-  const [tab, setTab] = useState<Tab>(target ? target.kind === 'asset' ? 'Assets' : 'Scenes' : 'Overview');
+  const [assetSelection, setAssetSelection] = useState<AssetSelection | undefined>(() => {
+    const query = new URLSearchParams(window.location.search);
+    const id = query.get('asset');
+    return id ? { id, path: query.get('file') ?? undefined } : undefined;
+  });
+  const [tab, setTab] = useState<Tab>(target?.kind === 'asset' ? 'Assets' : 'Scenes');
+  const [sceneView, setSceneView] = useState<'canvas' | 'flow'>('canvas');
+  const [toolsOpen, setToolsOpen] = useState(() => window.innerWidth >= 1050);
+  const [navigationOpen, setNavigationOpen] = useState(() => window.innerWidth >= 720);
+  const [toolTab, setToolTab] = useState<'inspector' | 'codex'>('inspector');
+  const [projectsOpen, setProjectsOpen] = useState(false);
+  const [preview, setPreview] = useState<{ gameId: string; url: string }>();
+  const [playPending, setPlayPending] = useState(false);
+  const [playError, setPlayError] = useState('');
+  const [inspectorTarget, setInspectorTarget] = useState<HTMLDivElement | null>(null);
+  const [reference, setReference] = useState<{ sceneId: string; index: number }>();
   const [refresh, setRefresh] = useState(0);
 
   useEffect(() => {
@@ -67,68 +98,239 @@ function Studio() {
   function chooseGame(id: string) {
     const url = new URL(window.location.href);
     url.searchParams.set('game', id);
-    for (const key of ['asset', 'scene', 'hotspot']) url.searchParams.delete(key);
+    for (const key of ['asset', 'file', 'scene', 'hotspot']) url.searchParams.delete(key);
     window.history.replaceState(null, '', url);
     setTarget(null);
+    setAssetSelection(undefined);
+    setReference(undefined);
     setRequested(id);
+    setProjectsOpen(false);
   }
 
   const selected = snapshot?.selected;
   const pickerValue = snapshot?.games.some((game) => game.id === requested) ? requested : selected?.id ?? '';
   const game = pickerValue === selected?.id ? selected : null;
+  const asset = assetSelection ? game?.assets?.find(({ id }) => id === assetSelection.id) : game?.assets?.[0];
+  const chosenAssetPath = assetSelection?.path;
+  const assetPath = chosenAssetPath && (asset?.runtime === chosenAssetPath || asset?.sourceFiles.includes(chosenAssetPath))
+    ? chosenAssetPath : asset?.runtime ?? asset?.sourceFiles[0];
+  const sceneTarget = target?.kind === 'scene' || target?.kind === 'hotspot' ? target : null;
+  const scene = game?.scenes?.find(({ id }) => id === sceneTarget?.sceneId) ?? game?.scenes?.[0];
+  const hotspotId = sceneTarget?.kind === 'hotspot' && scene?.id === sceneTarget.sceneId ? sceneTarget.hotspotId : undefined;
+  function chooseAsset(selection: AssetSelection) {
+    if (!game) return;
+    setAssetSelection(selection);
+    const url = new URL(recordHref(game.id, { kind: 'asset', assetId: selection.id }), window.location.href);
+    if (selection.path) url.searchParams.set('file', selection.path);
+    window.history.replaceState(null, '', url);
+  }
+  function chooseScene(sceneId: string, hotspot?: string) {
+    if (!game) return;
+    const selection: RecordLink = hotspot ? { kind: 'hotspot', sceneId, hotspotId: hotspot } : { kind: 'scene', sceneId };
+    setTarget(selection);
+    setReference(undefined);
+    window.history.replaceState(null, '', recordHref(game.id, selection));
+  }
+  function showInspector() {
+    setToolTab('inspector');
+    setToolsOpen(true);
+  }
+  async function togglePlaytest() {
+    if (!game || playPending) return;
+    const starting = preview?.gameId !== game.id;
+    const tab = starting ? window.open('about:blank', '_blank') : null;
+    if (tab) {
+      tab.opener = null;
+      tab.document.title = 'Starting playtest';
+      tab.document.body.textContent = 'Starting playtest…';
+    }
+    setPlayPending(true);
+    setPlayError('');
+    try {
+      if (preview) {
+        await studioPost('stop-playtest', { gameId: preview.gameId });
+        setPreview(undefined);
+        if (!starting) return;
+      }
+      const result = await studioPost('playtest', { gameId: game.id });
+      const { url } = await result.json() as { url: string };
+      setPreview({ gameId: game.id, url });
+      if (tab && !tab.closed) {
+        tab.location.replace(url);
+      }
+    } catch (error) {
+      tab?.close();
+      setPlayError(error instanceof Error ? error.message : 'Playtest failed.');
+    } finally {
+      setPlayPending(false);
+    }
+  }
   return (
-    <main className="studio mx-auto w-full max-w-xl">
+    <main className="studio" onDragStart={(event) => event.preventDefault()}>
+      <Tabs.Root className="studio-shell" value={sceneView} data-slot="tabs"
+        onValueChange={(value) => { if (value === 'canvas' || value === 'flow') setSceneView(value); }}>
       <header className="masthead">
-        <h1>AIGDK Studio</h1>
-        <button className="quiet-button" type="button" onClick={() => setRefresh((current) => current + 1)}>
-          Refresh
-        </button>
-      </header>
-
-      <section className="workspace" aria-label="Workspace">
-        {(!snapshot || snapshot.games.length > 0) && <div className="picker">
-          <label className="field">
-            <span id="game-picker-label">Game</span>
-            <select aria-labelledby="game-picker-label" value={pickerValue}
-              onChange={(event) => chooseGame(event.target.value)} disabled={!snapshot?.games.length}>
-              {!snapshot && <option value="">Loading games…</option>}
-              {snapshot?.games.map((entry) => <option key={entry.id} value={entry.id}>
-                {entry.title === entry.id ? entry.id : `${entry.title} (${entry.id})`}
-              </option>)}
-            </select>
-          </label>
+        <div className="masthead-brand">
+          <Button variant="ghost" size="icon" aria-controls="workspace-sidebar" aria-expanded={navigationOpen}
+            aria-label="Toggle workspace sidebar" onClick={() => setNavigationOpen((value) => !value)}><PanelLeft /></Button>
+          <h1>AIGDK Studio</h1>
+          <Button variant="outline" onClick={() => setProjectsOpen(true)}><FolderOpen /> Projects</Button>
+        </div>
+        <div className="editor-tabs">
+        {game?.scenes && <Tabs.List aria-label="Scene workspace view" className="view-tabs" data-slot="tabs-list">
+          <Tabs.Tab value="canvas" data-slot="tabs-trigger" onClick={() => setTab('Scenes')}><Image aria-hidden="true" size={15} /> Canvas</Tabs.Tab>
+          <Tabs.Tab value="flow" data-slot="tabs-trigger" onClick={() => setTab('Scenes')}><GitFork aria-hidden="true" size={15} /> Flow</Tabs.Tab>
+        </Tabs.List>}
+        {game && <div className="playtest-control">
+          <Button variant="outline" disabled={playPending} onClick={() => void togglePlaytest()}>
+            {preview?.gameId === game.id ? <Square /> : <Play />}
+            {playPending ? 'Working…' : preview?.gameId === game.id ? 'Stop playtest' : 'Playtest'}
+          </Button>
+          {preview?.gameId === game.id && <a className="preview-link" href={preview.url} target="_blank" rel="noopener noreferrer"
+            aria-label="Open playtest tab" title="Open playtest tab"><ExternalLink size={15} aria-hidden="true" /></a>}
+          {playError && <p className="playtest-error problem" role="alert">{playError}</p>}
         </div>}
+        </div>
+        <div className="masthead-actions">
+          {game && <Button variant="ghost" size="icon" aria-controls="studio-tools" aria-label="Toggle Inspector and Codex panel"
+            aria-expanded={toolsOpen} onClick={() => setToolsOpen((value) => !value)}><PanelRight aria-hidden="true" /></Button>}
+          <Button variant="ghost" size="icon" aria-label="Refresh workspace"
+            onClick={() => setRefresh((current) => current + 1)}><RefreshCw aria-hidden="true" /></Button>
+          <AppearanceMenu />
+        </div>
+      </header>
+      <StudioDialog open={projectsOpen} onOpenChange={setProjectsOpen} title="Open project">
+        <div className="project-list">
+          {snapshot?.games.map((entry) => <Button key={entry.id} variant={entry.id === pickerValue ? 'default' : 'outline'}
+            aria-current={entry.id === pickerValue ? 'true' : undefined} onClick={() => chooseGame(entry.id)}>
+            <FolderOpen /><span>{entry.title}</span><code>{entry.id}</code>
+          </Button>)}
+          {!snapshot?.games.length && <p className="notice">No projects found.</p>}
+        </div>
+      </StudioDialog>
+
+      <div className="studio-layout" data-has-tools={!!game} data-tools-open={toolsOpen} data-navigation-open={navigationOpen}>
+      <aside id="workspace-sidebar" className="workspace-sidebar" aria-label="Workspace sidebar" data-expanded={navigationOpen}>
+        {game && <p className="project-name" title={game.title}>{game.title}</p>}
+        {selected && <nav className="workspace-views" aria-label="Studio views">
+          {tabs.map((view) => {
+            const Icon = viewIcons[view];
+            return <button type="button" key={view} aria-current={tab === view ? 'page' : undefined}
+              aria-label={view} title={view} onClick={() => setTab(view)}>
+              <Icon aria-hidden="true" size={15} /><span>{view}</span>
+              {view === 'Checks' && !!game?.diagnostics.length && <span className="check-count">{game.diagnostics.length}</span>}
+            </button>;
+          })}
+        </nav>}
+        {navigationOpen && tab === 'Assets' && game?.assets && <AssetNavigator key={game.id}
+          assets={game.assets} selected={asset && { id: asset.id, path: assetPath }} choose={chooseAsset} />}
+        {navigationOpen && tab === 'Scenes' && game?.scenes && <SceneNavigator key={game.id} scenes={game.scenes}
+          selected={scene?.id} onSelect={(id) => {
+            chooseScene(id);
+            setTab('Scenes');
+            setSceneView('canvas');
+          }} />}
+      </aside>
+
+      <section className="workspace" aria-label="Workspace" data-view={tab}>
 
         {error && <p className="notice problem" role="alert">{error}</p>}
         {snapshot && !snapshot.games.length && (
           <section className="empty">
             <h2>No games yet</h2>
-            <p>Type <code>start</code> in the AIGDK chat and choose New game.</p>
+            <p>Run <code>pnpm game:create &lt;id&gt;</code> from the workspace root, then run <code>pnpm install</code>.</p>
           </section>
         )}
 
         {selected && (
           <>
-            <nav className="tabs" aria-label="Studio views">
-              {tabs.map((view) => <button type="button" key={view} aria-pressed={tab === view}
-                onClick={() => setTab(view)}>{view}</button>)}
-            </nav>
             {game ? (
-              <section className="view" aria-label={tab} key={game.id}>
+              <section className="view" aria-label={tab} data-view={tab} key={game.id}>
                 {tab === 'Overview' && <Overview game={game} />}
-                {tab === 'Assets' && <Assets game={game} refresh={refresh}
-                  focused={game.id === requested && target?.kind === 'asset' ? target.assetId : undefined} />}
-                {tab === 'Scenes' && <Scenes game={game}
-                  focused={game.id === requested && target?.kind !== 'asset' ? target : null} />}
+                {tab === 'Assets' && <Assets game={game} refresh={refresh} asset={asset} path={assetPath} />}
+                {tab === 'Scenes' && <div className="scene-workspace">
+                  {game.scenes ? <>
+                    <Tabs.Panel value="canvas" className="scene-tab-panel" data-slot="tabs-content" keepMounted>
+                      {scene ? <HotspotEditor key={`${scene.id}:${scene.references.map(({ assetId }) => assetId).join(',')}`}
+                        game={game} scene={scene} selected={hotspotId}
+                        inspectorTarget={inspectorTarget} showInspector={showInspector}
+                        prepareDrawing={() => {
+                          setSceneView('canvas');
+                          setToolTab('inspector');
+                          if (window.matchMedia('(max-width: 1049px)').matches) setToolsOpen(false);
+                          else setToolsOpen(true);
+                        }}
+                        choose={(id) => { chooseScene(scene.id, id); if (id) showInspector(); }}
+                        onSave={(scenes) => acceptSavedScenes(game.id, scenes)} />
+                        : <p className="notice">Add a scene in Flow to open its canvas.</p>}
+                    </Tabs.Panel>
+                    <Tabs.Panel value="flow" className="scene-tab-panel flow-panel" data-slot="tabs-content">
+                      <Suspense fallback={<p className="notice">Loading scene flow…</p>}>
+                        <SceneGraph gameId={game.id} scenes={game.scenes} selected={scene?.id}
+                          choose={(sceneId, hotspot) => { chooseScene(sceneId, hotspot); if (hotspot) showInspector(); }}
+                          onSave={(scenes) => acceptSavedScenes(game.id, scenes)} openCanvas={() => setSceneView('canvas')} />
+                      </Suspense>
+                    </Tabs.Panel>
+                  </> : <p className="notice">{game.scenes ? 'No scenes yet.' : 'The scene manifest has errors. See Checks for details.'}</p>}
+                </div>}
                 {tab === 'Checks' && <Checks game={game} />}
               </section>
             ) : <p className="notice" role="status">Loading game…</p>}
           </>
         )}
       </section>
+      {game && <aside id="studio-tools" className="tools-sidebar" aria-label="Inspector and Codex" data-expanded={toolsOpen}>
+        <Tabs.Root className="tools-layout" value={toolTab} orientation={toolsOpen ? 'horizontal' : 'vertical'}
+          onValueChange={(value) => {
+            if (value === 'inspector' || value === 'codex') { setToolTab(value); setToolsOpen(true); }
+          }}>
+          <Tabs.List aria-label="Tool panel" className="tool-tabs">
+            <Tabs.Tab value="inspector" aria-label="Inspector" title="Inspector" onClick={() => setToolsOpen(true)}>
+              <SlidersHorizontal size={15} aria-hidden="true" /><span>Inspector</span>
+            </Tabs.Tab>
+            <Tabs.Tab value="codex" aria-label="Codex" title="Codex" onClick={() => setToolsOpen(true)}>
+              <MessageSquare size={15} aria-hidden="true" /><span>Codex</span>
+            </Tabs.Tab>
+          </Tabs.List>
+          <Tabs.Panel value="inspector" className="tools-inspector tool-body" keepMounted>
+            <div ref={setInspectorTarget} />
+            {tab === 'Scenes' && scene && <details className="scene-details"><summary>Scene contents</summary>
+              <dl className="facts">
+                <div><dt>Entrances</dt><dd>{scene.entrances.map(({ label }) => label).join(', ') || 'None'}</dd></div>
+                <div><dt>Props</dt><dd>{scene.props.map(({ label }) => label).join(', ') || 'None'}</dd></div>
+                <div><dt>Hotspots</dt><dd>{scene.hotspots.length ? <ul>{scene.hotspots.map(({ id, label }) =>
+                  <li key={id}><button type="button" className="record-link" onClick={() => chooseScene(scene.id, id)}>{label}</button></li>)}</ul> : 'None'}</dd></div>
+                <div><dt>References</dt><dd>{scene.references.length ? <ul>{scene.references.map(({ assetId }, index) =>
+                  <li key={`${assetId}:${index}`}><button type="button" className="record-link" onClick={() => {
+                    chooseScene(scene.id);
+                    setReference({ sceneId: scene.id, index });
+                  }}>{assetId}</button></li>)}</ul> : 'None'}</dd></div>
+              </dl>
+            </details>}
+            {tab === 'Scenes' && scene ? <SceneInspector key={`${game.id}/${scene.id}`} game={game} scene={scene}
+              referenceIndex={reference?.sceneId === scene.id ? reference.index : undefined}
+              onSave={(scenes) => { acceptSavedScenes(game.id, scenes); setReference(undefined); }} />
+              : <p className="notice">Select a scene or hotspot to inspect it.</p>}
+          </Tabs.Panel>
+          <Tabs.Panel value="codex" className="tool-body tools-chat" keepMounted>
+            <StudioChat key={game.id} game={game}
+              selection={tab === 'Scenes' && scene ? { sceneId: scene.id, ...(hotspotId ? { hotspotId } : {}) } : {}}
+              onChange={() => setRefresh((current) => current + 1)} />
+          </Tabs.Panel>
+        </Tabs.Root>
+      </aside>}
+      </div>
+      </Tabs.Root>
     </main>
   );
+
+  function acceptSavedScenes(gameId: string, scenes: SceneManifest) {
+    setSnapshot((current) => current?.selected?.id === gameId
+      ? { ...current, selected: { ...current.selected, scenes } } : current);
+    setRefresh((current) => current + 1);
+  }
 }
+
 
 function Overview({ game }: { game: GameInspection }) {
   return (
@@ -147,100 +349,37 @@ function Overview({ game }: { game: GameInspection }) {
   );
 }
 
-function Assets({ game, refresh, focused }: { game: GameInspection; refresh: number; focused: string | undefined }) {
+function Assets({ game, refresh, asset, path }: {
+  game: GameInspection; refresh: number; asset: Asset | undefined; path: string | undefined;
+}) {
   if (!game.assets) return <p className="notice">The asset manifest has errors. See Checks for details.</p>;
   if (!game.assets.length) return <p className="notice">No asset records in <code>content/assets.json</code>.</p>;
+  if (!asset) return <p className="notice">Choose an available asset from the sidebar.</p>;
+  const query = new URLSearchParams({ refresh: String(refresh) });
+  if (path) query.set('file', path);
   return (
-    <>
-      {focused && !game.assets.some(({ id }) => id === focused) && <p className="notice">That asset is unavailable.</p>}
-      <ul className="asset-list">
-        {game.assets.map((asset) => <AssetRow key={asset.id} asset={asset} gameId={game.id}
-          refresh={refresh} focused={asset.id === focused} />)}
-      </ul>
-    </>
-  );
-}
-
-function AssetRow({ asset, gameId, refresh, focused }: { asset: Asset; gameId: string; refresh: number; focused: boolean }) {
-  const [open, setOpen] = useState(focused);
-  const summary = useRef<HTMLElement>(null);
-  useEffect(() => { if (focused) summary.current?.focus(); }, [focused]);
-  return (
-    <li>
-      <details open={open} onToggle={(event) => setOpen(event.currentTarget.open)}>
-        <summary ref={summary}>
-          <span>{asset.id}</span>
-          <span className="asset-kind">{asset.kind}</span>
-        </summary>
-        <div className="asset-detail">
-          {open && asset.runtime && <Preview kind={asset.kind}
-            url={`/api/studio/media/${gameId}/${asset.id}?refresh=${refresh}`} id={asset.id}
-            key={`${asset.runtime}:${refresh}`} />}
-          <dl className="facts">
-            <div><dt>Source</dt><dd>{asset.provenance.source}</dd></div>
-            <div><dt>Usage rights</dt><dd>{asset.provenance.rights}</dd></div>
-            {asset.runtime && <div><dt>Runtime file</dt><dd><code>{asset.runtime}</code></dd></div>}
-            {!!asset.sourceFiles.length && <div><dt>Original files</dt><dd>
-              <ul>{asset.sourceFiles.map((path, index) => <li key={`${path}:${index}`}><code>{path}</code></li>)}</ul>
-            </dd></div>}
-          </dl>
-        </div>
-      </details>
-    </li>
-  );
-}
-
-function Scenes({ game, focused }: { game: GameInspection; focused: Exclude<RecordLink, { kind: 'asset' }> | null }) {
-  if (!game.scenes) return <p className="notice">The scene manifest has errors. See Checks for details.</p>;
-  if (!game.scenes.length) return <p className="notice">No scene records in <code>content/scenes.json</code>.</p>;
-  return (
-    <ul className="asset-list">
-      {game.scenes.map((scene) => <SceneRow key={scene.id} scene={scene} gameId={game.id}
-        focused={scene.id === focused?.sceneId ? focused : null} />)}
-    </ul>
-  );
-}
-
-function SceneRow({ scene, gameId, focused }: {
-  scene: SceneManifest[number];
-  gameId: string;
-  focused: Exclude<RecordLink, { kind: 'asset' }> | null;
-}) {
-  const summary = useRef<HTMLElement>(null);
-  const hotspot = useRef<HTMLLIElement>(null);
-  useEffect(() => { if (focused) (hotspot.current ?? summary.current)?.focus(); }, [focused]);
-  return (
-    <li>
-      <details open={!!focused}>
-        <summary ref={summary}><span>{scene.title}</span><code className="asset-kind">{scene.id}</code></summary>
-        <div className="asset-detail space-y-3">
-          <p>{scene.summary}</p>
-          {!!scene.entrances.length && <div><h3>Entrances</h3>
-            <ul>{scene.entrances.map((entry) => <li key={entry.id}>{entry.label}</li>)}</ul>
-          </div>}
-          {!!scene.props.length && <div><h3>Props</h3>
-            <ul>{scene.props.map((prop) => <li key={prop.id}>{prop.label}</li>)}</ul>
-          </div>}
-          {!!scene.references.length && <div><h3>Asset references</h3>
-            <ul>{scene.references.map(({ assetId, role }, index) => <li key={`${assetId}:${index}`}>
-              <a className="record-link" href={recordHref(gameId, { kind: 'asset', assetId })}>{assetId}</a> · {role}
-            </li>)}</ul>
-          </div>}
-          {!!scene.hotspots.length && <div><h3>Hotspots</h3>
-            <ul>{scene.hotspots.map(({ id, label, bounds }) => <li key={id} tabIndex={-1}
-              ref={focused?.kind === 'hotspot' && focused.hotspotId === id ? hotspot : undefined}>
-              {label} <code>{id} ({bounds.x}, {bounds.y}, {bounds.width}, {bounds.height})</code>
-            </li>)}</ul>
-          </div>}
-        </div>
-      </details>
-    </li>
+    <article className="asset-detail">
+      <header className="game-heading"><h2>{path?.split('/').at(-1) ?? asset.id}</h2>
+        {path && <code>{path}</code>}
+      </header>
+      {path ? <Preview kind={asset.kind} url={`/api/studio/media/${game.id}/${asset.id}?${query}`} id={asset.id}
+        key={`${asset.id}:${path}:${refresh}`} /> : <p className="notice">This asset has no registered files.</p>}
+      <dl className="facts">
+        <div><dt>Asset ID</dt><dd><code>{asset.id}</code></dd></div>
+        <div><dt>Source</dt><dd>{asset.provenance.source}</dd></div>
+        <div><dt>Usage rights</dt><dd>{asset.provenance.rights}</dd></div>
+        {asset.runtime && <div><dt>Runtime file</dt><dd><code>{asset.runtime}</code></dd></div>}
+        {!!asset.sourceFiles.length && <div><dt>Original files</dt><dd>
+          <ul>{asset.sourceFiles.map((file, index) => <li key={`${file}:${index}`}><code>{file}</code></li>)}</ul>
+        </dd></div>}
+      </dl>
+    </article>
   );
 }
 
 function Preview({ kind, url, id }: { kind: Asset['kind']; url: string; id: string }) {
   const [failed, setFailed] = useState(false);
-  if (failed) return <p className="notice">Runtime preview unavailable.</p>;
+  if (failed) return <p className="notice">Preview unavailable for this file.</p>;
   return kind === 'image'
     ? <img className="image-preview" src={url} alt={id} onError={() => setFailed(true)} />
     : <audio className="audio-preview" src={url} controls preload="metadata"
