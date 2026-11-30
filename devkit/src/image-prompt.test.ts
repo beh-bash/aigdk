@@ -34,3 +34,17 @@ test('uses portrait defaults and honors explicit canvases for props and outfits'
 test('rejects a blank brief', () => {
   expect(() => buildImagePrompt(' \n')).toThrow('image brief');
 });
+
+test.each([
+  { shot: 'face', brief: 'Face reference for Ada. Image 1 establishes her likeness.', check: 'eye-level head-and-shoulders' },
+  { shot: 'scene', brief: 'Ada sits beside Ren. Image 1 anchors Ada. Image 2 anchors Ren.', check: 'single viewpoint' },
+  { shot: 'outfit', brief: 'Change the jacket. Preserve the established face and pose.', check: 'established likeness and build' },
+] as const)('preserves the candid wording and shot intent for $shot', async ({ shot, brief, check }) => {
+  const { direction } = await getVisualLook('casual-photo');
+  const prompt = buildImagePrompt(brief, { shot, direction });
+  expect(prompt.startsWith(brief)).toBe(true);
+  expect(prompt).toContain(check);
+  expect(prompt.split('casual, candid photograph taken by someone who was there')).toHaveLength(2);
+  expect(prompt).toContain('natural skin texture');
+  expect(prompt).toContain('contact shadows');
+});

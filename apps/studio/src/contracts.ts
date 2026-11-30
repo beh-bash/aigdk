@@ -1,4 +1,4 @@
-import type { AssetManifest, GameManifest } from '@aigdk/schemas';
+import type { AssetManifest, GameManifest, ProjectDiagnostic, SceneManifest } from '@aigdk/schemas';
 
 export interface GameSummary {
   id: string;
@@ -8,7 +8,8 @@ export interface GameSummary {
 export interface GameInspection extends GameSummary {
   game: GameManifest | null;
   assets: AssetManifest | null;
-  errors: string[];
+  scenes: SceneManifest | null;
+  diagnostics: ProjectDiagnostic[];
 }
 
 export interface StudioWorkspace {

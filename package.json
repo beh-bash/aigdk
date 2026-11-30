@@ -8,6 +8,7 @@
     "image:prompt": "node devkit/src/cli.ts image-prompt",
     "look:list": "node devkit/src/cli.ts look-list",
     "look:save": "node devkit/src/cli.ts look-save",
+    "scene:brief": "node devkit/src/cli.ts scene-brief",
     "studio": "pnpm --filter @aigdk/studio run start",
     "studio:dev": "pnpm studio",
     "studio:build": "pnpm --filter @aigdk/studio run build",

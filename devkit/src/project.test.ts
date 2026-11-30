@@ -2,7 +2,7 @@ import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promi
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, expect, test } from 'vitest';
-import { createGame, readGameVisualDirection, validateGame } from './project.ts';
+import { createGame, inspectGame, readGameVisualDirection, sceneBrief, validateGame } from './project.ts';
 import { getVisualLook } from './visual-look.ts';
 
 let repository: string;
@@ -59,4 +59,27 @@ test('copies a selected look into editable game-local design data', async () => 
   await writeFile(join(project, 'design/visual-direction.json'), JSON.stringify(revised));
   await expect(readGameVisualDirection(repository, id)).resolves.toEqual(revised);
   await expect(getVisualLook('clay-stop-motion')).resolves.toEqual(look);
+});
+test('projects one scene and links diagnostics to their source records', async () => {
+  const project = await createGame(repository, id, 'Scene Fixture');
+  const image = { id: 'room-photo', kind: 'image', provenance: { source: 'fixture', rights: 'fixture' },
+    runtime: 'src/assets/room.jpg', sourceFiles: [] };
+  await writeFile(join(project, 'content/assets.json'), JSON.stringify([image]));
+  const scene = {
+    id: 'room', title: 'Room', summary: 'A room with an exit.',
+    entrances: [{ id: 'exit', label: 'Exit' }], props: [{ id: 'key', label: 'Key' }],
+    references: [{ assetId: 'room-photo', role: 'Layout' }],
+    hotspots: [{ id: 'door', label: 'Door', bounds: { x: 0.9, y: 0, width: 0.2, height: 0.2 } }],
+  };
+  await writeFile(join(project, 'content/scenes.json'), JSON.stringify([
+    scene, { ...scene, id: 'other-room', summary: 'Unrelated description' },
+  ]));
+  const brief = await sceneBrief(repository, id, 'room');
+  expect(brief).toMatchObject({ id: 'room', entrances: scene.entrances, props: scene.props,
+    references: [{ assetId: 'room-photo', role: 'Layout', asset: image }] });
+  expect(JSON.stringify(brief)).not.toContain('Unrelated description');
+  expect((await inspectGame(repository, id)).diagnostics).toEqual(expect.arrayContaining([
+    expect.objectContaining({ target: { kind: 'asset', assetId: 'room-photo' } }),
+    expect.objectContaining({ target: { kind: 'hotspot', sceneId: 'room', hotspotId: 'door' } }),
+  ]));
 });

@@ -7,9 +7,13 @@
 - **AIGDK Studio** lives in `apps/studio/`. Its separate React and Tailwind SPA inspects metadata, assets, and validation in the Codex sidebar. A loopback-only Vite middleware reads canonical files and uses the same DevKit project readers and checks as the CLI. The browser polls the read-only snapshot. Games depend on the Engine packages and export through DevKit.
 - **Games** live under `games/<id>/`. Each owns its content, assets, configuration, and mechanics. Source-exported ESM workspace packages let Vite watch shared edits directly. Tailwind scans game sources and shared UI explicitly.
 
+A room's lock puzzle belongs to its game. Keeping hotspots aligned as a scene resizes is a candidate for shared graphics. If authors repeatedly find misaligned hotspots by hand, a DevKit validation check or a Studio overlay could catch the issue earlier. Keep a feature local while its shared purpose is unclear, then extract the smallest useful part when a concrete need emerges.
+
 ## Content and updates
 
 Each game has a versioned `content/game.json` for its ID and title, and a `content/assets.json` for image and audio records. An asset record has a stable ID, media kind, provenance source and usage rights, original file paths, and an optional runtime derivative. The schema requires portable lowercase paths. Store character, location, and campaign records in canonical files when their contracts are introduced, and refer to them by ID.
+
+Games can add `content/scenes.json` for scene descriptions, entrances, props, asset references, and normalized hotspot bounds. The scene brief reads just the requested scene and its referenced assets. Studio checks link to the relevant asset, scene, or hotspot. Signal Room uses those same hotspot bounds in its game view and represents the key in one place at a time. Its PixiJS plate, Howler cue, and menu components live with the game while the runtime boundary is being tested.
 
 The empty shell updates its title in place on compatible manifest edits and reloads on an ID or schema version change. Vite updates imported modules and assets. Gameplay state and save compatibility are future runtime work.
 

@@ -1,0 +1,22 @@
+[
+  {
+    "id": "signal-room",
+    "title": "Signal Room",
+    "summary": "A coastal relay station at dusk. The desk sits beside a sea-facing window and the steel exit is on the right.",
+    "entrances": [{ "id": "steel-exit", "label": "Steel exit to the service landing" }],
+    "props": [
+      { "id": "brass-key", "label": "Brass key" },
+      { "id": "steel-door", "label": "Steel door" }
+    ],
+    "references": [
+      { "assetId": "signal-station", "role": "Room composition, relative positions, materials, and light" },
+      { "assetId": "lock-click", "role": "Sound for the successful lock action" }
+    ],
+    "hotspots": [
+      { "id": "desk", "label": "Pick up the brass key", "propId": "brass-key",
+        "bounds": { "x": 0.22, "y": 0.59, "width": 0.24, "height": 0.16 } },
+      { "id": "exit-lock", "label": "Try the steel door", "propId": "steel-door",
+        "bounds": { "x": 0.76, "y": 0.25, "width": 0.21, "height": 0.54 } }
+    ]
+  }
+]

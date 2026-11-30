@@ -3,7 +3,7 @@ import { mkdir, mkdtemp, readFile, rename, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-import { createGame, gameDirectory, readGameVisualDirection, validateGame } from './project.ts';
+import { createGame, gameDirectory, readGameVisualDirection, sceneBrief, validateGame } from './project.ts';
 import { zipBuild } from './archive.ts';
 import { writeLauncher } from './launcher.ts';
 import { startGameDev } from './game-dev.ts';
@@ -16,6 +16,7 @@ const usage = {
   'image-prompt': `pnpm image:prompt <brief.txt> [--game <id> | --look <template-id|project>] [--shot ${imageShot.options.join('|')}] [--ratio ${imageRatio.options.join('|')}] [--tall]`,
   'look-list': 'pnpm look:list',
   'look-save': 'pnpm look:save <template-id> --title <name> --summary <summary> --look-file <direction.txt>',
+  'scene-brief': 'pnpm scene:brief <game-id> <scene-id>',
   launcher: 'pnpm game:launcher',
   create: 'pnpm game:create <id> [--title <title>] [--look <template-id> | --look-file <direction.txt>]',
   dev: 'pnpm game:dev <id> [--port <port>]',
@@ -97,7 +98,12 @@ async function main(): Promise<void> {
     }
     return;
   }
-  const [target] = positionals;
+  const [target, sceneId] = positionals;
+  if (action === 'scene-brief') {
+    if (!target || !sceneId || positionals.length !== 2) throw new Error(usage[action]);
+    console.log(JSON.stringify(await sceneBrief(repository, target, sceneId), null, 2));
+    return;
+  }
   if (!target || positionals.length !== 1) throw new Error(usage[action]);
   if (action === 'image-prompt') {
     const shot = imageShot.optional().safeParse(values.shot);

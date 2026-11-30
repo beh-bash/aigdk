@@ -1,0 +1,35 @@
+{
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "dev": "pnpm --workspace-root game:dev signal-room"
+  },
+  "dependencies": {
+    "@aigdk/audio": "workspace:*",
+    "@aigdk/engine": "workspace:*",
+    "@aigdk/graphics": "workspace:*",
+    "@aigdk/schemas": "workspace:*",
+    "@aigdk/ui": "workspace:*",
+    "howler": "2.2.4",
+    "pixi.js": "8.23.0",
+    "react": "catalog:",
+    "react-dom": "catalog:"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "catalog:",
+    "@types/howler": "2.2.13",
+    "@types/react": "catalog:",
+    "@types/react-dom": "catalog:",
+    "@vitejs/plugin-react": "catalog:",
+    "tailwindcss": "catalog:",
+    "typescript": "catalog:",
+    "vite": "catalog:",
+    "vitest": "catalog:"
+  },
+  "name": "@aigdk-game/signal-room"
+}

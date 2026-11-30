@@ -1,0 +1,22 @@
+[
+  {
+    "id": "signal-station",
+    "kind": "image",
+    "provenance": {
+      "source": "Original Signal Room background generated with OpenAI ImageGen from the game's candid photographic direction.",
+      "rights": "Generated for use in Signal Room."
+    },
+    "runtime": "src/assets/signal-station.jpg",
+    "sourceFiles": ["assets/masters/signal-station.png"]
+  },
+  {
+    "id": "lock-click",
+    "kind": "audio",
+    "provenance": {
+      "source": "Original short lock sound synthesized for Signal Room.",
+      "rights": "Original project audio for use in Signal Room."
+    },
+    "runtime": "src/assets/lock-click.wav",
+    "sourceFiles": []
+  }
+]

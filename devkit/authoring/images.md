@@ -65,3 +65,5 @@ Review the entire frame at the size the player will see. Zoom in on likeness, ha
 Take new designs or changes to approved reference art to the creative director for review. Verify the saved file and inspect its dimensions before indexing it. Keep a stable face reference, record distinct outfits and useful approved variants, and retain earlier versions when other work refers to them. Use the [asset guide](assets.md) for publishing, provenance, and reuse.
 
 Update tool-specific advice when the image model or attachment behavior changes. Compare the new guidance on a real brief or edit before making it a project default. [OpenAI image prompting guide](https://developers.openai.com/api/docs/guides/image-prompting)
+
+Approved visual wording lives in the saved look. When changing the prompt builder or a starter look, check a solo portrait, a group scene, and a targeted edit. Verify that framing and shot overrides apply to the current prompt, that the visual cues still appear once, and that reference roles and details to preserve survive the edit.

@@ -147,6 +147,8 @@ code { font-family: ui-monospace, Consolas, monospace; font-size: .86em; }
 .problem { color: var(--warning); }
 .check-status.problem { background: var(--warning-bg); }
 .diagnostics { display: grid; gap: .5rem; }
+.record-link { text-decoration: underline; text-underline-offset: .18em; }
+.asset-detail h3 { font-weight: 600; }
 .diagnostics li {
   padding: .625rem .75rem;
   border-radius: .625rem;

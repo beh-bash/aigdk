@@ -1,8 +1,8 @@
 import { cp, lstat, mkdir, open, readFile, readdir, realpath, rm, writeFile } from 'node:fs/promises';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { assetManifest, gameId, gameManifest } from '@aigdk/schemas';
-import type { AssetManifest, GameManifest } from '@aigdk/schemas';
+import { assetManifest, gameId, gameManifest, sceneManifest } from '@aigdk/schemas';
+import type { AssetManifest, GameManifest, ProjectDiagnostic, SceneManifest } from '@aigdk/schemas';
 import type { ZodType } from 'zod';
 import { getVisualLook, visualDirection } from './visual-look.ts';
 import type { VisualDirection } from './visual-look.ts';
@@ -88,6 +88,33 @@ export async function readGameVisualDirection(repository: string, id: string): P
   return readManifest(await existingGameDirectory(repository, id), 'design/visual-direction.json', visualDirection);
 }
 
+async function readScenes(directory: string): Promise<SceneManifest> {
+  const file = 'content/scenes.json';
+  const exists = await lstat(join(directory, file)).catch((error: NodeJS.ErrnoException) => {
+    if (error.code === 'ENOENT') return undefined;
+    throw error;
+  });
+  return exists ? readManifest(directory, file, sceneManifest) : [];
+}
+
+export async function sceneBrief(repository: string, id: string, sceneId: string) {
+  gameId.parse(sceneId);
+  const directory = await existingGameDirectory(repository, id);
+  const scene = (await readScenes(directory)).find((record) => record.id === sceneId);
+  if (!scene) throw new Error(`Scene "${sceneId}" does not exist in "${id}".`);
+  const assets = await readManifest(directory, 'content/assets.json', assetManifest);
+  const look = await readGameVisualDirection(repository, id);
+  return {
+    gameId: id,
+    ...scene,
+    visualDirection: look.direction,
+    references: scene.references.map((reference) => ({
+      ...reference,
+      asset: assets.find((asset) => asset.id === reference.assetId) ?? null,
+    })),
+  };
+}
+
 async function readGame(directory: string, id: string): Promise<GameManifest> {
   const game = await readManifest(directory, 'content/game.json', gameManifest);
   if (game.id !== id) throw new Error(`content/game.json: ID "${game.id}" must match directory "${id}".`);
@@ -118,18 +145,24 @@ export async function listGames(repository: string): Promise<{ id: string; title
 
 export async function inspectGame(repository: string, id: string) {
   const directory = await existingGameDirectory(repository, id);
-  const errors: string[] = [];
+  const diagnostics: ProjectDiagnostic[] = [];
   let game: GameManifest | null = null;
   let assets: AssetManifest | null = null;
+  let scenes: SceneManifest | null = null;
   try {
     game = await readGame(directory, id);
   } catch (error) {
-    errors.push(error instanceof Error ? error.message : String(error));
+    diagnostics.push({ message: error instanceof Error ? error.message : String(error) });
   }
   try {
     assets = await readManifest(directory, 'content/assets.json', assetManifest);
   } catch (error) {
-    errors.push(error instanceof Error ? error.message : String(error));
+    diagnostics.push({ message: error instanceof Error ? error.message : String(error) });
+  }
+  try {
+    scenes = await readScenes(directory);
+  } catch (error) {
+    diagnostics.push({ message: error instanceof Error ? error.message : String(error) });
   }
   for (const asset of assets ?? []) {
     const paths = asset.runtime ? [...asset.sourceFiles, asset.runtime] : asset.sourceFiles;
@@ -138,16 +171,39 @@ export async function inspectGame(repository: string, id: string) {
         await resolveAssetFile(directory, path);
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
-        errors.push(`Asset "${asset.id}" (${path}): ${message}`);
+        diagnostics.push({
+          message: `Asset "${asset.id}" (${path}): ${message}`,
+          target: { kind: 'asset', assetId: asset.id },
+        });
       }
     }
   }
-  return { game, assets, errors };
+  for (const scene of scenes ?? []) {
+    for (const { assetId } of scene.references) {
+      if (assets && !assets.some((asset) => asset.id === assetId)) {
+        diagnostics.push({
+          message: `Scene "${scene.id}" references missing asset "${assetId}".`,
+          target: { kind: 'scene', sceneId: scene.id },
+        });
+      }
+    }
+    for (const hotspot of scene.hotspots) {
+      const { x, y, width, height } = hotspot.bounds;
+      const target = { kind: 'hotspot', sceneId: scene.id, hotspotId: hotspot.id } as const;
+      if (x < 0 || y < 0 || width <= 0 || height <= 0 || x + width > 1 || y + height > 1) {
+        diagnostics.push({ message: `Hotspot "${hotspot.id}" must fit within the scene bounds.`, target });
+      }
+      if (hotspot.propId && !scene.props.some((prop) => prop.id === hotspot.propId)) {
+        diagnostics.push({ message: `Hotspot "${hotspot.id}" references missing prop "${hotspot.propId}".`, target });
+      }
+    }
+  }
+  return { game, assets, scenes, diagnostics };
 }
 
 export async function validateGame(repository: string, id: string): Promise<GameManifest> {
-  const { game, errors } = await inspectGame(repository, id);
-  if (!game || errors.length) throw new Error(errors.join('\n'));
+  const { game, diagnostics } = await inspectGame(repository, id);
+  if (!game || diagnostics.length) throw new Error(diagnostics.map(({ message }) => message).join('\n'));
   return game;
 }
 
