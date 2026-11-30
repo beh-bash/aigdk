@@ -1,12 +1,14 @@
 import { Collapsible } from '@base-ui/react/collapsible';
 import type { SceneManifest } from '@aigdk/schemas';
-import { ChevronDown, Folder, Image } from './studio-icons.tsx';
+import { ChevronDown, ChevronRight, Copy, Folder, Image } from './studio-icons.tsx';
 import { Button } from './button.tsx';
 
-export function SceneNavigator({ scenes, selected, onSelect }: {
+export function SceneNavigator({ scenes, selected, showVariants, selectedVariant, onSelect }: {
   scenes: SceneManifest;
   selected: string | undefined;
-  onSelect: (id: string) => void;
+  showVariants: boolean;
+  selectedVariant: string | undefined;
+  onSelect: (id: string, variant?: string | null) => void;
 }) {
   const groups = new Map<string | undefined, SceneManifest>();
   for (const scene of scenes) {
@@ -27,12 +29,36 @@ export function SceneNavigator({ scenes, selected, onSelect }: {
           </Collapsible.Trigger>
           <Collapsible.Panel data-slot="collapsible-content">
             <ul className="scene-entries">
-              {records.map((scene) => <li key={scene.id}>
-                <Button variant="ghost" size="sm" className="justify-start" onClick={() => onSelect(scene.id)}
-                  aria-current={selected === scene.id ? 'true' : undefined}>
-                  <Image aria-hidden="true" size={14} /><span>{scene.title}</span>
-                </Button>
-              </li>)}
+              {records.map((scene) => {
+                const variants = showVariants ? scene.variants : undefined;
+                const sceneSelected = selected === scene.id;
+                const row = <Button variant="ghost" size="sm" className="justify-start" onClick={() => onSelect(scene.id)}
+                  aria-current={sceneSelected && !variants?.length ? 'true' : undefined}>
+                  <Image aria-hidden="true" size={14} /><span className="truncate">{scene.title}</span>
+                </Button>;
+                return <li key={scene.id}>{variants?.length ? <Collapsible.Root defaultOpen={sceneSelected}>
+                  <div className="scene-variant-heading">
+                    {row}
+                    <Collapsible.Trigger className="scene-variant-toggle group/variants"
+                      aria-label={`Variations for ${scene.title}`} title={`Variations for ${scene.title}`}>
+                      <ChevronRight className="group-data-[panel-open]/variants:rotate-90" aria-hidden="true" size={14} />
+                    </Collapsible.Trigger>
+                  </div>
+                  <Collapsible.Panel>
+                    <ul className="scene-variants">
+                      {[{ id: null, label: 'Default' }, ...variants].map(({ id, label }) => {
+                        const Icon = id === null ? Image : Copy;
+                        return <li key={id === null ? 'default' : `variant:${id}`}>
+                          <Button variant="ghost" size="sm" className="justify-start" onClick={() => onSelect(scene.id, id)}
+                            aria-current={sceneSelected && (selectedVariant ?? null) === id ? 'true' : undefined}>
+                            <Icon aria-hidden="true" size={14} /><span className="truncate">{label}</span>
+                          </Button>
+                        </li>;
+                      })}
+                    </ul>
+                  </Collapsible.Panel>
+                </Collapsible.Root> : row}</li>;
+              })}
             </ul>
           </Collapsible.Panel>
         </Collapsible.Root>

@@ -4,7 +4,7 @@ Studio is the local web app for editing AIGDK games with Codex. Run `pnpm studio
 
 The left rail has the navigation toggle, **Projects** and **Playtest**, then **Overview**, **Scenes**, **Flow**, **World**, **Story**, and **Assets**. **Settings** sits at the bottom. Drag the navigation pane's right edge or focus the divider and use the arrow keys to resize it. Studio remembers the width. The breadcrumb above the workspace shows your current project and selection, with the **Inspector** and **Codex** panel toggle at its right edge. Studio checks for file changes automatically and shows **Retry** if it cannot read the workspace.
 
-Use the [game content guide](../../devkit/authoring/game-content.md) to author related records. In a dialogue, pick speakers, portrait positions, poses, and choices. Use the scene's preview selector to inspect its background variants. Open a link in Inspector to jump from a hotspot to its puzzle, dialogue, or encounter.
+Use the [game content guide](../../devkit/authoring/game-content.md) to author related records. In a dialogue, pick speakers, portrait positions, poses, and choices. Expand a scene's variants in the sidebar and choose **Default** or a named variant to preview its artwork. Open a link in Inspector to jump from a hotspot to its puzzle, dialogue, or encounter.
 
 Use **Inspector** to edit the selected scene’s title, summary, group, and asset references. Scenes with the same group appear together in the left sidebar. **Scene contents** in Inspector lists entrances, props, hotspots, and asset references. Select a hotspot or reference there to inspect it.
 

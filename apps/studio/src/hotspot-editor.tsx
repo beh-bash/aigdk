@@ -36,9 +36,10 @@ function rectangle(start: Point, end: Point): Bounds {
   return { x, y, width: round(round(Math.max(start.x, end.x)) - x), height: round(round(Math.max(start.y, end.y)) - y) };
 }
 
-export function HotspotEditor({ game, scene, selected, choose, onSave, inspectorTarget, showInspector, prepareDrawing }: {
+export function HotspotEditor({ game, scene, variant, selected, choose, onSave, inspectorTarget, showInspector, prepareDrawing }: {
   game: GameInspection;
   scene: SceneManifest[number];
+  variant: NonNullable<SceneManifest[number]['variants']>[number] | undefined;
   selected: string | undefined;
   choose: (id?: string) => void;
   onSave: (scenes: SceneManifest) => void;
@@ -52,17 +53,16 @@ export function HotspotEditor({ game, scene, selected, choose, onSave, inspector
   const [outline, setOutline] = useState<Bounds>();
   const [pending, setPending] = useState(false);
   const [notice, setNotice] = useState<{ text: string; error?: boolean }>();
-  const [imageLoaded, setImageLoaded] = useState(false);
-  const [previewVariant, setPreviewVariant] = useState('');
-  const [aspect, setAspect] = useState(16 / 9);
+  const [loadedImage, setLoadedImage] = useState<{ id: string; aspect: number }>();
   const start = useRef<{ point: Point; pointer: number } | null>(null);
   const vertexDrag = useRef<number | null>(null);
   const canvas = useRef<HTMLDivElement>(null);
   const current = scene.hotspots.find(({ id }) => id === selected);
-  const variantAssetId = scene.variants?.find(({ id }) => id === previewVariant)?.assetId ?? scene.backgroundAssetId;
+  const variantAssetId = variant?.assetId ?? scene.backgroundAssetId;
   const image = (variantAssetId ? [{ assetId: variantAssetId }] : scene.references).map(({ assetId }) => game.assets?.find(({ id }) => id === assetId))
     .find((asset) => asset?.kind === 'image' && (asset.runtime || asset.delivery));
-  const nativeWidth = 1080 * aspect;
+  const imageLoaded = !!image && loadedImage?.id === image.id;
+  const nativeWidth = 1080 * (imageLoaded ? loadedImage.aspect : 16 / 9);
   const { shell, zoom, ...zoomActions } = useCanvasZoom(nativeWidth, 1080, !!image);
   const bounds = outline ?? draft?.next.bounds;
 
@@ -134,17 +134,7 @@ export function HotspotEditor({ game, scene, selected, choose, onSave, inspector
   return (
     <section className="hotspot-editor" aria-label="Hotspot editor">
       {image ? <div ref={shell} className="scene-stage-shell" data-drawing={!!draw}>
-          <h2 className="floating-scene-name">{scene.title}</h2>
-          {!!scene.variants?.length && <label className="floating-scene-variant">
-            <span className="sr-only">Scene preview variant</span>
-            <NativeSelect className="bg-background dark:bg-background" value={previewVariant} onChange={(event) => {
-              setImageLoaded(false);
-              setPreviewVariant(event.currentTarget.value);
-            }}>
-              <option value="">Default view</option>
-              {scene.variants.map(({ id, label }) => <option value={id} key={id}>{label}</option>)}
-            </NativeSelect>
-          </label>}
+          <h2 className="floating-scene-name">{scene.title}{variant && ` · ${variant.label}`}</h2>
           <ViewportControls label="Canvas" target={shell} zoom={zoom}
             canZoomOut={imageLoaded && zoom > .05} canZoomIn={imageLoaded && zoom < 4} canFit={imageLoaded}
             {...zoomActions} />
@@ -166,11 +156,10 @@ export function HotspotEditor({ game, scene, selected, choose, onSave, inspector
         }}
         onPointerMove={(event) => shape(event, false)} onPointerUp={(event) => shape(event, true)}
         onPointerCancel={() => { start.current = null; setOutline(undefined); }}>
-        <img key={previewVariant} src={`/api/studio/media/${game.id}/${image.id}`} alt={`Scene artwork for ${scene.title}`}
+        <img key={image.id} src={`/api/studio/media/${game.id}/${image.id}`} alt={`Scene artwork for ${scene.title}`}
           draggable={false} onLoad={(event) => {
-            setAspect(event.currentTarget.naturalWidth / event.currentTarget.naturalHeight);
-            setImageLoaded(true);
-          }} onError={() => setImageLoaded(false)} />
+            setLoadedImage({ id: image.id, aspect: event.currentTarget.naturalWidth / event.currentTarget.naturalHeight });
+          }} onError={() => setLoadedImage(undefined)} />
         {imageLoaded && scene.hotspots.map((hotspot) => {
           const propAssetId = scene.props.find(({ id }) => id === hotspot.propId)?.assetId;
           const propAsset = game.assets?.find(({ id, kind, runtime, delivery }) => id === propAssetId && kind === 'image' && (runtime || delivery));
@@ -201,7 +190,6 @@ export function HotspotEditor({ game, scene, selected, choose, onSave, inspector
             });
           }} onLostPointerCapture={() => { vertexDrag.current = null; }} />)}
       </div></CanvasViewport></div> : <div className="canvas-empty">
-        <h2>{scene.title}</h2>
         <p className="notice">Attach an image to start working on this canvas.</p>
         <Button variant="outline" onClick={showInspector}>Open Inspector</Button>
       </div>}

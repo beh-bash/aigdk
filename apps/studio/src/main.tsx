@@ -4,6 +4,8 @@ import { useShallow } from 'zustand/react/shallow';
 import { Tabs } from '@base-ui/react/tabs';
 import { Collapsible } from '@base-ui/react/collapsible';
 import { Tooltip } from '@base-ui/react/tooltip';
+import { Toggle } from '@base-ui/react/toggle';
+import { ToggleGroup } from '@base-ui/react/toggle-group';
 import { BookOpen, Box, Check, ChevronRight, ExternalLink, FolderOpen, GitFork, Globe, LayoutPanelLeft, MediaLibrary, MessageSquare, PanelLeft, PanelRight, Play, Plus, SlidersHorizontal, Sparkles, Square, StudioIconProvider, TriangleAlert } from './studio-icons.tsx';
 import type { RecordLink } from '@aigdk/schemas';
 import type { GameInspection, StudioWorkspace } from './contracts.ts';
@@ -39,11 +41,11 @@ type Asset = NonNullable<GameInspection['assets']>[number];
 
 function Studio() {
   const {
-    requested, snapshot, error, target, contentId, contentKind, assetSelection, assetView, tab, toolsOpen, navigationOpen, navigationWidth,
+    requested, snapshot, error, target, variantId, contentId, contentKind, assetSelection, assetView, tab, toolsOpen, navigationOpen, navigationWidth,
     toolTab, projectsOpen, creation, chatDraft, reference, playError, refresh, actions,
   } = useStudio(useShallow((state) => ({
     requested: state.requested, snapshot: state.snapshot, error: state.error,
-    target: state.target, contentId: state.contentId, contentKind: state.contentKind,
+    target: state.target, variantId: state.variantId, contentId: state.contentId, contentKind: state.contentKind,
     assetSelection: state.assetSelection, assetView: state.assetView, tab: state.tab,
     toolsOpen: state.toolsOpen, navigationOpen: state.navigationOpen, navigationWidth: state.navigationWidth, toolTab: state.toolTab,
     projectsOpen: state.projectsOpen, creation: state.creation, chatDraft: state.chatDraft,
@@ -89,11 +91,16 @@ function Studio() {
   const assetPath = chosenAssetPath && (asset?.runtime === chosenAssetPath || asset?.sourceFiles.includes(chosenAssetPath))
     ? chosenAssetPath : undefined;
   const scene = game?.scenes?.find(({ id }) => id === target?.sceneId) ?? game?.scenes?.[0];
+  const sceneVariant = scene?.id === target?.sceneId ? scene?.variants?.find(({ id }) => id === variantId) : undefined;
   const hotspotId = target?.kind === 'hotspot' && scene?.id === target.sceneId ? target.hotspotId : undefined;
   const hotspotLabel = scene?.hotspots.find(({ id }) => id === hotspotId)?.label;
   const projectTitle = game?.title ?? snapshot?.games.find(({ id }) => id === pickerValue)?.title;
   const breadcrumbs = projectTitle ? [projectTitle, tab] : ['AIGDK Studio'];
-  if (tab === 'Scenes' && scene) breadcrumbs.push(scene.title, ...(hotspotLabel ? [hotspotLabel] : []));
+  if (tab === 'Scenes' && scene) {
+    breadcrumbs.push(scene.title);
+    if (sceneVariant) breadcrumbs.push(sceneVariant.label);
+    if (hotspotLabel) breadcrumbs.push(hotspotLabel);
+  }
   if (tab === 'Assets' && asset) breadcrumbs.push(assetTitle(asset));
   if (catalogView && content) breadcrumbs.push(content.title);
   const assetOnCanvas = tab === 'Assets' && asset?.kind === 'image' && assetHasMedia(asset);
@@ -182,11 +189,15 @@ function Studio() {
           </>}</Tabs.Panel>
           {(['Scenes', 'Flow'] as const).map((view) => <Tabs.Panel value={view} key={view}>{navigationOpen && game?.scenes && <>
             <div className="navigator-actions"><Button variant="outline" onClick={() => actions.setCreation('scene')}><Plus aria-hidden="true" />Add scene</Button></div>
-            <SceneNavigator key={game.id} scenes={game.scenes}
-            selected={scene?.id} onSelect={(id) => {
-              actions.chooseScene(game.id, id);
-              if (view === 'Flow') sceneGraph.current?.centerScene(id);
-            }} />
+            <SceneNavigator key={game.id} scenes={game.scenes} selected={scene?.id} showVariants={view === 'Scenes'}
+              selectedVariant={sceneVariant?.id} onSelect={(id, variant) => {
+                if (view === 'Flow') {
+                  actions.chooseScene(game.id, id);
+                  sceneGraph.current?.centerScene(id);
+                } else {
+                  actions.chooseScene(game.id, id, { ...(variant !== undefined && { variant }), hotspot: scene?.id === id ? hotspotId : undefined });
+                }
+              }} />
           </>}</Tabs.Panel>)}
           </aside>
         </Tabs.Root>
@@ -232,13 +243,12 @@ function Studio() {
                   recordUrl={(record) => recordHref(game.id, record)}
                   onSaved={(catalog, record) => actions.acceptCatalog(game.id, catalog, record)} />}
                 {tab === 'Assets' && (imagePreview && asset ? <ImageAssetCanvas
-                  key={imagePreview} title={assetTitle(asset)} src={imagePreview}
-                  inspect={() => actions.showTool('inspector')} /> : assetDetails)}
+                  key={imagePreview} title={assetTitle(asset)} src={imagePreview} /> : assetDetails)}
                 {sceneTools && <div className="scene-workspace">
                   {game.scenes ? <>
                     <div hidden={tab !== 'Scenes'}>
                       {scene ? <HotspotEditor key={`${scene.id}:${scene.references.map(({ assetId }) => assetId).join(',')}`}
-                        game={game} scene={scene} selected={hotspotId}
+                        game={game} scene={scene} variant={sceneVariant} selected={hotspotId}
                         inspectorTarget={inspectorTarget} showInspector={() => actions.showTool('inspector')}
                         prepareDrawing={() => actions.prepareDrawing(!window.matchMedia('(max-width: 1049px)').matches)}
                         choose={(hotspot) => actions.chooseScene(game.id, scene.id, { hotspot, inspect: !!hotspot })}
@@ -421,18 +431,12 @@ function assetPreviewUrl(gameId: string, assetId: string, refresh: number, path:
   return `/api/studio/media/${gameId}/${assetId}?${query}`;
 }
 
-function ImageAssetCanvas({ title, src, inspect }: { title: string; src: string; inspect: () => void }) {
+function ImageAssetCanvas({ title, src }: { title: string; src: string }) {
   const [imageSize, setImageSize] = useState<{ width: number; height: number }>();
   const [failed, setFailed] = useState(false);
   const { shell, zoom, ...zoomActions } = useCanvasZoom(imageSize?.width || 1, imageSize?.height || 1, !!imageSize);
   return <div ref={shell} className="scene-stage-shell" data-drawing="false">
     <h2 className="floating-scene-name">{title}</h2>
-    <div className="floating-scene-variant">
-      <IconButton label="Inspect asset" side="left" variant="outline" aria-controls="studio-tools" onClick={async () => {
-        if (document.fullscreenElement === shell.current) await document.exitFullscreen();
-        inspect();
-      }}><SlidersHorizontal aria-hidden="true" /></IconButton>
-    </div>
     <CanvasViewport label="Image asset canvas">
       {failed ? <p className="notice">Preview unavailable for this file.</p> :
         <img src={src} alt={title} draggable={false} style={{ width: Math.max(1, (imageSize?.width ?? 1) * zoom) }}
@@ -473,6 +477,7 @@ function Assets({ game, refresh, asset, path, askCodex, uploaded, choose, delive
         <AssetVersions key={`${mediaUrl}:${refresh}`} url={mediaUrl} asset={asset} path={path} choose={choose} />
         {asset.kind === 'audio' && <AudioPreview url={preview} id={asset.id} key={preview} />}
       </> : <p className="notice">This asset has no registered files.</p>}
+      {asset.delivery && <AssetDelivery key={asset.id} gameId={game.id} asset={asset} saved={deliverySaved} />}
       <dl className="facts">
         <div><dt>Asset ID</dt><dd><code>{asset.id}</code></dd></div>
         <div><dt>Type</dt><dd>{asset.kind}</dd></div>
@@ -488,7 +493,6 @@ function Assets({ game, refresh, asset, path, askCodex, uploaded, choose, delive
           </li>)}</ul>
         </dd></div>}
       </dl>
-      {asset.delivery && <AssetDelivery key={asset.id} gameId={game.id} asset={asset} saved={deliverySaved} />}
       {!asset.runtime && !asset.delivery && <div className="hotspot-list record-media" key={asset.id}>
         <AttachFile gameId={game.id} target={{ asset: asset.id }} kind={asset.kind} label="Attach file" uploaded={uploaded} />
         <Button variant="outline" onClick={() => askCodex(asset.id)}><Sparkles aria-hidden="true" />Create with Codex</Button>
@@ -519,22 +523,38 @@ function AssetVersions({ url, asset, path, choose }: {
     return () => controller.abort();
   }, [url]);
   const runtime = details?.runtime;
-  return <div className="asset-versions" aria-label="Asset file previews" role="group">
-    {(asset.delivery || asset.runtime) && <Button variant="outline" aria-pressed={!path || path === asset.runtime}
-      onClick={() => choose({ id: asset.id })}>
-      Game-ready{runtime && ` · ${runtime.extension.slice(1).toUpperCase()} · ${bytesLabel(runtime.bytes)}`}
-    </Button>}
-    {asset.sourceFiles.map((file, index) => {
-      const bytes = details?.originals.find((original) => original.path === file)?.bytes;
-      return <Button variant="outline" aria-pressed={file === path || (!asset.delivery && !asset.runtime && !path && index === 0)}
-        key={file} title={file} onClick={() => choose({ id: asset.id, path: file })}>
-        {index === 0 ? 'Original' : file.split('/').at(-1)}{bytes != null && ` · ${bytesLabel(bytes)}`}
-      </Button>;
-    })}
-    {path && path !== asset.runtime && <code>{path}</code>}
-    {runtime && !runtime.generated && asset.delivery && <small>Uses the original file</small>}
+  const fileInfo = (extension?: string, bytes?: number | null) =>
+    [extension?.toUpperCase(), bytes != null ? bytesLabel(bytes) : undefined].filter(Boolean).join(' · ');
+  const versions = [
+    ...(asset.delivery || asset.runtime ? [{ id: 'runtime', file: undefined, label: 'Game-ready',
+      info: fileInfo(runtime?.extension.slice(1), runtime?.bytes) }] : []),
+    ...asset.sourceFiles.map((file, index) => ({
+      id: `file:${file}`, file, label: index === 0 ? 'Original' : file.split('/').at(-1) ?? file,
+      info: fileInfo(file.match(/\.([^./]+)$/)?.[1], details?.originals.find((original) => original.path === file)?.bytes),
+    })),
+  ];
+  const active = versions.find(({ file }) => file === path) ?? versions[0];
+  if (!active) return null;
+
+  return <section className="mb-3 grid gap-1">
+    {versions.length > 1 ? <ToggleGroup aria-label="Asset file previews" className="flex flex-wrap gap-1"
+      value={[active.id]} onValueChange={([id]) => {
+        const next = versions.find((version) => version.id === id);
+        if (next) choose({ id: asset.id, path: next.file });
+      }}>
+      {versions.map(({ id, file, label, info }) => <Toggle key={id} value={id} data-slot="button"
+        title={[file ?? label, info].filter(Boolean).join(' · ')}
+        className={buttonVariants({ variant: active.id === id ? 'secondary' : 'ghost', size: 'xs',
+          className: 'min-w-0 max-w-full' })}>
+        <span className="truncate">{label}</span>
+      </Toggle>)}
+    </ToggleGroup> : <span className="text-xs font-medium">{active.label}</span>}
+    {active.info && <p className="text-xs text-muted-foreground" aria-live="polite">{active.info}</p>}
+    {active.file && <code className="break-all text-muted-foreground">{active.file}</code>}
+    {active.id === 'runtime' && runtime && !runtime.generated && asset.delivery &&
+      <p className="text-xs text-muted-foreground">Uses the original file</p>}
     {details?.error && <p className="problem" role="status">{details.error}</p>}
-  </div>;
+  </section>;
 }
 
 function AssetDelivery({ gameId, asset, saved }: {
@@ -542,8 +562,9 @@ function AssetDelivery({ gameId, asset, saved }: {
 }) {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
-  return <div className="asset-delivery">
-    <label>Game delivery <NativeSelect value={asset.delivery} disabled={saving} onChange={async (event) => {
+  return <div className="mb-3">
+    <label className="grid gap-1 text-xs font-medium">Game delivery
+    <NativeSelect className="h-7" value={asset.delivery} disabled={saving} onChange={async (event) => {
       const delivery = event.currentTarget.value;
       setSaving(true);
       setError('');

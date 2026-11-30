@@ -35,6 +35,7 @@ type StudioState = {
   snapshot?: StudioWorkspace | undefined;
   error: string;
   target: Extract<RecordLink, { sceneId: string }> | null;
+  variantId?: string | undefined;
   contentId?: string | undefined;
   contentKind: ContentRecord['kind'];
   assetSelection?: AssetSelection | undefined;
@@ -66,6 +67,7 @@ type StudioActions = {
   showAssetView: (gameId: string, view: AssetView) => void;
   chooseScene: (gameId: string, sceneId: string, options?: {
     hotspot?: string | undefined;
+    variant?: string | null;
     openCanvas?: boolean;
     reference?: number;
     inspect?: boolean;
@@ -123,6 +125,7 @@ export const useStudio = create<StudioState & { actions: StudioActions }>()((set
     target: !assetId && sceneId
       ? hotspotId ? { kind: 'hotspot', sceneId, hotspotId } : { kind: 'scene', sceneId }
       : null,
+    variantId: !assetId && sceneId ? initialQuery.get('variant') ?? undefined : undefined,
     assetSelection: assetId ? { id: assetId, path: initialQuery.get('file') ?? undefined } : undefined,
     contentId,
     contentKind: 'location',
@@ -154,10 +157,10 @@ export const useStudio = create<StudioState & { actions: StudioActions }>()((set
       chooseGame(id) {
         const url = new URL(window.location.href);
         url.searchParams.set('game', id);
-        for (const key of ['asset', 'file', 'scene', 'hotspot', 'record']) url.searchParams.delete(key);
+        for (const key of ['asset', 'file', 'scene', 'hotspot', 'variant', 'record']) url.searchParams.delete(key);
         window.history.replaceState(null, '', url);
         set(({ refresh }) => ({
-          requested: id, projectsOpen: false, target: null, assetSelection: undefined, assetView: 'image',
+          requested: id, projectsOpen: false, target: null, variantId: undefined, assetSelection: undefined, assetView: 'image',
           contentId: undefined, contentKind: get().tab === 'Story' ? 'dialogue' : 'location',
           chatDraft: undefined, reference: undefined, creation: undefined, error: '', refresh: refresh + 1,
         }));
@@ -199,13 +202,18 @@ export const useStudio = create<StudioState & { actions: StudioActions }>()((set
         window.history.replaceState(null, '', next ? recordHref(gameId, { kind: 'asset', assetId: next.id }) : '?' + new URLSearchParams({ game: gameId }));
         set({ assetView, assetSelection: next ? { id: next.id } : undefined });
       },
-      chooseScene(gameId, sceneId, { hotspot, openCanvas, reference, inspect } = {}) {
+      chooseScene(gameId, sceneId, { hotspot, variant, openCanvas, reference, inspect } = {}) {
         if (!acceptsGame(gameId)) return;
+        const current = get();
+        const variantId = variant === undefined && current.target?.sceneId === sceneId ? current.variantId : variant ?? undefined;
         const target = hotspot ? { kind: 'hotspot', sceneId, hotspotId: hotspot } as const
           : { kind: 'scene', sceneId } as const;
-        window.history.replaceState(null, '', recordHref(gameId, target));
+        const url = new URL(recordHref(gameId, target), window.location.href);
+        if (variantId) url.searchParams.set('variant', variantId);
+        window.history.replaceState(null, '', url);
         set({
           target,
+          variantId,
           reference: reference === undefined ? undefined : { sceneId, index: reference },
           ...(openCanvas && { tab: 'Scenes' }),
           ...(inspect && { toolTab: 'inspector', toolsOpen: true }),
@@ -242,7 +250,7 @@ export const useStudio = create<StudioState & { actions: StudioActions }>()((set
           refresh: refresh + 1,
           creation: undefined,
           ...(scene
-            ? { target: scene, reference: undefined, tab: 'Scenes', toolTab: 'inspector', toolsOpen: true }
+            ? { target: scene, variantId: undefined, reference: undefined, tab: 'Scenes', toolTab: 'inspector', toolsOpen: true }
             : { assetSelection: { id: record.id }, assetView: record.kind === 'asset'
               ? record.assets.find(({ id }) => id === record.id)?.kind ?? 'image' : 'image', tab: 'Assets' }),
           ...(askCodex && authoringDraft(gameId, record.kind, record.id)),
