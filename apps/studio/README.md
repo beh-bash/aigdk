@@ -12,7 +12,7 @@ Use **Inspector** to edit the selected scene’s title, summary, group, and asse
 
 **Workspace layout** defaults to **Docked**. **Islands** adds space between the workspace panels and uses the selected style's surface radius.
 
-The **High contrast** base color uses pure black surfaces in dark mode and pure white surfaces in light mode, with stronger dividers and focus rings.
+**Neutral OLED** uses pure black workspace surfaces and softer gray text in dark mode. In light mode it uses the standard Neutral palette. **High contrast** uses pure black or pure white surfaces with stronger dividers and focus rings.
 
 1. Choose a scene in the sidebar to open its canvas. Canvas opens fitted to the available space and shows the actual zoom ratio. Click the percentage to reset to 100%, where the scene is 1080 pixels tall. Use **Fit canvas** to return to the fitted view. Drag the background to pan. Use **New hotspot** or **New polygon** in Inspector. For a polygon, click each vertex, finish the polygon, then drag the handles to refine it. Studio writes normalized geometry to the game's `content/scenes.json`.
 2. Select the hotspot and send a request in **Codex**. The context chip shows what Studio will send with your message. The selected game is always included. Ask Codex to implement the interaction, then review the resulting project changes.

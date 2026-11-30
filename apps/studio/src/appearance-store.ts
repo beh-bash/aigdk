@@ -5,7 +5,7 @@ export const modes = ['system', 'light', 'dark'] as const;
 // Public options from the shadcn preset registry.
 export const styles = ['vega', 'nova', 'maia', 'lyra', 'mira', 'luma', 'sera', 'rhea'] as const;
 export const layouts = ['docked', 'islands'] as const;
-export const baseColors = ['neutral', 'stone', 'zinc', 'mauve', 'olive', 'mist', 'taupe', 'high-contrast'] as const;
+export const baseColors = ['neutral', 'stone', 'zinc', 'mauve', 'olive', 'mist', 'taupe', 'neutral-oled', 'high-contrast'] as const;
 export const themes = ['neutral', 'amber', 'blue', 'cyan', 'emerald', 'fuchsia', 'green', 'indigo', 'lime',
   'orange', 'pink', 'purple', 'red', 'rose', 'sky', 'teal', 'violet', 'yellow'] as const;
 export const iconLibraries = {

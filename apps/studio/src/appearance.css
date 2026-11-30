@@ -1,5 +1,5 @@
 /* Base and monochrome tokens from the shadcn color registry. Chromatic accents use the corresponding Tailwind palette. */
-:root[data-base-color="neutral"] {
+:root:is([data-base-color="neutral"], [data-base-color="neutral-oled"]) {
   --canvas: light-dark(oklch(1 0 0), oklch(0.145 0 0));
   --panel: light-dark(oklch(0.985 0 0), oklch(0.205 0 0));
   --text: light-dark(oklch(0.145 0 0), oklch(0.985 0 0));
@@ -7,6 +7,21 @@
   --line: light-dark(oklch(0.922 0 0), oklch(1 0 0 / 10%));
   --control-line: light-dark(oklch(0.922 0 0), oklch(1 0 0 / 15%));
   --hover: light-dark(oklch(0.97 0 0), oklch(0.269 0 0));
+}
+:root[data-base-color="neutral-oled"][data-theme="dark"] {
+  --canvas: #000;
+  --panel: var(--canvas);
+  --text: #d6d6d6;
+  --muted: #a6a6a6;
+  --line: #292929;
+  --control-line: #5c5c5c;
+  --hover: #171717;
+  --elevated-surface: #121212;
+  --workspace-island-outline: 1px solid var(--line);
+}
+:root[data-base-color="neutral-oled"][data-theme="dark"][data-accent-theme="neutral"] {
+  --accent: #c8c8c8;
+  --accent-text: #171717;
 }
 :root[data-base-color="stone"] {
   --canvas: light-dark(oklch(1 0 0), oklch(0.147 0.004 49.25));

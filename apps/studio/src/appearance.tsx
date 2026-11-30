@@ -73,7 +73,8 @@ export function AppearanceMenu() {
           <Tabs.Panel value="appearance" className="settings-fields">
             <Preference label="Style" options={styles} {...field('style')} />
             <Preference label="Workspace layout" options={layouts} {...field('layout')} />
-            <Preference label="Base color" options={baseColors} {...field('baseColor')} />
+            <Preference label="Base color" options={baseColors} {...field('baseColor')}
+              labelFor={(color) => color === 'neutral-oled' ? 'Neutral OLED' : capitalize(color)} />
             <Preference label="Theme color" options={themes} {...field('theme')} marker={(value) =>
               <span aria-hidden="true" className="size-3.5 shrink-0 border border-border bg-(--accent)" data-accent-swatch={value} />} />
             <Preference label="Mode" options={modes} {...field('mode')} marker={(value) => {
