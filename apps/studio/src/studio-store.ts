@@ -7,6 +7,7 @@ import { worldKind } from './content-kinds.ts';
 
 export const workspaceTabs = ['Overview', 'Scenes', 'Flow', 'World', 'Story', 'Assets'] as const;
 const navigationWidthKey = 'aigdk-studio-navigation-width';
+const recentProjectsKey = 'aigdk-studio-recent-projects';
 export const minNavigationWidth = 176;
 export const maxNavigationWidth = 360;
 const defaultNavigationWidth = 208;
@@ -21,6 +22,18 @@ function readNavigationWidth() {
     return width > 0 && Number.isFinite(width) ? clampNavigationWidth(width) : defaultNavigationWidth;
   } catch {
     return defaultNavigationWidth;
+  }
+}
+function readRecentProjects(): string[] {
+  try {
+    const saved: unknown = JSON.parse(localStorage.getItem(recentProjectsKey) ?? 'null');
+    return Array.isArray(saved) ? saved.filter((id): id is string => typeof id === 'string').slice(0, 5) : [];
+  } catch { return []; }
+}
+
+function saveRecentProjects(projects: string[]) {
+  try { localStorage.setItem(recentProjectsKey, JSON.stringify(projects)); } catch {
+    // Recent projects are still available for this visit.
   }
 }
 export type AssetView = 'image' | 'audio' | 'files';
@@ -46,6 +59,7 @@ type StudioState = {
   navigationWidth: number;
   toolTab: ToolTab;
   projectsOpen: boolean;
+  recentProjects: string[];
   creation?: Creation['kind'] | undefined;
   chatDraft?: Draft | undefined;
   reference?: Reference | undefined;
@@ -60,6 +74,7 @@ type StudioActions = {
   failWorkspace: (requested: string, revision: number, error: string) => void;
   refreshWorkspace: () => void;
   chooseGame: (id: string) => void;
+  projectArchived: (id: string) => void;
   chooseAsset: (gameId: string, selection: AssetSelection) => void;
   showContentKind: (gameId: string, kind: ContentRecord['kind']) => void;
   chooseContent: (gameId: string, record: ContentRecord) => void;
@@ -120,6 +135,19 @@ export const useStudio = create<StudioState & { actions: StudioActions }>()((set
     return snapshot?.selected?.id === id && (!requested || requested === id || !snapshot.games.some((game) => game.id === requested));
   };
 
+  function projectSelection(id: string) {
+    const url = new URL(window.location.href);
+    if (id) url.searchParams.set('game', id);
+    else url.searchParams.delete('game');
+    for (const key of ['asset', 'file', 'scene', 'hotspot', 'variant', 'record']) url.searchParams.delete(key);
+    window.history.replaceState(null, '', url);
+    return {
+      requested: id, target: null, variantId: undefined, assetSelection: undefined, assetView: 'image' as const,
+      contentId: undefined, contentKind: get().tab === 'Story' ? 'dialogue' as const : 'location' as const,
+      chatDraft: undefined, reference: undefined, creation: undefined, error: '',
+    };
+  }
+
   return {
     requested: initialQuery.get('game') ?? '',
     target: !assetId && sceneId
@@ -136,6 +164,7 @@ export const useStudio = create<StudioState & { actions: StudioActions }>()((set
     navigationOpen: window.innerWidth >= 720,
     navigationWidth: readNavigationWidth(),
     projectsOpen: false,
+    recentProjects: readRecentProjects(),
     error: '',
     playPending: false,
     playError: '',
@@ -146,7 +175,11 @@ export const useStudio = create<StudioState & { actions: StudioActions }>()((set
         if (current.requested !== requested || current.refresh !== revision) return;
         const linked = !current.snapshot && snapshot.selected?.assets?.find(({ id }) => id === current.assetSelection?.id);
         const record = !current.snapshot && snapshot.selected?.catalog?.find(({ id }) => id === current.contentId);
-        set({ snapshot, error: '', ...(linked && current.assetView !== 'files' && { assetView: linked.kind }),
+        const selectedId = snapshot.selected?.id;
+        const recentProjects = selectedId && selectedId !== current.recentProjects[0]
+          ? [selectedId, ...current.recentProjects.filter((id) => id !== selectedId)].slice(0, 5) : current.recentProjects;
+        if (recentProjects !== current.recentProjects) saveRecentProjects(recentProjects);
+        set({ snapshot, error: '', recentProjects, ...(linked && current.assetView !== 'files' && { assetView: linked.kind }),
           ...(record && { tab: worldKind(record.kind) ? 'World' : 'Story', contentKind: record.kind }) });
       },
       failWorkspace(requested, revision, error) {
@@ -155,15 +188,20 @@ export const useStudio = create<StudioState & { actions: StudioActions }>()((set
       },
       refreshWorkspace: () => set(({ refresh }) => ({ refresh: refresh + 1 })),
       chooseGame(id) {
-        const url = new URL(window.location.href);
-        url.searchParams.set('game', id);
-        for (const key of ['asset', 'file', 'scene', 'hotspot', 'variant', 'record']) url.searchParams.delete(key);
-        window.history.replaceState(null, '', url);
-        set(({ refresh }) => ({
-          requested: id, projectsOpen: false, target: null, variantId: undefined, assetSelection: undefined, assetView: 'image',
-          contentId: undefined, contentKind: get().tab === 'Story' ? 'dialogue' : 'location',
-          chatDraft: undefined, reference: undefined, creation: undefined, error: '', refresh: refresh + 1,
-        }));
+        set(({ refresh }) => ({ ...projectSelection(id), projectsOpen: false, refresh: refresh + 1 }));
+      },
+      projectArchived(id) {
+        const { requested, snapshot, recentProjects, preview, refresh } = get();
+        const games = snapshot?.games.filter((project) => project.id !== id) ?? [];
+        const selected = snapshot?.selected?.id === id ? null : snapshot?.selected ?? null;
+        const nextRecents = recentProjects.filter((project) => project !== id);
+        saveRecentProjects(nextRecents);
+        set({
+          ...((!selected || requested === id) && projectSelection(selected?.id ?? games[0]?.id ?? '')),
+          ...(snapshot && { snapshot: { ...snapshot, games, selected } }),
+          ...(preview?.gameId === id && { preview: undefined, playError: '' }),
+          recentProjects: nextRecents, refresh: refresh + 1,
+        });
       },
       chooseAsset(gameId, selection) {
         if (!acceptsGame(gameId)) return;

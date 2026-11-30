@@ -1,11 +1,9 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { Tabs } from '@base-ui/react/tabs';
 import { useShallow } from 'zustand/react/shallow';
-import { Monitor, Moon, Palette, Settings, Sun } from './studio-icons.tsx';
+import { Monitor, Moon, Settings, Sun } from './studio-icons.tsx';
 import { baseColors, iconLibraries, layouts, modes, styles, themes, useAppearance, type Appearance, type IconLibrary } from './appearance-store.ts';
 import { fonts, loadStudioFont, type StudioFont } from './studio-fonts.ts';
 import { Button } from './button.tsx';
-import { ScrollArea } from './scroll-area.tsx';
 import { Select, SelectContent, SelectItem, SelectLabel, SelectTrigger, SelectValue } from './select.tsx';
 import { StudioDialog } from './studio-dialog.tsx';
 
@@ -65,12 +63,7 @@ export function AppearanceMenu() {
       if (!value) previewAppearance();
     }} title="Studio settings" className="settings-dialog"
       trigger={<Button variant="ghost" size="icon" aria-label="Settings" title="Settings"><Settings aria-hidden="true" /></Button>}>
-      <Tabs.Root className="settings-layout" defaultValue="appearance" orientation="vertical">
-        <Tabs.List className="settings-tabs" aria-label="Settings sections">
-          <Tabs.Tab value="appearance"><Palette size={15} aria-hidden="true" /> Appearance</Tabs.Tab>
-        </Tabs.List>
-        <ScrollArea className="settings-scroll" horizontal={false} viewport={{ 'aria-label': 'Settings content' }}>
-          <Tabs.Panel value="appearance" className="settings-fields">
+      <section aria-label="Appearance" className="settings-fields">
             <Preference label="Style" options={styles} {...field('style')} />
             <Preference label="Workspace layout" options={layouts} {...field('layout')} />
             <Preference label="Base color" options={baseColors} {...field('baseColor')}
@@ -86,9 +79,7 @@ export function AppearanceMenu() {
               font === 'inherit' ? 'Inherit' : fonts[font].label} {...field('fontHeading')} />
             <Preference label="Icon library" options={Object.keys(iconLibraries) as IconLibrary[]}
               labelFor={(iconLibrary) => iconLibraries[iconLibrary]} {...field('iconLibrary')} />
-          </Tabs.Panel>
-        </ScrollArea>
-      </Tabs.Root>
+      </section>
     </StudioDialog>
   </>;
 }

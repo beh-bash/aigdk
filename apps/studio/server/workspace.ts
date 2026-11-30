@@ -5,8 +5,8 @@ import { startGameDev, stopGameDev } from '@aigdk/devkit/game-dev';
 import { deliveryFile } from '@aigdk/devkit/media';
 import { extname } from 'node:path';
 import { pipeline } from 'node:stream/promises';
-import { addAsset, addScene, assetPreviewFile, attachAssetFile, connectScenes, gameDirectory, inspectGame, listGames, readAsset, resolveAssetFile, saveContentRecord, saveHotspot, saveSceneDetails, setAssetDelivery } from '@aigdk/devkit/project';
-import { assetRecord, contentRecord, gameId, hotspotRecord, sceneDetails, sceneRecord } from '@aigdk/schemas';
+import { addAsset, addScene, archiveGame, assetPreviewFile, attachAssetFile, connectScenes, createGame, gameDirectory, inspectGame, listGames, readAsset, resolveAssetFile, saveContentRecord, saveHotspot, saveSceneDetails, setAssetDelivery } from '@aigdk/devkit/project';
+import { assetRecord, contentRecord, gameId, gameManifest, hotspotRecord, sceneDetails, sceneRecord } from '@aigdk/schemas';
 import type { Connect, Plugin } from 'vite';
 import type { StudioWorkspace } from '../src/contracts.ts';
 import { StudioChat } from './chat.ts';
@@ -88,7 +88,7 @@ export function studioWorkspace(repository: string): Plugin {
         } finally { pendingSaves.delete(game.data); }
         return;
       }
-      if (!['/hotspot', '/scene-details', '/content-record', '/chat', '/chat-history', '/playtest', '/stop-playtest', '/add-scene', '/add-asset', '/asset-delivery', '/connect-scenes'].includes(url.pathname)) {
+      if (!['/hotspot', '/scene-details', '/content-record', '/chat', '/chat-history', '/playtest', '/stop-playtest', '/add-scene', '/add-asset', '/asset-delivery', '/connect-scenes', '/create-project', '/archive-project'].includes(url.pathname)) {
         json(response, 404, { error: 'Studio route not found.' });
         return;
       }
@@ -118,8 +118,27 @@ export function studioWorkspace(repository: string): Plugin {
         json(response, 400, { error: 'Select a valid game and scene.' });
         return;
       }
-      if (url.pathname === '/playtest') {
-        json(response, 200, { url: await startGameDev(repository, id.data) });
+      if (['/create-project', '/archive-project', '/playtest'].includes(url.pathname)) {
+        if (pendingSaves.has(id.data)) { json(response, 409, { error: 'Another project operation is in progress.' }); return; }
+        pendingSaves.add(id.data);
+        try {
+          if (url.pathname === '/create-project') {
+            const title = typeof body.title === 'string' ? body.title.trim() : body.title;
+            const manifest = gameManifest.safeParse({ schemaVersion: 1, id: id.data, title });
+            if (!manifest.success) { json(response, 400, { error: 'Enter a valid project name.' }); return; }
+            await createGame(repository, id.data, manifest.data.title);
+            json(response, 201, { id: id.data });
+          } else if (url.pathname === '/archive-project') {
+            await stopGameDev(repository, id.data);
+            json(response, 200, { archive: await archiveGame(repository, id.data) });
+          } else {
+            json(response, 200, { url: await startGameDev(repository, id.data) });
+          }
+        } catch (error) {
+          if ((error as NodeJS.ErrnoException).code === 'EEXIST') {
+            json(response, 409, { error: 'A project with that ID already exists.' });
+          } else throw error;
+        } finally { pendingSaves.delete(id.data); }
         return;
       }
       if (url.pathname === '/stop-playtest') {

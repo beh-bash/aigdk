@@ -115,6 +115,7 @@ export function SceneGraph({ ref, gameId, scenes, selected, choose, openCanvas, 
       onViewportChange={(viewport) => setZoom(viewport.zoom)}
       onNodesChange={rememberMeasurements} onConnect={connect} nodesDraggable={false}
       panOnDrag={[0]} fitView fitViewOptions={{ maxZoom: 1.05 }}
+      proOptions={{ hideAttribution: true }}
       minZoom={0.25} maxZoom={4} zoomOnScroll zoomOnDoubleClick={false}>
       <Background />
     </ReactFlow>

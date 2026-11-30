@@ -2,6 +2,7 @@ node_modules/
 dist/
 exports/
 /ui-output/
+/.aigdk-trash/
 coverage/
 .vite/
 .cache/

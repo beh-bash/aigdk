@@ -24,7 +24,7 @@ import { SceneNavigator } from './scene-navigator.tsx';
 import { ScrollArea } from './scroll-area.tsx';
 import { AttachFile, CreateRecord, type Creation, type UploadResult } from './record-creation.tsx';
 import { StudioChat } from './studio-chat.tsx';
-import { StudioDialog } from './studio-dialog.tsx';
+import { ProjectsDialog } from './projects-dialog.tsx';
 import { Badge, ErrorAlert, Spinner } from './studio-feedback.tsx';
 import { studioPost } from './studio-api.ts';
 import { recordHref, useStudio, workspaceTabs } from './studio-store.ts';
@@ -42,13 +42,13 @@ type Asset = NonNullable<GameInspection['assets']>[number];
 function Studio() {
   const {
     requested, snapshot, error, target, variantId, contentId, contentKind, assetSelection, assetView, tab, toolsOpen, navigationOpen, navigationWidth,
-    toolTab, projectsOpen, creation, chatDraft, reference, playError, refresh, actions,
+    toolTab, creation, chatDraft, reference, playError, refresh, actions,
   } = useStudio(useShallow((state) => ({
     requested: state.requested, snapshot: state.snapshot, error: state.error,
     target: state.target, variantId: state.variantId, contentId: state.contentId, contentKind: state.contentKind,
     assetSelection: state.assetSelection, assetView: state.assetView, tab: state.tab,
     toolsOpen: state.toolsOpen, navigationOpen: state.navigationOpen, navigationWidth: state.navigationWidth, toolTab: state.toolTab,
-    projectsOpen: state.projectsOpen, creation: state.creation, chatDraft: state.chatDraft,
+    creation: state.creation, chatDraft: state.chatDraft,
     reference: state.reference, playError: state.playError, refresh: state.refresh, actions: state.actions,
   })));
   const [inspectorTarget, setInspectorTarget] = useState<HTMLDivElement | null>(null);
@@ -137,25 +137,17 @@ function Studio() {
           <div className="workspace-rail">
             <ScrollArea className="rail-scroll" horizontal={false}>
               <div className="rail-group rail-toggle">
-                <IconButton label="Toggle workspace sidebar" side="right" size="icon-sm" className={sidebarToggleClass} aria-controls="workspace-sidebar"
+                <IconButton label="Toggle workspace sidebar" side="right" className={sidebarToggleClass} aria-controls="workspace-sidebar"
                   aria-expanded={navigationOpen && !!selected} disabled={!selected} onClick={actions.toggleNavigation}>
                   <PanelLeft aria-hidden="true" />
                 </IconButton>
               </div>
               <div className="rail-group rail-project-actions" role="group" aria-label="Project actions">
                 <Tooltip.Root>
-                  <StudioDialog open={projectsOpen} onOpenChange={actions.setProjectsOpen} title="Open project"
+                  <ProjectsDialog activeId={pickerValue}
                     trigger={<Tooltip.Trigger render={<Button variant="ghost" size="icon" aria-label="Projects" />}>
                       <FolderOpen aria-hidden="true" />
-                    </Tooltip.Trigger>}>
-                    <div className="project-list">
-                      {snapshot?.games.map((entry) => <Button key={entry.id} variant={entry.id === pickerValue ? 'default' : 'outline'}
-                        aria-current={entry.id === pickerValue ? 'true' : undefined} onClick={() => actions.chooseGame(entry.id)}>
-                        <FolderOpen /><span>{entry.title}</span><code>{entry.id}</code>
-                      </Button>)}
-                      {!snapshot?.games.length && <p className="notice">No projects found.</p>}
-                    </div>
-                  </StudioDialog>
+                    </Tooltip.Trigger>} />
                   <RailTooltip>Projects</RailTooltip>
                 </Tooltip.Root>
                 <PlaytestControl gameId={game?.id} />
@@ -176,6 +168,7 @@ function Studio() {
           </div>
           <aside id="workspace-sidebar" className="workspace-sidebar" aria-label="Workspace sidebar" hidden={!navigationOpen || !selected}>
           <h2 className="workspace-sidebar-title">{tab === 'Flow' ? 'Scenes' : tab}</h2>
+          <ScrollArea className="sidebar-scroll" horizontal={false} viewport={{ 'aria-label': 'Navigation records' }}>
           <Tabs.Panel value="Overview">{game && <p className="workspace-project-title">{game.title}</p>}</Tabs.Panel>
           {(['World', 'Story'] as const).map((view) => <Tabs.Panel value={view} key={view}>
             {navigationOpen && game && <ContentNavigator game={game} world={view === 'World'} kind={contentKind}
@@ -199,6 +192,7 @@ function Studio() {
                 }
               }} />
           </>}</Tabs.Panel>)}
+          </ScrollArea>
           </aside>
         </Tabs.Root>
       {navigationOpen && selected && <NavigationResizer />}
@@ -215,7 +209,7 @@ function Studio() {
               </li>)}
             </ol>
           </nav>
-          {game && <IconButton label="Toggle Inspector and Codex panel" size="icon-sm" className={sidebarToggleClass} aria-controls="studio-tools"
+          {game && <IconButton label="Toggle Inspector and Codex panel" className={sidebarToggleClass} aria-controls="studio-tools"
             side="bottom" aria-expanded={toolsOpen} onClick={actions.toggleTools}><PanelRight aria-hidden="true" /></IconButton>}
         </header>
       <section className="workspace" aria-label="Workspace" data-view={tab} data-asset-canvas={assetOnCanvas}>
@@ -229,7 +223,7 @@ function Studio() {
         {snapshot && !snapshot.games.length && (
           <section className="empty">
             <h2>No games yet</h2>
-            <p>Run <code>pnpm game:create &lt;id&gt;</code> from the workspace root, then run <code>pnpm install</code>.</p>
+            <Button className="mt-2" onClick={() => actions.setProjectsOpen(true)}><FolderOpen aria-hidden="true" />Open Projects</Button>
           </section>
         )}
 
@@ -237,13 +231,16 @@ function Studio() {
           <>
             {game ? (
               <section className="view" aria-label={tab} data-view={tab} data-asset-canvas={assetOnCanvas} key={game.id}>
-                {tab === 'Overview' && <Overview game={game} />}
-                {catalogView && <ContentWorkspace game={game} kind={contentKind} selected={content}
-                  key={`${game.id}/${contentKind}/${contentId ?? ''}`}
-                  recordUrl={(record) => recordHref(game.id, record)}
-                  onSaved={(catalog, record) => actions.acceptCatalog(game.id, catalog, record)} />}
-                {tab === 'Assets' && (imagePreview && asset ? <ImageAssetCanvas
-                  key={imagePreview} title={assetTitle(asset)} src={imagePreview} /> : assetDetails)}
+                {!sceneTools && (imagePreview && asset ? <ImageAssetCanvas
+                  key={imagePreview} title={assetTitle(asset)} src={imagePreview} /> :
+                  <ScrollArea className="view-scroll" horizontal={false} viewport={{ 'aria-label': tab + ' content' }}>
+                    {tab === 'Overview' ? <Overview game={game} /> : <div className="view-scroll-content">
+                      {catalogView ? <ContentWorkspace game={game} kind={contentKind} selected={content}
+                        key={`${game.id}/${contentKind}/${contentId ?? ''}`}
+                        recordUrl={(record) => recordHref(game.id, record)}
+                        onSaved={(catalog, record) => actions.acceptCatalog(game.id, catalog, record)} /> : assetDetails}
+                    </div>}
+                  </ScrollArea>)}
                 {sceneTools && <div className="scene-workspace">
                   {game.scenes ? <>
                     <div hidden={tab !== 'Scenes'}>

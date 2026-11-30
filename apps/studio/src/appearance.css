@@ -184,7 +184,7 @@
 }
 :root[data-studio-style="lyra"] {
   --radius-ui: 0;
-  --radius-surface: 0;
+  --radius-surface: 0px;
   --control-height: 2rem;
   --control-padding: .625rem;
   --control-font: .75rem;
@@ -205,7 +205,7 @@
 }
 :root[data-studio-style="sera"] {
   --radius-ui: 0;
-  --radius-surface: 0;
+  --radius-surface: 0px;
   --control-height: 2.5rem;
   --control-padding: 1.5rem;
   --control-font: .75rem;

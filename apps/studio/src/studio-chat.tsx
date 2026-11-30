@@ -8,6 +8,7 @@ import { ErrorAlert, Spinner } from './studio-feedback.tsx';
 import { createChatStore } from './chat-store.ts';
 import { Button, buttonVariants } from './button.tsx';
 import { DictationButton } from './dictation-button.tsx';
+import { ScrollArea } from './scroll-area.tsx';
 import type { ChatEvent, ChatExchange, ChatHistory, ChatSelection, ChatThread, GameInspection } from './contracts.ts';
 import { studioPost } from './studio-api.ts';
 
@@ -204,10 +205,10 @@ export function StudioChat({ game, selection, onChange, active, draft }: {
                   <Popover.Title>Workspace chats</Popover.Title>
                   {recentError ? <ErrorAlert>{recentError}</ErrorAlert> : !recent ? <p role="status" className="inline-flex items-center gap-2"><Spinner />Loading chats…</p> :
                     !recent.length ? <p className="notice">No saved chats in this workspace.</p> :
-                    <ul>{recent.map((entry) => <li key={entry.id}>
+                    <ScrollArea className="min-h-0" horizontal={false} viewport={{ 'aria-label': 'Saved chats' }}><ul>{recent.map((entry) => <li key={entry.id}>
                       <Button variant="ghost" aria-current={threadId === entry.id ? 'true' : undefined}
                         onClick={() => switchChat(entry)}>{entry.title}</Button>
-                    </li>)}</ul>}
+                    </li>)}</ul></ScrollArea>}
                 </Popover.Popup>
               </Popover.Positioner>
             </Popover.Portal>
@@ -217,11 +218,11 @@ export function StudioChat({ game, selection, onChange, active, draft }: {
         </div>
       </header>
       <div className="chat-log">
-        <div ref={scroller} className="message-scroller" aria-label="Conversation" onScroll={(event) => {
+        <ScrollArea viewportRef={scroller} className="message-scroller" horizontal={false} viewport={{ 'aria-label': 'Conversation', onScroll: (event) => {
           const element = event.currentTarget;
           follow.current = element.scrollHeight - element.scrollTop - element.clientHeight < 60;
           setCanJump(!follow.current);
-        }}>
+        } }}><div className="message-scroller-content">
           {cursor && threadId && <Button variant="ghost" disabled={historyLoading || running}
             onClick={() => void loadHistory(threadId, cursor)}>Load earlier messages</Button>}
           {historyLoading && <p className="notice" role="status">Loading conversation…</p>}
@@ -239,7 +240,7 @@ export function StudioChat({ game, selection, onChange, active, draft }: {
             {turn.notice && <p className="notice" role="status">{turn.notice}</p>}
           </div>)}
           {activity && <p className="notice" role="status">{activity}</p>}
-        </div>
+        </div></ScrollArea>
         {canJump && <IconButton className="chat-jump" variant="outline" label="Jump to latest message" onClick={() => {
             follow.current = true;
             if (scroller.current) scroller.current.scrollTop = scroller.current.scrollHeight;

@@ -86,6 +86,18 @@ async function existingGameDirectory(repository: string, id: string): Promise<st
   return directory;
 }
 
+export async function archiveGame(repository: string, id: string): Promise<string> {
+  const directory = await existingGameDirectory(repository, id);
+  await readGame(directory, id);
+  const repositoryRoot = dirname(dirname(directory));
+  const trash = join(repositoryRoot, '.aigdk-trash');
+  await mkdir(trash, { recursive: true });
+  if (!(await lstat(trash)).isDirectory()) throw new Error('The project trash must be a workspace directory.');
+  const archive = join(trash, `${id}-${randomUUID()}`);
+  await rename(directory, archive);
+  return relative(repositoryRoot, archive).split(sep).join('/');
+}
+
 export async function readGameVisualDirection(repository: string, id: string): Promise<VisualDirection> {
   return readManifest(await existingGameDirectory(repository, id), 'design/visual-direction.json', visualDirection);
 }

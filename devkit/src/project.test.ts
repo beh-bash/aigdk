@@ -1,10 +1,10 @@
-import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, realpath, rename, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, expect, test } from 'vitest';
 import sharp from 'sharp';
 import { deliveryFile } from './media.ts';
-import { addScene, attachAssetFile, createGame, inspectGame, readGameVisualDirection, saveHotspot, saveSceneDetails, sceneBrief, validateGame } from './project.ts';
+import { addScene, archiveGame, attachAssetFile, createGame, inspectGame, listGames, readGameVisualDirection, saveHotspot, saveSceneDetails, sceneBrief, validateGame } from './project.ts';
 import { getVisualLook } from './visual-look.ts';
 
 let repository: string;
@@ -31,6 +31,18 @@ test('creates an empty workspace and protects a game with the same ID', async ()
   expect(manifest.dependencies['@aigdk/ui']).toBe('workspace:*');
   expect(manifest.dependencies['@aigdk/devkit']).toBeUndefined();
   expect(manifest.devDependencies['@aigdk/devkit']).toBe('workspace:*');
+});
+
+test('moves a project to workspace trash and preserves the files for recovery', async () => {
+  const project = await createGame(repository, id, 'Archive Fixture');
+  await writeFile(join(project, 'unsaved-work.md'), 'local changes');
+  const archived = await archiveGame(repository, id);
+  expect(archived).toMatch(/^\.aigdk-trash\/empty-fixture-/);
+  await expect(listGames(repository)).resolves.toEqual([]);
+  await expect(readFile(join(repository, archived, 'unsaved-work.md'), 'utf8')).resolves.toBe('local changes');
+  await expect(archiveGame(repository, '../outside')).rejects.toThrow();
+  await rename(join(repository, archived), project);
+  await expect(validateGame(repository, id)).resolves.toMatchObject({ title: 'Archive Fixture' });
 });
 
 test('keeps one source record and caches lossless browser media at its original dimensions', async () => {
