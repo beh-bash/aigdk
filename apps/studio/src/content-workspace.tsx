@@ -18,17 +18,17 @@ export function ContentNavigator({ game, world, kind, selected, pickKind, pick }
 }) {
   const categories = world ? worldKinds : storyKinds;
   return <nav className="scene-navigator content-navigator" aria-label={world ? 'World records' : 'Story records'}>
-    <ul className="asset-entries">{categories.map((category) => {
+    <ul>{categories.map((category) => {
       const entries = game.catalog?.filter((record) => record.kind === category) ?? [];
       return <li key={category}>
-        <Button variant="ghost" size="sm" className="scene-group" aria-expanded={category === kind} onClick={() => pickKind(category)}>
+        <Button variant="ghost" size="sm" className="scene-group justify-start" aria-expanded={category === kind} onClick={() => pickKind(category)}>
           <ChevronRight size={14} aria-hidden="true" className="content-chevron" />
           <span>{contentLabels[category]}</span>
           <small>{entries.length}</small>
         </Button>
-        {kind === category && entries.length > 0 && <ul className="asset-entries">{entries.map((record) => <li key={record.id}>
-          <Button variant="ghost" size="sm" className="asset-file" aria-current={selected === record.id ? 'true' : undefined}
-            onClick={() => pick(record)}><span>{record.title}</span></Button>
+        {kind === category && entries.length > 0 && <ul className="scene-entries">{entries.map((record) => <li key={record.id}>
+          <Button variant="ghost" size="sm" className="justify-start" aria-current={selected === record.id ? 'true' : undefined}
+            onClick={() => pick(record)}><span className="truncate">{record.title}</span></Button>
         </li>)}</ul>}
       </li>;
     })}</ul>

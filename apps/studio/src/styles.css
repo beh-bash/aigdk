@@ -136,10 +136,14 @@ body :is(img, a) { -webkit-user-drag: none; }
   border-radius: var(--radius-surface);
   background: var(--canvas);
 }
-.workspace:is([data-view="Scenes"], [data-view="Flow"], [data-view="Overview"], [data-asset-canvas="true"]),
+.workspace:is([data-view="Scenes"], [data-view="Flow"], [data-view="Overview"], [data-view="World"], [data-view="Story"], [data-asset-canvas="true"]),
 .view:is([data-view="Scenes"], [data-view="Flow"], [data-view="Overview"], [data-asset-canvas="true"]) { padding: 0; }
 .view:is([data-view="Scenes"], [data-view="Flow"], [data-asset-canvas="true"]) { border: 0; border-radius: 0; overflow: hidden; }
-.view[data-view="Overview"] { border: 0; border-radius: 0; }
+.view:is([data-view="Overview"], [data-view="World"], [data-view="Story"]) {
+  border: 0;
+  border-radius: 0;
+  background: var(--panel);
+}
 .overview-content { padding: clamp(.8rem, 2vw, 1.5rem); }
 .view h2, .empty h2 { font-size: 1rem; font-weight: 600; overflow-wrap: anywhere; }
 .empty p { color: var(--muted); margin-top: .3rem; }
@@ -357,7 +361,14 @@ code { font-family: ui-monospace, Consolas, monospace; font-size: .86em; }
   border-radius: var(--radius-ui);
   box-shadow: 0 2px 7px #0002;
 }
-.zoom-tools { bottom: .7rem; left: .7rem; display: inline-flex; align-items: center; }
+.zoom-tools {
+  bottom: .7rem;
+  left: .7rem;
+  display: inline-flex;
+  align-items: center;
+  border-radius: var(--radius-ui);
+  background-color: color-mix(in oklab, var(--panel) 90%, transparent);
+}
 .studio-tooltip {
   padding: .25rem .5rem;
   border: 1px solid var(--line);
