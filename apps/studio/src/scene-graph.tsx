@@ -4,6 +4,7 @@ import { Plus } from './studio-icons.tsx';
 import type { SceneManifest } from '@aigdk/schemas';
 import { Button } from './button.tsx';
 import { studioPost } from './studio-api.ts';
+import { FlowLoading } from './studio-feedback.tsx';
 import { ViewportControls } from './viewport-controls.tsx';
 import '@xyflow/react/style.css';
 
@@ -60,6 +61,11 @@ export function SceneGraph({ ref, gameId, cameras, scenes, selected, choose, ope
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
   const [measurements, setMeasurements] = useState<Record<string, { width: number; height: number }>>({});
+  const [ready, setReady] = useState(false);
+
+  useLayoutEffect(() => {
+    if (!ready && initialized && scenes.every(({ id }) => measurements[id])) setReady(true);
+  }, [ready, initialized, measurements, scenes]);
 
   useLayoutEffect(() => { currentScene.current = selected; }, [selected]);
   useLayoutEffect(() => () => {
@@ -131,7 +137,8 @@ export function SceneGraph({ ref, gameId, cameras, scenes, selected, choose, ope
   };
 
   return <section className="scene-graph" aria-label="Scene graph" ref={graph}>
-    <ReactFlow nodes={nodes} edges={edges} nodeTypes={nodeTypes} onNodeClick={(_, node) => choose(node.id)}
+    <ReactFlow nodes={nodes} edges={edges} nodeTypes={nodeTypes} style={{ visibility: ready ? undefined : 'hidden' }}
+      onNodeClick={(_, node) => choose(node.id)}
       onNodeDoubleClick={(event, node) => {
         if (event.target instanceof Element && event.target.closest('button, .react-flow__handle')) return;
         openCanvas(node.id);
@@ -160,5 +167,6 @@ export function SceneGraph({ ref, gameId, cameras, scenes, selected, choose, ope
       canZoomIn={zoom < 4} canFit={nodes.length > 0}
       zoomIn={() => void flow.current?.zoomIn()} zoomOut={() => void flow.current?.zoomOut()} reset={() => void flow.current?.zoomTo(1)}
       fit={() => void flow.current?.fitView({ maxZoom: 1.05 })} />
+    {!ready && <FlowLoading />}
   </section>;
 }

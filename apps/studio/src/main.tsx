@@ -25,7 +25,7 @@ import { AttachFile, CreateRecord, type Creation, type UploadResult } from './re
 import { StudioChat } from './studio-chat.tsx';
 import { ProjectNavigator, ProjectWorkspace } from './project-workspace.tsx';
 import { ProjectsDialog } from './projects-dialog.tsx';
-import { ErrorAlert, Spinner } from './studio-feedback.tsx';
+import { ErrorAlert, FlowLoading, Spinner } from './studio-feedback.tsx';
 import { studioPost } from './studio-api.ts';
 import { projectSections, recordHref, useStudio, workspaceTabs } from './studio-store.ts';
 import { ViewportControls } from './viewport-controls.tsx';
@@ -36,7 +36,8 @@ import './styles.css';
 
 const viewIcons = { Project: Box, Assets: MediaLibrary, Scenes: LayoutPanelLeft, Flow: GitFork, World: Globe, Story: BookOpen };
 const sidebarToggleClass = 'aria-expanded:bg-transparent aria-expanded:hover:bg-muted';
-const SceneGraph = lazy(() => import('./scene-graph.tsx').then(({ SceneGraph }) => ({ default: SceneGraph })));
+const loadSceneGraph = () => import('./scene-graph.tsx');
+const SceneGraph = lazy(() => loadSceneGraph().then(({ SceneGraph }) => ({ default: SceneGraph })));
 type Asset = NonNullable<GameInspection['assets']>[number];
 
 function Studio() {
@@ -84,6 +85,11 @@ function Studio() {
   const canShowNavigation = settingsOpen || !!selected;
   const pickerValue = snapshot?.games.some((game) => game.id === requested) ? requested : selected?.id ?? '';
   const game = pickerValue === selected?.id ? selected : null;
+  const hasScenes = !!game?.scenes;
+  useEffect(() => {
+    // Start loading once a project can open Flow. Lazy still owns rendering and errors.
+    if (hasScenes) void loadSceneGraph().catch(() => undefined);
+  }, [hasScenes]);
   const content = game?.catalog?.find(({ id }) => id === contentId);
   const catalogView = tab === 'World' || tab === 'Story';
   const sceneTools = tab === 'Scenes' || tab === 'Flow';
@@ -265,7 +271,7 @@ function Studio() {
                         : <p className="notice">Add a scene to open its canvas.</p>}
                     </div>
                     {tab === 'Flow' && (
-                      <Suspense fallback={<p className="notice">Loading scene flow…</p>}>
+                      <Suspense fallback={<FlowLoading />}>
                         <SceneGraph key={game.id} ref={sceneGraph} gameId={game.id} cameras={flowCameras} scenes={game.scenes} selected={scene?.id}
                           choose={(sceneId, hotspot) => actions.chooseScene(game.id, sceneId, { hotspot, inspect: true })}
                           openCanvas={(sceneId) => actions.chooseScene(game.id, sceneId, { openCanvas: true })}
@@ -426,12 +432,13 @@ function assetPreviewUrl(gameId: string, assetId: string, refresh: number, path:
 function ImageAssetCanvas({ title, src }: { title: string; src: string }) {
   const [imageSize, setImageSize] = useState<{ width: number; height: number }>();
   const [failed, setFailed] = useState(false);
-  const { shell, zoom, ...zoomActions } = useCanvasZoom(imageSize?.width || 1, imageSize?.height || 1, !!imageSize);
+  const { shell, zoom, ready, ...zoomActions } = useCanvasZoom(imageSize?.width || 1, imageSize?.height || 1, !!imageSize);
   return <div ref={shell} className="scene-stage-shell" data-drawing="false">
     <h2 className="floating-scene-name">{title}</h2>
     <CanvasViewport label="Image asset canvas">
       {failed ? <p className="notice">Preview unavailable for this file.</p> :
-        <img src={src} alt={title} draggable={false} style={{ width: Math.max(1, (imageSize?.width ?? 1) * zoom) }}
+        <img src={src} alt={title} draggable={false} style={{ width: Math.max(1, (imageSize?.width ?? 1) * zoom),
+          visibility: ready && imageSize ? undefined : 'hidden' }}
           onLoad={({ currentTarget }) => setImageSize({ width: currentTarget.naturalWidth, height: currentTarget.naturalHeight })}
           onError={() => setFailed(true)} />}
     </CanvasViewport>
