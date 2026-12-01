@@ -6,7 +6,9 @@ Studio is the local web app for editing AIGDK games with Codex. Run `pnpm studio
 
 The left rail has the navigation toggle, **Projects** and **Playtest**, then **Project**, **Scenes**, **Flow**, **World**, **Story**, and **Assets**. **Settings** sits at the bottom. Drag the navigation pane's right edge or focus the divider and use the arrow keys to resize it. Studio remembers the width. The breadcrumb above the workspace shows your current project and selection, with the **Inspector** and **Codex** panel toggle at its right edge. Studio checks for file changes automatically and shows **Retry** if it cannot read the workspace.
 
-Open **Project** for the active game's **Summary**, **Visual direction**, and **Validation**. In **Visual direction**, edit the game's own `design/visual-direction.json` or load a DevKit template as a starting point. **Save visual direction** writes the draft to the game. **Save as template** copies the draft into the DevKit library under a new ID. If Codex or another editor changes the file while you work, reload the file before saving again.
+Open **Project** and choose **Summary**, **Visual direction**, or **Validation** from the left sidebar. In **Visual direction**, edit the game's own `design/visual-direction.json` or load a DevKit template as a starting point. **Save visual direction** writes the draft to the game. **Save as template** copies the draft into the DevKit library under a new ID. If Codex or another editor changes the file while you work, reload the file before saving again.
+
+**Settings** opens the **Appearance** workspace. Hover or highlight a style to see it in the preview. Select the style to apply it across Studio, or press Escape to close the menu without changing styles. Font menus show samples grouped by Sans, Mono, and Serif. Use the gear again to return to the work you had open.
 
 Use the [game content guide](../../devkit/authoring/game-content.md) to author related records. In a dialogue, pick speakers, portrait positions, poses, and choices. Expand a scene's variants in the sidebar and choose **Default** or a named variant to preview its artwork. Open a link in Inspector to jump from a hotspot to its puzzle, dialogue, or encounter.
 
@@ -45,3 +47,9 @@ Studio uses Codex workspace sandboxing for turns. The chat supports edits and co
 `pnpm studio` serves the client and its loopback API with hot reload. `pnpm studio:dev` uses that same listener. `pnpm studio:build` type-checks and builds the client. Stop the listener with Ctrl+C in the session that started it.
 
 Studio uses shadcn's Base UI component patterns, React Flow for the scene graph, and Zustand for shared client state and Codex sessions. Follow the [Studio state management guide](state-management.md) when adding views or actions. Codex App Server events stream through Studio's local API to the chat panel. See the [shadcn AI Elements patterns](https://ui.shadcn.com/docs/ai-elements) and [Codex App Server protocol](https://developers.openai.com/codex/app-server).
+
+### Sidebar navigation
+
+- Reuse `sidebar-navigator`, `sidebar-row`, and `sidebar-label` from [Studio styles](src/styles.css) for sidebar sections, groups, and records. Rows share the Studio chrome font, 32 px minimum height at the default font scale, start alignment, and theme tokens for hover, focus, and selection. Keep name casing as authored. Truncate long labels visually and keep their full names available to keyboard and assistive technology users.
+- Use a ghost button for a selectable row and `aria-current` for the active entry. Use a disclosure with `aria-expanded` and the shared `sidebar-chevron` for expandable groups. Use `sidebar-branch` for nested rows and `sidebar-count` for counts at the end. Add icons where they identify a section, folder, or file type.
+- Keep creation actions above the list and use tabs for modes such as Images, Audio, and Files. Use the shared ScrollArea for the navigation pane. Extend these patterns in one place when a new view needs the same behavior.

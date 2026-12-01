@@ -7,6 +7,8 @@ import { Check, ChevronDown } from './studio-icons.tsx';
 export const Select = SelectPrimitive.Root;
 export const SelectLabel = SelectPrimitive.Label;
 export const SelectValue = SelectPrimitive.Value;
+export const SelectGroup = SelectPrimitive.Group;
+export const SelectGroupLabel = SelectPrimitive.GroupLabel;
 
 // Base UI Lyra Select, with the Studio radius and density tokens.
 export function SelectTrigger({ children, className, ...props }: Omit<SelectPrimitive.Trigger.Props, 'className'> & { className?: string }) {

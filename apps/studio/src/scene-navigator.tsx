@@ -1,6 +1,6 @@
 import { Collapsible } from '@base-ui/react/collapsible';
 import type { SceneManifest } from '@aigdk/schemas';
-import { ChevronDown, ChevronRight, Copy, Folder, Image } from './studio-icons.tsx';
+import { ChevronRight, Copy, Folder, Image } from './studio-icons.tsx';
 import { Button } from './button.tsx';
 
 export function SceneNavigator({ scenes, selected, showVariants, selectedVariant, onSelect }: {
@@ -18,40 +18,40 @@ export function SceneNavigator({ scenes, selected, showVariants, selectedVariant
   }
   if (!scenes.length) return <p className="rail-empty notice">No scenes yet.</p>;
   return (
-    <nav className="scene-navigator" aria-label="Scene navigator">
+    <nav className="sidebar-navigator" aria-label="Scene navigator">
       {Array.from(groups, ([name, records]) => (
         <Collapsible.Root key={name === undefined ? 'ungrouped' : `group:${name}`} defaultOpen data-slot="collapsible">
-          <Collapsible.Trigger className="scene-group" data-slot="collapsible-trigger">
-            <ChevronDown className="group-chevron" aria-hidden="true" size={13} />
-            <Folder aria-hidden="true" size={14} />
-            <span>{name ?? (groups.size === 1 ? 'All scenes' : 'Ungrouped')}</span>
-            <span className="scene-count">{records.length}</span>
+          <Collapsible.Trigger className="sidebar-row sidebar-group" data-slot="collapsible-trigger">
+            <ChevronRight className="sidebar-chevron" aria-hidden="true" />
+            <Folder aria-hidden="true" />
+            <span className="sidebar-label" title={name}>{name ?? (groups.size === 1 ? 'All scenes' : 'Ungrouped')}</span>
+            <span className="sidebar-count">{records.length}</span>
           </Collapsible.Trigger>
           <Collapsible.Panel data-slot="collapsible-content">
-            <ul className="scene-entries">
+            <ul className="sidebar-branch">
               {records.map((scene) => {
                 const variants = showVariants ? scene.variants : undefined;
                 const sceneSelected = selected === scene.id;
-                const row = <Button variant="ghost" size="sm" className="justify-start" onClick={() => onSelect(scene.id)}
+                const row = <Button variant="ghost" size="sm" className="sidebar-row" title={scene.title} onClick={() => onSelect(scene.id)}
                   aria-current={sceneSelected && !variants?.length ? 'true' : undefined}>
-                  <Image aria-hidden="true" size={14} /><span className="truncate">{scene.title}</span>
+                  <Image aria-hidden="true" /><span className="sidebar-label">{scene.title}</span>
                 </Button>;
                 return <li key={scene.id}>{variants?.length ? <Collapsible.Root defaultOpen={sceneSelected}>
                   <div className="scene-variant-heading">
                     {row}
-                    <Collapsible.Trigger className="scene-variant-toggle group/variants"
+                    <Collapsible.Trigger className="sidebar-row scene-variant-toggle"
                       aria-label={`Variations for ${scene.title}`} title={`Variations for ${scene.title}`}>
-                      <ChevronRight className="group-data-[panel-open]/variants:rotate-90" aria-hidden="true" size={14} />
+                      <ChevronRight className="sidebar-chevron" aria-hidden="true" />
                     </Collapsible.Trigger>
                   </div>
                   <Collapsible.Panel>
-                    <ul className="scene-variants">
+                    <ul className="sidebar-branch">
                       {[{ id: null, label: 'Default' }, ...variants].map(({ id, label }) => {
                         const Icon = id === null ? Image : Copy;
                         return <li key={id === null ? 'default' : `variant:${id}`}>
-                          <Button variant="ghost" size="sm" className="justify-start" onClick={() => onSelect(scene.id, id)}
+                          <Button variant="ghost" size="sm" className="sidebar-row" title={label} onClick={() => onSelect(scene.id, id)}
                             aria-current={sceneSelected && (selectedVariant ?? null) === id ? 'true' : undefined}>
-                            <Icon aria-hidden="true" size={14} /><span className="truncate">{label}</span>
+                            <Icon aria-hidden="true" /><span className="sidebar-label">{label}</span>
                           </Button>
                         </li>;
                       })}

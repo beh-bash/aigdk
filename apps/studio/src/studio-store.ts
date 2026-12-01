@@ -6,6 +6,12 @@ import type { Creation, UploadResult } from './record-creation.tsx';
 import { worldKind } from './content-kinds.ts';
 
 export const workspaceTabs = ['Project', 'Scenes', 'Flow', 'World', 'Story', 'Assets'] as const;
+export const projectSections = {
+  summary: 'Summary',
+  'visual-direction': 'Visual direction',
+  validation: 'Validation',
+} as const;
+export type ProjectSection = keyof typeof projectSections;
 const navigationWidthKey = 'aigdk-studio-navigation-width';
 const recentProjectsKey = 'aigdk-studio-recent-projects';
 export const minNavigationWidth = 176;
@@ -54,6 +60,8 @@ type StudioState = {
   assetSelection?: AssetSelection | undefined;
   assetView: AssetView;
   tab: WorkspaceTab;
+  projectSection: ProjectSection;
+  settingsOpen: boolean;
   toolsOpen: boolean;
   navigationOpen: boolean;
   navigationWidth: number;
@@ -88,6 +96,8 @@ type StudioActions = {
     inspect?: boolean;
   }) => void;
   showView: (tab: WorkspaceTab) => void;
+  showProjectSection: (section: ProjectSection, closeNavigation: boolean) => void;
+  toggleSettings: () => void;
   showTool: (tool: ToolTab) => void;
   prepareDrawing: (showTools: boolean) => void;
   toggleNavigation: () => void;
@@ -144,7 +154,7 @@ export const useStudio = create<StudioState & { actions: StudioActions }>()((set
     return {
       requested: id, target: null, variantId: undefined, assetSelection: undefined, assetView: 'image' as const,
       contentId: undefined, contentKind: get().tab === 'Story' ? 'dialogue' as const : 'location' as const,
-      chatDraft: undefined, reference: undefined, creation: undefined, error: '',
+      chatDraft: undefined, reference: undefined, creation: undefined, projectSection: 'summary' as const, settingsOpen: false, error: '',
     };
   }
 
@@ -159,6 +169,8 @@ export const useStudio = create<StudioState & { actions: StudioActions }>()((set
     contentKind: 'location',
     assetView: initialQuery.has('file') ? 'files' : 'image',
     tab: assetId ? 'Assets' : contentId ? 'World' : 'Scenes',
+    projectSection: 'summary',
+    settingsOpen: false,
     toolTab: 'inspector',
     toolsOpen: window.innerWidth >= 1050,
     navigationOpen: window.innerWidth >= 720,
@@ -258,10 +270,14 @@ export const useStudio = create<StudioState & { actions: StudioActions }>()((set
         });
       },
       showView: (tab) => set(({ contentKind }) => ({
-        tab,
+        tab, settingsOpen: false,
         ...(tab === 'World' && !worldKind(contentKind) && { contentKind: 'location', contentId: undefined }),
         ...(tab === 'Story' && worldKind(contentKind) && { contentKind: 'dialogue', contentId: undefined }),
       })),
+      showProjectSection: (projectSection, closeNavigation) => set({
+        projectSection, ...(closeNavigation && { navigationOpen: false }),
+      }),
+      toggleSettings: () => set(({ settingsOpen }) => ({ settingsOpen: !settingsOpen })),
       showTool: (toolTab) => set({ toolTab, toolsOpen: true }),
       prepareDrawing: (toolsOpen) => set({ tab: 'Scenes', toolTab: 'inspector', toolsOpen }),
       toggleNavigation: () => set(({ navigationOpen }) => ({ navigationOpen: !navigationOpen })),

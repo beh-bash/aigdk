@@ -1,16 +1,26 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { useShallow } from 'zustand/react/shallow';
+import { CaseSensitive, Code, Type } from 'lucide-react';
 import { Monitor, Moon, Settings, Sun } from './studio-icons.tsx';
 import { baseColors, iconLibraries, layouts, modes, styles, themes, useAppearance, type Appearance, type IconLibrary } from './appearance-store.ts';
 import { fonts, loadStudioFont, type StudioFont } from './studio-fonts.ts';
 import { Button } from './button.tsx';
-import { Select, SelectContent, SelectItem, SelectLabel, SelectTrigger, SelectValue } from './select.tsx';
-import { StudioDialog } from './studio-dialog.tsx';
+import { Input } from './form-controls.tsx';
+import { ScrollArea } from './scroll-area.tsx';
+import { Select, SelectContent, SelectGroup, SelectGroupLabel, SelectItem, SelectLabel, SelectTrigger, SelectValue } from './select.tsx';
 
 const modeIcons = { system: Monitor, light: Sun, dark: Moon };
 const fontOptions = Object.keys(fonts) as StudioFont[];
+const fontGroups = ([
+  { id: 'sans', label: 'Sans', Icon: CaseSensitive },
+  { id: 'mono', label: 'Mono', Icon: Code },
+  { id: 'serif', label: 'Serif', Icon: Type },
+] as const).map((category) => ({ ...category, items: fontOptions
+  .filter((font) => fonts[font].category === category.id)
+  .map((font) => ({ value: font, label: fonts[font].label })) }));
+const fontItems = fontGroups.flatMap(({ items }) => items);
 
-function AppearanceEffects() {
+export function AppearanceEffects() {
   const effective = useAppearance(useShallow(({ appearance, preview }) => ({ ...appearance, ...preview })));
   const { mode, baseColor, theme, style, layout, font, fontHeading } = effective;
 
@@ -42,11 +52,14 @@ function AppearanceEffects() {
   return null;
 }
 
-export function AppearanceMenu() {
+export function AppearanceSettings() {
   const appearance = useAppearance((state) => state.appearance);
   const updateAppearance = useAppearance((state) => state.updateAppearance);
   const previewAppearance = useAppearance((state) => state.previewAppearance);
-  const [open, setOpen] = useState(false);
+  const [previewStyle, setPreviewStyle] = useState<Appearance['style']>();
+  const sampleStyle = previewStyle ?? appearance.style;
+
+  useEffect(() => () => previewAppearance(), [previewAppearance]);
 
   function field<K extends keyof Appearance>(name: K) {
     return {
@@ -56,52 +69,93 @@ export function AppearanceMenu() {
     };
   }
 
-  return <>
-    <AppearanceEffects />
-    <StudioDialog open={open} onOpenChange={(value) => {
-      setOpen(value);
-      if (!value) previewAppearance();
-    }} title="Studio settings" className="settings-dialog"
-      trigger={<Button variant="ghost" size="icon" aria-label="Settings" title="Settings"><Settings aria-hidden="true" /></Button>}>
-      <section aria-label="Appearance" className="settings-fields">
-            <Preference label="Style" options={styles} {...field('style')} />
-            <Preference label="Workspace layout" options={layouts} {...field('layout')} />
-            <Preference label="Base color" options={baseColors} {...field('baseColor')}
-              labelFor={(color) => color === 'neutral-oled' ? 'Neutral OLED' : capitalize(color)} />
-            <Preference label="Theme color" options={themes} {...field('theme')} marker={(value) =>
-              <span aria-hidden="true" className="size-3.5 shrink-0 border border-border bg-(--accent)" data-accent-swatch={value} />} />
-            <Preference label="Mode" options={modes} {...field('mode')} marker={(value) => {
-              const Icon = modeIcons[value];
-              return <Icon aria-hidden="true" />;
-            }} />
-            <Preference label="Font" options={fontOptions} labelFor={(font) => fonts[font].label} {...field('font')} />
-            <Preference label="Heading font" options={['inherit', ...fontOptions]} labelFor={(font) =>
-              font === 'inherit' ? 'Inherit' : fonts[font].label} {...field('fontHeading')} />
-            <Preference label="Icon library" options={Object.keys(iconLibraries) as IconLibrary[]}
-              labelFor={(iconLibrary) => iconLibraries[iconLibrary]} {...field('iconLibrary')} />
-      </section>
-    </StudioDialog>
-  </>;
+  return <ScrollArea className="view-scroll" horizontal={false} viewport={{ 'aria-label': 'Appearance settings' }}>
+    <div className="appearance-settings view-scroll-content">
+      <h1 className="text-lg font-semibold">Appearance</h1>
+      <div className="appearance-settings-body">
+        <div className="settings-fields">
+          <Preference label="Style" options={styles} {...field('style')} onPreview={setPreviewStyle} />
+          <Preference label="Workspace layout" options={layouts} value={appearance.layout}
+            onChange={(layout) => updateAppearance({ layout })} />
+          <Preference label="Base color" options={baseColors} {...field('baseColor')}
+            labelFor={(color) => color === 'neutral-oled' ? 'Neutral OLED' : capitalize(color)} />
+          <Preference label="Theme color" options={themes} {...field('theme')} marker={(value) =>
+            <span aria-hidden="true" className="size-3.5 shrink-0 border border-border bg-(--accent)" data-accent-swatch={value} />} />
+          <Preference label="Mode" options={modes} {...field('mode')} marker={(value) => {
+            const Icon = modeIcons[value];
+            return <Icon aria-hidden="true" />;
+          }} />
+          <FontPreference label="Font" value={appearance.font} onChange={(font) => updateAppearance({ font })} />
+          <FontPreference label="Heading font" value={appearance.fontHeading} allowInherit
+            onChange={(fontHeading) => updateAppearance({ fontHeading })} />
+          <Preference label="Icon library" options={Object.keys(iconLibraries) as IconLibrary[]}
+            labelFor={(iconLibrary) => iconLibraries[iconLibrary]} {...field('iconLibrary')} />
+        </div>
+        <section className="appearance-preview" aria-label="Studio preview">
+          <div className="flex items-center justify-between gap-3">
+            <h2 className="font-medium">Preview</h2>
+            <span className="text-xs text-muted-foreground">{capitalize(sampleStyle)}</span>
+          </div>
+          <div inert data-studio-style={sampleStyle} className="appearance-preview-controls grid gap-3 p-3">
+            <span className="font-medium">New scene</span>
+            <Input value="Scene title" readOnly />
+            <div className="flex flex-wrap gap-2">
+              <Button><Settings aria-hidden="true" />Create scene</Button>
+              <Button variant="outline">Cancel</Button>
+            </div>
+          </div>
+        </section>
+      </div>
+    </div>
+  </ScrollArea>;
 }
 
 function Preference<T extends string>({ label, value, options, labelFor = capitalize, onChange, onPreview, marker }: {
   label: string; value: T; options: readonly T[]; labelFor?: (option: T) => string;
-  onChange: (value: T) => void; onPreview: (value?: T) => void; marker?: (option: T) => ReactNode;
+  onChange: (value: T) => void; onPreview?: (value?: T) => void; marker?: (option: T) => ReactNode;
 }) {
   const items = options.map((option) => ({ value: option, label: labelFor(option) }));
   return <div className="grid gap-1.5">
     <Select items={items} value={value} onValueChange={(option) => { if (option !== null) onChange(option); }}
-      onOpenChange={(isOpen) => { if (!isOpen) onPreview(); }}>
+      onOpenChange={(isOpen) => { if (!isOpen) onPreview?.(); }}>
       <SelectLabel className="text-sm leading-none font-medium">{label}</SelectLabel>
       <SelectTrigger className="w-full">
         <SelectValue className="flex flex-1 items-center gap-2 text-left">{marker?.(value)}{labelFor(value)}</SelectValue>
       </SelectTrigger>
-      <SelectContent onPointerLeave={() => onPreview()}>
+      <SelectContent onPointerLeave={() => onPreview?.()}>
         {items.map(({ value: option, label }) => <SelectItem value={option} key={option}
-          onPointerEnter={(event) => { if (event.pointerType !== 'touch') onPreview(option); }}
-          onFocus={() => onPreview(option)}>
+          onPointerEnter={(event) => { if (event.pointerType !== 'touch') onPreview?.(option); }}
+          onFocus={() => onPreview?.(option)}>
           {marker?.(option)}{label}
         </SelectItem>)}
+      </SelectContent>
+    </Select>
+  </div>;
+}
+
+function FontPreference({ label, value, onChange, allowInherit }: {
+  label: string;
+} & ({ allowInherit?: false; value: StudioFont; onChange: (font: StudioFont) => void }
+  | { allowInherit: true; value: Appearance['fontHeading']; onChange: (font: Appearance['fontHeading']) => void })) {
+  return <div className="grid min-w-0 gap-1.5">
+    <Select<Appearance['fontHeading']> items={allowInherit ? [{ value: 'inherit', label: 'Inherit' }, ...fontItems] : fontItems} value={value}
+      onOpenChange={(open) => { if (open) fontOptions.forEach(loadStudioFont); }}
+      onValueChange={(font) => {
+        if (font === 'inherit') { if (allowInherit) onChange(font); }
+        else if (font) onChange(font);
+      }}>
+      <SelectLabel className="text-sm leading-none font-medium">{label}</SelectLabel>
+      <SelectTrigger className="w-full min-w-0"><SelectValue className="truncate" /></SelectTrigger>
+      <SelectContent>
+        {allowInherit && <SelectItem value="inherit">Inherit</SelectItem>}
+        {fontGroups.map(({ id, label, Icon, items }) => <SelectGroup key={id}>
+          <SelectGroupLabel className="px-2 py-1 text-xs text-muted-foreground">{label}</SelectGroupLabel>
+          {items.map(({ value, label }) =>
+            <SelectItem key={value} value={value} title={label}>
+              <span className="min-w-0 flex-1 truncate" style={{ fontFamily: fonts[value].family }}>{label}</span>
+              <Icon className="text-muted-foreground" aria-hidden="true" />
+            </SelectItem>)}
+        </SelectGroup>)}
       </SelectContent>
     </Select>
   </div>;

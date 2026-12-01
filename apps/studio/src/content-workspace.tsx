@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ChevronRight, Plus, Save } from './studio-icons.tsx';
+import { ChevronRight, Folder, Plus, Save } from './studio-icons.tsx';
 import { contentRecord } from '@aigdk/schemas';
 import type { ContentCatalog, ContentRecord, RecordLink, SceneManifest } from '@aigdk/schemas';
 import { Button } from './button.tsx';
@@ -17,18 +17,18 @@ export function ContentNavigator({ game, world, kind, selected, pickKind, pick }
   pickKind: (kind: Kind) => void; pick: (record: ContentRecord) => void;
 }) {
   const categories = world ? worldKinds : storyKinds;
-  return <nav className="scene-navigator content-navigator" aria-label={world ? 'World records' : 'Story records'}>
+  return <nav className="sidebar-navigator" aria-label={world ? 'World records' : 'Story records'}>
     <ul>{categories.map((category) => {
       const entries = game.catalog?.filter((record) => record.kind === category) ?? [];
       return <li key={category}>
-        <Button variant="ghost" size="sm" className="scene-group justify-start" aria-expanded={category === kind} onClick={() => pickKind(category)}>
-          <ChevronRight size={14} aria-hidden="true" className="content-chevron" />
-          <span>{contentLabels[category]}</span>
-          <small>{entries.length}</small>
+        <Button variant="ghost" size="sm" className="sidebar-row sidebar-group" aria-expanded={category === kind} onClick={() => pickKind(category)}>
+          <ChevronRight aria-hidden="true" className="sidebar-chevron" /><Folder aria-hidden="true" />
+          <span className="sidebar-label" title={contentLabels[category]}>{contentLabels[category]}</span>
+          <span className="sidebar-count">{entries.length}</span>
         </Button>
-        {kind === category && entries.length > 0 && <ul className="scene-entries">{entries.map((record) => <li key={record.id}>
-          <Button variant="ghost" size="sm" className="justify-start" aria-current={selected === record.id ? 'true' : undefined}
-            onClick={() => pick(record)}><span className="truncate">{record.title}</span></Button>
+        {kind === category && entries.length > 0 && <ul className="sidebar-branch">{entries.map((record) => <li key={record.id}>
+          <Button variant="ghost" size="sm" className="sidebar-row" title={record.title} aria-current={selected === record.id ? 'true' : undefined}
+            onClick={() => pick(record)}><span className="sidebar-label">{record.title}</span></Button>
         </li>)}</ul>}
       </li>;
     })}</ul>

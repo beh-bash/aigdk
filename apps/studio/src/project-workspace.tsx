@@ -1,20 +1,33 @@
-import { Tabs } from '@base-ui/react/tabs';
-import { Check, TriangleAlert } from './studio-icons.tsx';
-import { buttonVariants } from './button.tsx';
+import { BookOpen, Check, Palette, TriangleAlert } from './studio-icons.tsx';
+import { Button, buttonVariants } from './button.tsx';
 import { ScrollArea } from './scroll-area.tsx';
 import { Badge } from './studio-feedback.tsx';
-import { recordHref } from './studio-store.ts';
+import { projectSections, recordHref, type ProjectSection } from './studio-store.ts';
 import type { GameInspection } from './contracts.ts';
 import { ProjectVisualDirection } from './visual-direction.tsx';
 
-export function ProjectWorkspace({ game }: { game: GameInspection }) {
-  return <Tabs.Root defaultValue="summary" className="project-workspace">
-    <Tabs.List className="tool-tabs flex-wrap" aria-label="Project views">
-      <Tabs.Tab value="summary">Summary</Tabs.Tab>
-      <Tabs.Tab value="visual-direction">Visual direction</Tabs.Tab>
-      <Tabs.Tab value="validation">Validation</Tabs.Tab>
-    </Tabs.List>
-    <Tabs.Panel value="summary" className="min-h-0">
+const sectionIcons = { summary: BookOpen, 'visual-direction': Palette, validation: Check };
+
+export function ProjectNavigator({ selected, onSelect }: {
+  selected: ProjectSection;
+  onSelect: (section: ProjectSection) => void;
+}) {
+  return <nav className="sidebar-navigator" aria-label="Project sections">
+    <ul>
+      {(Object.keys(projectSections) as ProjectSection[]).map((section) => {
+        const Icon = sectionIcons[section];
+        return <li key={section}>
+          <Button variant="ghost" size="sm" className="sidebar-row" aria-current={selected === section ? 'page' : undefined}
+            onClick={() => onSelect(section)}><Icon aria-hidden="true" /><span className="sidebar-label">{projectSections[section]}</span></Button>
+        </li>;
+      })}
+    </ul>
+  </nav>;
+}
+
+export function ProjectWorkspace({ game, section }: { game: GameInspection; section: ProjectSection }) {
+  return <div className="project-workspace">
+    {section === 'summary' && (
       <ScrollArea className="view-scroll" horizontal={false}>
         <div className="view-scroll-content">
           <header className="game-heading"><h2>{game.title}</h2></header>
@@ -28,20 +41,20 @@ export function ProjectWorkspace({ game }: { game: GameInspection }) {
           </dl>
         </div>
       </ScrollArea>
-    </Tabs.Panel>
-    <Tabs.Panel value="visual-direction" className="min-h-0" keepMounted>
+    )}
+    <div className="h-full" hidden={section !== 'visual-direction'}>
       <ScrollArea className="view-scroll" horizontal={false}>
         <div className="view-scroll-content"><ProjectVisualDirection gameId={game.id} /></div>
       </ScrollArea>
-    </Tabs.Panel>
-    <Tabs.Panel value="validation" className="min-h-0">
+    </div>
+    {section === 'validation' && (
       <ScrollArea className="view-scroll" horizontal={false}>
         <section className="view-scroll-content" aria-label="Project validation">
           <Validation game={game} />
         </section>
       </ScrollArea>
-    </Tabs.Panel>
-  </Tabs.Root>;
+    )}
+  </div>;
 }
 
 function Validation({ game }: { game: GameInspection }) {

@@ -1,6 +1,6 @@
 import { Collapsible } from '@base-ui/react/collapsible';
 import { Tabs } from '@base-ui/react/tabs';
-import { ChevronDown, FileAudio, FileImage, Folder } from './studio-icons.tsx';
+import { ChevronRight, FileAudio, FileImage, Folder } from './studio-icons.tsx';
 import { Button } from './button.tsx';
 import type { GameInspection } from './contracts.ts';
 import type { AssetView } from './studio-store.ts';
@@ -46,14 +46,14 @@ function AssetEntries({ entries, parent, selected, choose }: {
   selected: AssetSelection | undefined;
   choose: (selection: AssetSelection) => void;
 }) {
-  return <ul className="asset-entries">
+  return <ul className={parent ? 'sidebar-branch' : undefined}>
     {[...entries.folders.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([name, folder]) => {
       const path = parent ? `${parent}/${name}` : name;
       return <li key={name}>
         <Collapsible.Root defaultOpen={!parent || path.startsWith('src') || !!selected?.path?.startsWith(`${path}/`)}>
-          <Collapsible.Trigger className="scene-group">
-            <ChevronDown className="group-chevron" size={13} aria-hidden="true" />
-            <Folder size={14} aria-hidden="true" /><span>{name}</span>
+          <Collapsible.Trigger className="sidebar-row sidebar-group" title={name}>
+            <ChevronRight className="sidebar-chevron" aria-hidden="true" />
+            <Folder aria-hidden="true" /><span className="sidebar-label">{name}</span>
           </Collapsible.Trigger>
           <Collapsible.Panel><AssetEntries entries={folder} parent={path} selected={selected} choose={choose} /></Collapsible.Panel>
         </Collapsible.Root>
@@ -62,9 +62,9 @@ function AssetEntries({ entries, parent, selected, choose }: {
     {[...entries.files].sort((a, b) => a.name.localeCompare(b.name)).map(({ id, name, path, kind }) => {
       const Icon = kind === 'image' ? FileImage : FileAudio;
       return <li key={`${id}/${path ?? ''}`}>
-        <Button variant="ghost" size="sm" className="asset-file" title={path ?? name}
+        <Button variant="ghost" size="sm" className="sidebar-row" title={path ?? name}
           aria-current={selected?.id === id && selected.path === path ? 'true' : undefined}
-          onClick={() => choose({ id, path })}><Icon size={14} aria-hidden="true" /><span>{name}</span></Button>
+          onClick={() => choose({ id, path })}><Icon aria-hidden="true" /><span className="sidebar-label">{name}</span></Button>
       </li>;
     })}
   </ul>;
@@ -81,7 +81,7 @@ export function AssetNavigator({ assets, selected, choose, view, selectView }: {
   view: AssetView;
   selectView: (view: AssetView) => void;
 }) {
-  return <nav className="scene-navigator asset-navigator" aria-label="Asset browser">
+  return <nav className="sidebar-navigator" aria-label="Asset browser">
     <Tabs.Root value={view} onValueChange={(value) => {
       if (value === 'image' || value === 'audio' || value === 'files') selectView(value);
     }}>
@@ -94,10 +94,10 @@ export function AssetNavigator({ assets, selected, choose, view, selectView }: {
         const filtered = assets.filter((asset) => asset.kind === kind).sort((a, b) => assetTitle(a).localeCompare(assetTitle(b)));
         const Icon = kind === 'image' ? FileImage : FileAudio;
         return <Tabs.Panel value={kind} key={kind}>
-          {filtered.length ? <ul className="asset-entries">{filtered.map((asset) => <li key={asset.id}>
-            <Button variant="ghost" size="sm" className="asset-file" title={asset.id}
+          {filtered.length ? <ul>{filtered.map((asset) => <li key={asset.id}>
+            <Button variant="ghost" size="sm" className="sidebar-row" title={assetTitle(asset)}
               aria-current={selected?.id === asset.id ? 'true' : undefined}
-              onClick={() => choose({ id: asset.id })}><Icon size={14} aria-hidden="true" /><span>{assetTitle(asset)}</span></Button>
+              onClick={() => choose({ id: asset.id })}><Icon aria-hidden="true" /><span className="sidebar-label">{assetTitle(asset)}</span></Button>
           </li>)}</ul> : <p className="rail-empty notice">{kind === 'image' ? 'No images yet.' : 'No audio yet.'}</p>}
         </Tabs.Panel>;
       })}

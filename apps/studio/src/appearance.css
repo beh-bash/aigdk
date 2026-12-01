@@ -161,49 +161,53 @@
   --accent: light-dark(oklch(55.4% 0.135 66.442), oklch(85.2% 0.199 91.936));
   --accent-text: light-dark(#fff, oklch(28.6% 0.066 53.813));
 }
-:root[data-studio-style="vega"] {
+:where([data-studio-style]) {
+  --control-tracking: normal;
+  --control-case: none;
+}
+:is(:root, .appearance-preview-controls)[data-studio-style="vega"] {
   --radius-ui: .45rem;
   --radius-surface: .625rem;
   --control-height: 2.25rem;
   --control-padding: .625rem;
   --control-font: .875rem;
 }
-:root[data-studio-style="nova"] {
+:is(:root, .appearance-preview-controls)[data-studio-style="nova"] {
   --radius-ui: .625rem;
   --radius-surface: .85rem;
   --control-height: 2rem;
   --control-padding: .625rem;
   --control-font: .875rem;
 }
-:root[data-studio-style="maia"] {
+:is(:root, .appearance-preview-controls)[data-studio-style="maia"] {
   --radius-ui: 1rem;
   --radius-surface: 1rem;
   --control-height: 2.25rem;
   --control-padding: .75rem;
   --control-font: .875rem;
 }
-:root[data-studio-style="lyra"] {
+:is(:root, .appearance-preview-controls)[data-studio-style="lyra"] {
   --radius-ui: 0;
   --radius-surface: 0px;
   --control-height: 2rem;
   --control-padding: .625rem;
   --control-font: .75rem;
 }
-:root[data-studio-style="mira"] {
+:is(:root, .appearance-preview-controls)[data-studio-style="mira"] {
   --radius-ui: .35rem;
   --radius-surface: .5rem;
   --control-height: 1.75rem;
   --control-padding: .5rem;
   --control-font: .75rem;
 }
-:root[data-studio-style="luma"] {
+:is(:root, .appearance-preview-controls)[data-studio-style="luma"] {
   --radius-ui: 1.125rem;
   --radius-surface: .75rem;
   --control-height: 2.25rem;
   --control-padding: .75rem;
   --control-font: .875rem;
 }
-:root[data-studio-style="sera"] {
+:is(:root, .appearance-preview-controls)[data-studio-style="sera"] {
   --radius-ui: 0;
   --radius-surface: 0px;
   --control-height: 2.5rem;
@@ -212,7 +216,7 @@
   --control-tracking: .075em;
   --control-case: uppercase;
 }
-:root[data-studio-style="rhea"] {
+:is(:root, .appearance-preview-controls)[data-studio-style="rhea"] {
   --radius-ui: .85rem;
   --radius-surface: .9rem;
   --control-height: 2rem;
