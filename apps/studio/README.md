@@ -26,6 +26,8 @@ Use **Inspector** to edit the selected scene’s title, summary, group, and asse
 
 **Scenes** and **Flow** share one sidebar. Expanded groups and the selected scene or variant carry across both views. In **Flow**, choosing a scene or variant in the sidebar centers its scene node and keeps the graph open. Click a node to inspect it, or double-click it to open its canvas. Use **Add scene** in Flow or the sidebar to create a scene. Click the zoom percentage to reset to 100%, or use **Fit flow** to frame the graph. Drag a scene or hotspot’s connector to the destination scene to save a link. Game code decides when the player can follow the links. **Project → Validation** includes links to affected records.
 
+Flow remembers each project's pan and zoom while Studio is open. If you choose a different scene in another view, Flow centers that scene when you return and keeps your zoom. Switching variants within the same scene keeps the camera position.
+
 In **Assets**, use **Images** and **Audio** to browse one entry per asset, or **Files** to see the registered paths. Selecting an image opens its canvas. Use **Inspector** to switch between original and game-ready versions, compare file sizes, or change the delivery policy.
 
 Use **New asset** or **Add scene** to create a record before it has media. Attach the original from the asset view or scene Inspector, or choose **Create and draft in Codex** to prepare a request in the current conversation. DevKit prepares browser media from the same record for playtest and export.

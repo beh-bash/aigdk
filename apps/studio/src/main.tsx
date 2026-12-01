@@ -17,7 +17,7 @@ import { ContentNavigator, ContentWorkspace, sceneRecordLinks } from './content-
 import { HotspotEditor } from './hotspot-editor.tsx';
 import { IconButton } from './icon-button.tsx';
 import { NavigationResizer } from './navigation-resizer.tsx';
-import type { SceneGraphHandle } from './scene-graph.tsx';
+import type { FlowCamera, SceneGraphHandle } from './scene-graph.tsx';
 import { SceneInspector } from './scene-inspector.tsx';
 import { SceneNavigator } from './scene-navigator.tsx';
 import { ScrollArea } from './scroll-area.tsx';
@@ -52,6 +52,7 @@ function Studio() {
     reference: state.reference, playError: state.playError, refresh: state.refresh, projectSection: state.projectSection, actions: state.actions,
   })));
   const [inspectorTarget, setInspectorTarget] = useState<HTMLDivElement | null>(null);
+  const [flowCameras] = useState(() => new Map<string, FlowCamera>());
   const sceneGraph = useRef<SceneGraphHandle>(null);
 
   useEffect(() => {
@@ -265,7 +266,7 @@ function Studio() {
                     </div>
                     {tab === 'Flow' && (
                       <Suspense fallback={<p className="notice">Loading scene flow…</p>}>
-                        <SceneGraph ref={sceneGraph} gameId={game.id} scenes={game.scenes} selected={scene?.id}
+                        <SceneGraph key={game.id} ref={sceneGraph} gameId={game.id} cameras={flowCameras} scenes={game.scenes} selected={scene?.id}
                           choose={(sceneId, hotspot) => actions.chooseScene(game.id, sceneId, { hotspot, inspect: true })}
                           openCanvas={(sceneId) => actions.chooseScene(game.id, sceneId, { openCanvas: true })}
                           onSave={(scenes) => actions.acceptScenes(game.id, scenes)} addScene={() => actions.setCreation('scene')} />
