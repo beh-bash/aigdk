@@ -98,7 +98,7 @@ function Studio() {
   const projectTitle = game?.title ?? snapshot?.games.find(({ id }) => id === pickerValue)?.title;
   const breadcrumbs = settingsOpen ? ['Settings', 'Appearance'] : projectTitle ? [projectTitle, tab] : ['AIGDK Studio'];
   if (!settingsOpen && projectTitle && tab === 'Project') breadcrumbs.push(projectSections[projectSection]);
-  if (!settingsOpen && tab === 'Scenes' && scene) {
+  if (!settingsOpen && sceneTools && scene) {
     breadcrumbs.push(scene.title);
     if (sceneVariant) breadcrumbs.push(sceneVariant.label);
     if (hotspotLabel) breadcrumbs.push(hotspotLabel);
@@ -191,18 +191,14 @@ function Studio() {
             <AssetNavigator key={game.id} assets={game.assets} selected={asset && { id: asset.id, path: assetPath }} choose={chooseAsset}
               view={assetView} selectView={(view) => actions.showAssetView(game.id, view)} />
           </>}</Tabs.Panel>
-          {(['Scenes', 'Flow'] as const).map((view) => <Tabs.Panel value={view} key={view}>{navigationOpen && game?.scenes && <>
+          {sceneTools && <Tabs.Panel value={tab}>{game?.scenes && <>
             <div className="navigator-actions"><Button variant="outline" onClick={() => actions.setCreation('scene')}><Plus aria-hidden="true" />Add scene</Button></div>
-            <SceneNavigator key={game.id} scenes={game.scenes} selected={scene?.id} showVariants={view === 'Scenes'}
+            <SceneNavigator key={game.id} scenes={game.scenes} selected={scene?.id}
               selectedVariant={sceneVariant?.id} onSelect={(id, variant) => {
-                if (view === 'Flow') {
-                  actions.chooseScene(game.id, id);
-                  sceneGraph.current?.centerScene(id);
-                } else {
-                  actions.chooseScene(game.id, id, { ...(variant !== undefined && { variant }), hotspot: scene?.id === id ? hotspotId : undefined });
-                }
+                actions.chooseScene(game.id, id, { ...(variant !== undefined && { variant }), hotspot: scene?.id === id ? hotspotId : undefined });
+                if (tab === 'Flow') sceneGraph.current?.centerScene(id);
               }} />
-          </>}</Tabs.Panel>)}
+          </>}</Tabs.Panel>}
           </ScrollArea>
           </aside>
         </Tabs.Root>
