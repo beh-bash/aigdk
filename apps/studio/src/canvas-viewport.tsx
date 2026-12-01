@@ -1,15 +1,19 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { ScrollArea } from './scroll-area.tsx';
 
 export function useCanvasZoom(width: number, height: number, enabled = true) {
   const shell = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState({ width: 0, height: 0 });
   const [manualZoom, setManualZoom] = useState<number>();
-  const zoom = manualZoom ?? (Math.min(size.width / width, size.height / height, 4) || 1);
+  const ready = size.width > 0 && size.height > 0;
+  const zoom = manualZoom ?? (ready ? Math.min(size.width / width, size.height / height, 4) : 1);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const element = shell.current;
     if (!enabled || !element) return;
+    if (element.clientWidth && element.clientHeight) {
+      setSize({ width: element.clientWidth, height: element.clientHeight });
+    }
     const observer = new ResizeObserver(([entry]) => {
       if (entry?.contentRect.width && entry.contentRect.height) setSize({
         width: entry.contentRect.width, height: entry.contentRect.height,
@@ -20,7 +24,7 @@ export function useCanvasZoom(width: number, height: number, enabled = true) {
   }, [enabled]);
 
   return {
-    shell, zoom,
+    shell, zoom, ready,
     zoomOut: () => setManualZoom(Math.max(.05, zoom / 1.25)),
     zoomIn: () => setManualZoom(Math.min(4, zoom * 1.25)),
     reset: () => setManualZoom(1),

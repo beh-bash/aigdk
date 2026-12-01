@@ -22,3 +22,7 @@ export function Badge({ className, variant = 'secondary', ...props }: ComponentP
 export function Spinner() {
   return <LoaderCircle className="size-4 motion-safe:animate-spin" aria-hidden="true" />;
 }
+
+export function FlowLoading() {
+  return <div className="flow-loading" role="status"><Spinner />Loading scene flow…</div>;
+}

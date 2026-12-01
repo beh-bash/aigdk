@@ -3,10 +3,9 @@ import type { SceneManifest } from '@aigdk/schemas';
 import { ChevronRight, Copy, Folder, Image } from './studio-icons.tsx';
 import { Button } from './button.tsx';
 
-export function SceneNavigator({ scenes, selected, showVariants, selectedVariant, onSelect }: {
+export function SceneNavigator({ scenes, selected, selectedVariant, onSelect }: {
   scenes: SceneManifest;
   selected: string | undefined;
-  showVariants: boolean;
   selectedVariant: string | undefined;
   onSelect: (id: string, variant?: string | null) => void;
 }) {
@@ -30,7 +29,7 @@ export function SceneNavigator({ scenes, selected, showVariants, selectedVariant
           <Collapsible.Panel data-slot="collapsible-content">
             <ul className="sidebar-branch">
               {records.map((scene) => {
-                const variants = showVariants ? scene.variants : undefined;
+                const variants = scene.variants;
                 const sceneSelected = selected === scene.id;
                 const row = <Button variant="ghost" size="sm" className="sidebar-row" title={scene.title} onClick={() => onSelect(scene.id)}
                   aria-current={sceneSelected && !variants?.length ? 'true' : undefined}>

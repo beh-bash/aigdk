@@ -579,7 +579,17 @@ button.polygon-vertex { cursor: move; }
   min-height: 0;
   overflow: hidden;
   font-family: var(--font-chrome);
+  background: var(--panel);
 }
+.flow-loading {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: .5rem;
+  background: var(--panel);
+  color: var(--muted);
+}
+.scene-graph > .flow-loading { position: absolute; inset: 0; z-index: 3; }
 .scene-graph:fullscreen { width: 100%; height: 100%; }
 .scene-graph .react-flow {
   --xy-background-color: var(--panel);

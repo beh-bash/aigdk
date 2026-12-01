@@ -17,7 +17,7 @@ import { ContentNavigator, ContentWorkspace, sceneRecordLinks } from './content-
 import { HotspotEditor } from './hotspot-editor.tsx';
 import { IconButton } from './icon-button.tsx';
 import { NavigationResizer } from './navigation-resizer.tsx';
-import type { SceneGraphHandle } from './scene-graph.tsx';
+import type { FlowCamera, SceneGraphHandle } from './scene-graph.tsx';
 import { SceneInspector } from './scene-inspector.tsx';
 import { SceneNavigator } from './scene-navigator.tsx';
 import { ScrollArea } from './scroll-area.tsx';
@@ -25,7 +25,7 @@ import { AttachFile, CreateRecord, type Creation, type UploadResult } from './re
 import { StudioChat } from './studio-chat.tsx';
 import { ProjectNavigator, ProjectWorkspace } from './project-workspace.tsx';
 import { ProjectsDialog } from './projects-dialog.tsx';
-import { ErrorAlert, Spinner } from './studio-feedback.tsx';
+import { ErrorAlert, FlowLoading, Spinner } from './studio-feedback.tsx';
 import { studioPost } from './studio-api.ts';
 import { projectSections, recordHref, useStudio, workspaceTabs } from './studio-store.ts';
 import { ViewportControls } from './viewport-controls.tsx';
@@ -36,7 +36,8 @@ import './styles.css';
 
 const viewIcons = { Project: Box, Assets: MediaLibrary, Scenes: LayoutPanelLeft, Flow: GitFork, World: Globe, Story: BookOpen };
 const sidebarToggleClass = 'aria-expanded:bg-transparent aria-expanded:hover:bg-muted';
-const SceneGraph = lazy(() => import('./scene-graph.tsx').then(({ SceneGraph }) => ({ default: SceneGraph })));
+const loadSceneGraph = () => import('./scene-graph.tsx');
+const SceneGraph = lazy(() => loadSceneGraph().then(({ SceneGraph }) => ({ default: SceneGraph })));
 type Asset = NonNullable<GameInspection['assets']>[number];
 
 function Studio() {
@@ -52,6 +53,7 @@ function Studio() {
     reference: state.reference, playError: state.playError, refresh: state.refresh, projectSection: state.projectSection, actions: state.actions,
   })));
   const [inspectorTarget, setInspectorTarget] = useState<HTMLDivElement | null>(null);
+  const [flowCameras] = useState(() => new Map<string, FlowCamera>());
   const sceneGraph = useRef<SceneGraphHandle>(null);
 
   useEffect(() => {
@@ -83,6 +85,11 @@ function Studio() {
   const canShowNavigation = settingsOpen || !!selected;
   const pickerValue = snapshot?.games.some((game) => game.id === requested) ? requested : selected?.id ?? '';
   const game = pickerValue === selected?.id ? selected : null;
+  const hasScenes = !!game?.scenes;
+  useEffect(() => {
+    // Start loading once a project can open Flow. Lazy still owns rendering and errors.
+    if (hasScenes) void loadSceneGraph().catch(() => undefined);
+  }, [hasScenes]);
   const content = game?.catalog?.find(({ id }) => id === contentId);
   const catalogView = tab === 'World' || tab === 'Story';
   const sceneTools = tab === 'Scenes' || tab === 'Flow';
@@ -98,7 +105,7 @@ function Studio() {
   const projectTitle = game?.title ?? snapshot?.games.find(({ id }) => id === pickerValue)?.title;
   const breadcrumbs = settingsOpen ? ['Settings', 'Appearance'] : projectTitle ? [projectTitle, tab] : ['AIGDK Studio'];
   if (!settingsOpen && projectTitle && tab === 'Project') breadcrumbs.push(projectSections[projectSection]);
-  if (!settingsOpen && tab === 'Scenes' && scene) {
+  if (!settingsOpen && sceneTools && scene) {
     breadcrumbs.push(scene.title);
     if (sceneVariant) breadcrumbs.push(sceneVariant.label);
     if (hotspotLabel) breadcrumbs.push(hotspotLabel);
@@ -191,18 +198,14 @@ function Studio() {
             <AssetNavigator key={game.id} assets={game.assets} selected={asset && { id: asset.id, path: assetPath }} choose={chooseAsset}
               view={assetView} selectView={(view) => actions.showAssetView(game.id, view)} />
           </>}</Tabs.Panel>
-          {(['Scenes', 'Flow'] as const).map((view) => <Tabs.Panel value={view} key={view}>{navigationOpen && game?.scenes && <>
+          {sceneTools && <Tabs.Panel value={tab}>{game?.scenes && <>
             <div className="navigator-actions"><Button variant="outline" onClick={() => actions.setCreation('scene')}><Plus aria-hidden="true" />Add scene</Button></div>
-            <SceneNavigator key={game.id} scenes={game.scenes} selected={scene?.id} showVariants={view === 'Scenes'}
+            <SceneNavigator key={game.id} scenes={game.scenes} selected={scene?.id}
               selectedVariant={sceneVariant?.id} onSelect={(id, variant) => {
-                if (view === 'Flow') {
-                  actions.chooseScene(game.id, id);
-                  sceneGraph.current?.centerScene(id);
-                } else {
-                  actions.chooseScene(game.id, id, { ...(variant !== undefined && { variant }), hotspot: scene?.id === id ? hotspotId : undefined });
-                }
+                actions.chooseScene(game.id, id, { ...(variant !== undefined && { variant }), hotspot: scene?.id === id ? hotspotId : undefined });
+                if (tab === 'Flow') sceneGraph.current?.centerScene(id);
               }} />
-          </>}</Tabs.Panel>)}
+          </>}</Tabs.Panel>}
           </ScrollArea>
           </aside>
         </Tabs.Root>
@@ -268,8 +271,8 @@ function Studio() {
                         : <p className="notice">Add a scene to open its canvas.</p>}
                     </div>
                     {tab === 'Flow' && (
-                      <Suspense fallback={<p className="notice">Loading scene flow…</p>}>
-                        <SceneGraph ref={sceneGraph} gameId={game.id} scenes={game.scenes} selected={scene?.id}
+                      <Suspense fallback={<FlowLoading />}>
+                        <SceneGraph key={game.id} ref={sceneGraph} gameId={game.id} cameras={flowCameras} scenes={game.scenes} selected={scene?.id}
                           choose={(sceneId, hotspot) => actions.chooseScene(game.id, sceneId, { hotspot, inspect: true })}
                           openCanvas={(sceneId) => actions.chooseScene(game.id, sceneId, { openCanvas: true })}
                           onSave={(scenes) => actions.acceptScenes(game.id, scenes)} addScene={() => actions.setCreation('scene')} />
@@ -429,12 +432,13 @@ function assetPreviewUrl(gameId: string, assetId: string, refresh: number, path:
 function ImageAssetCanvas({ title, src }: { title: string; src: string }) {
   const [imageSize, setImageSize] = useState<{ width: number; height: number }>();
   const [failed, setFailed] = useState(false);
-  const { shell, zoom, ...zoomActions } = useCanvasZoom(imageSize?.width || 1, imageSize?.height || 1, !!imageSize);
+  const { shell, zoom, ready, ...zoomActions } = useCanvasZoom(imageSize?.width || 1, imageSize?.height || 1, !!imageSize);
   return <div ref={shell} className="scene-stage-shell" data-drawing="false">
     <h2 className="floating-scene-name">{title}</h2>
     <CanvasViewport label="Image asset canvas">
       {failed ? <p className="notice">Preview unavailable for this file.</p> :
-        <img src={src} alt={title} draggable={false} style={{ width: Math.max(1, (imageSize?.width ?? 1) * zoom) }}
+        <img src={src} alt={title} draggable={false} style={{ width: Math.max(1, (imageSize?.width ?? 1) * zoom),
+          visibility: ready && imageSize ? undefined : 'hidden' }}
           onLoad={({ currentTarget }) => setImageSize({ width: currentTarget.naturalWidth, height: currentTarget.naturalHeight })}
           onError={() => setFailed(true)} />}
     </CanvasViewport>

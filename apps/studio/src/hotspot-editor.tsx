@@ -55,6 +55,7 @@ export function HotspotEditor({ game, scene, variant, selected, choose, onSave, 
   const [pending, setPending] = useState(false);
   const [notice, setNotice] = useState<{ text: string; error?: boolean }>();
   const [loadedImage, setLoadedImage] = useState<{ id: string; aspect: number }>();
+  const [failedImage, setFailedImage] = useState<string>();
   const start = useRef<{ point: Point; pointer: number } | null>(null);
   const vertexDrag = useRef<number | null>(null);
   const canvas = useRef<HTMLDivElement>(null);
@@ -64,7 +65,7 @@ export function HotspotEditor({ game, scene, variant, selected, choose, onSave, 
     .find((asset) => asset?.kind === 'image' && (asset.runtime || asset.delivery));
   const imageLoaded = !!image && loadedImage?.id === image.id;
   const nativeWidth = 1080 * (imageLoaded ? loadedImage.aspect : 16 / 9);
-  const { shell, zoom, ...zoomActions } = useCanvasZoom(nativeWidth, 1080, !!image);
+  const { shell, zoom, ready, ...zoomActions } = useCanvasZoom(nativeWidth, 1080, !!image);
   const bounds = outline ?? draft?.next.bounds;
 
   function startDrawing(shape: 'rectangle' | 'polygon') {
@@ -145,8 +146,9 @@ export function HotspotEditor({ game, scene, variant, selected, choose, onSave, 
             <Button variant="outline" onClick={() => { setDraw(undefined); setVertices([]); showInspector(); }}>Stop drawing</Button>
           </div>}
         <CanvasViewport label="Scene canvas" drawing={!!draw}>
+        {failedImage === image.id && <p className="notice" role="status">Scene artwork could not be loaded.</p>}
         <div ref={canvas} className="scene-canvas" data-drawing={!!draw}
-        style={{ width: Math.max(1, nativeWidth * zoom) }}
+        style={{ width: Math.max(1, nativeWidth * zoom), visibility: ready && imageLoaded ? undefined : 'hidden' }}
         onPointerDown={(event) => {
           if (draw !== 'rectangle' || !imageLoaded || !event.isPrimary || event.button !== 0) return;
           start.current = { point: point(event.currentTarget, event), pointer: event.pointerId };
@@ -159,8 +161,9 @@ export function HotspotEditor({ game, scene, variant, selected, choose, onSave, 
         onPointerCancel={() => { start.current = null; setOutline(undefined); }}>
         <img key={image.id} src={`/api/studio/media/${game.id}/${image.id}`} alt={`Scene artwork for ${scene.title}`}
           draggable={false} onLoad={(event) => {
+            setFailedImage(undefined);
             setLoadedImage({ id: image.id, aspect: event.currentTarget.naturalWidth / event.currentTarget.naturalHeight });
-          }} onError={() => setLoadedImage(undefined)} />
+          }} onError={() => { setLoadedImage(undefined); setFailedImage(image.id); }} />
         {imageLoaded && scene.hotspots.map((hotspot) => {
           const propAssetId = scene.props.find(({ id }) => id === hotspot.propId)?.assetId;
           const propAsset = game.assets?.find(({ id, kind, runtime, delivery }) => id === propAssetId && kind === 'image' && (runtime || delivery));

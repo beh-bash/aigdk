@@ -1,9 +1,10 @@
-import { useImperativeHandle, useRef, useState, type Ref } from 'react';
-import { Background, Handle, Position, ReactFlow, type Connection, type Edge, type Node, type NodeProps, type OnNodesChange, type ReactFlowInstance } from '@xyflow/react';
+import { useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type Ref } from 'react';
+import { Background, Handle, Position, ReactFlow, type Connection, type Edge, type Node, type NodeProps, type OnNodesChange, type ReactFlowInstance, type Viewport } from '@xyflow/react';
 import { Plus } from './studio-icons.tsx';
 import type { SceneManifest } from '@aigdk/schemas';
 import { Button } from './button.tsx';
 import { studioPost } from './studio-api.ts';
+import { FlowLoading } from './studio-feedback.tsx';
 import { ViewportControls } from './viewport-controls.tsx';
 import '@xyflow/react/style.css';
 
@@ -30,10 +31,19 @@ function SceneCard({ data: { scene, choose }, selected }: NodeProps<SceneNode>) 
 const nodeTypes = { scene: SceneCard };
 
 export type SceneGraphHandle = { centerScene: (id: string) => void };
+export type FlowCamera = { viewport: Viewport; sceneId: string | undefined };
 
-export function SceneGraph({ ref, gameId, scenes, selected, choose, openCanvas, onSave, addScene }: {
+function centerScene(instance: ReactFlowInstance<SceneNode, Edge> | null, id: string) {
+  if (!instance?.getNode(id)) return;
+  const { x, y, width, height } = instance.getNodesBounds([id]);
+  const duration = matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 180;
+  void instance.setCenter(x + width / 2, y + height / 2, { zoom: instance.getZoom(), duration });
+}
+
+export function SceneGraph({ ref, gameId, cameras, scenes, selected, choose, openCanvas, onSave, addScene }: {
   ref: Ref<SceneGraphHandle>;
   gameId: string;
+  cameras: Map<string, FlowCamera>;
   scenes: SceneManifest;
   selected?: string | undefined;
   choose: (id: string, hotspot?: string) => void;
@@ -41,21 +51,42 @@ export function SceneGraph({ ref, gameId, scenes, selected, choose, openCanvas, 
   onSave: (scenes: SceneManifest) => void;
   addScene: () => void;
 }) {
-  const [zoom, setZoom] = useState(1);
+  const [savedCamera] = useState(() => cameras.get(gameId));
+  const [returnTarget, setReturnTarget] = useState(() => savedCamera && savedCamera.sceneId !== selected ? selected : undefined);
+  const [zoom, setZoom] = useState(savedCamera?.viewport.zoom ?? 1);
+  const [initialized, setInitialized] = useState(false);
   const graph = useRef<HTMLElement>(null);
   const flow = useRef<ReactFlowInstance<SceneNode, Edge>>(null);
+  const currentScene = useRef(selected);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
   const [measurements, setMeasurements] = useState<Record<string, { width: number; height: number }>>({});
+  const [ready, setReady] = useState(false);
+
+  useLayoutEffect(() => {
+    if (!ready && initialized && scenes.every(({ id }) => measurements[id])) setReady(true);
+  }, [ready, initialized, measurements, scenes]);
+
+  useLayoutEffect(() => { currentScene.current = selected; }, [selected]);
+  useLayoutEffect(() => () => {
+    const viewport = flow.current?.getViewport();
+    if (viewport) cameras.set(gameId, { viewport, sceneId: currentScene.current });
+  }, [cameras, gameId]);
+
+  useEffect(() => {
+    if (!returnTarget) return;
+    if (selected !== returnTarget) {
+      setReturnTarget(undefined);
+      return;
+    }
+    if (initialized && measurements[returnTarget]) {
+      centerScene(flow.current, returnTarget);
+      setReturnTarget(undefined);
+    }
+  }, [initialized, measurements, returnTarget, selected]);
 
   useImperativeHandle(ref, () => ({
-    centerScene(id) {
-      const instance = flow.current;
-      if (!instance?.getNode(id)) return;
-      const { x, y, width, height } = instance.getNodesBounds([id]);
-      const duration = matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 180;
-      void instance.setCenter(x + width / 2, y + height / 2, { zoom: instance.getZoom(), duration });
-    },
+    centerScene: (id) => centerScene(flow.current, id),
   }), []);
 
   const nodes: SceneNode[] = scenes.map((scene, index) => ({
@@ -106,15 +137,21 @@ export function SceneGraph({ ref, gameId, scenes, selected, choose, openCanvas, 
   };
 
   return <section className="scene-graph" aria-label="Scene graph" ref={graph}>
-    <ReactFlow nodes={nodes} edges={edges} nodeTypes={nodeTypes} onNodeClick={(_, node) => choose(node.id)}
+    <ReactFlow nodes={nodes} edges={edges} nodeTypes={nodeTypes} style={{ visibility: ready ? undefined : 'hidden' }}
+      onNodeClick={(_, node) => choose(node.id)}
       onNodeDoubleClick={(event, node) => {
         if (event.target instanceof Element && event.target.closest('button, .react-flow__handle')) return;
         openCanvas(node.id);
       }}
-      onInit={(instance) => { flow.current = instance; setZoom(instance.getViewport().zoom); }}
+      onInit={(instance) => {
+        flow.current = instance;
+        setZoom(instance.getViewport().zoom);
+        setInitialized(true);
+      }}
       onViewportChange={(viewport) => setZoom(viewport.zoom)}
       onNodesChange={rememberMeasurements} onConnect={connect} nodesDraggable={false}
-      panOnDrag={[0]} fitView fitViewOptions={{ maxZoom: 1.05 }}
+      panOnDrag={[0]} fitView={!savedCamera} fitViewOptions={{ maxZoom: 1.05 }}
+      {...(savedCamera && { defaultViewport: savedCamera.viewport })}
       proOptions={{ hideAttribution: true }}
       minZoom={0.25} maxZoom={4} zoomOnScroll zoomOnDoubleClick={false}>
       <Background />
@@ -130,5 +167,6 @@ export function SceneGraph({ ref, gameId, scenes, selected, choose, openCanvas, 
       canZoomIn={zoom < 4} canFit={nodes.length > 0}
       zoomIn={() => void flow.current?.zoomIn()} zoomOut={() => void flow.current?.zoomOut()} reset={() => void flow.current?.zoomTo(1)}
       fit={() => void flow.current?.fitView({ maxZoom: 1.05 })} />
+    {!ready && <FlowLoading />}
   </section>;
 }
