@@ -179,7 +179,7 @@ function Studio() {
               </Tabs.List>
             </ScrollArea>
             <div className="rail-group rail-settings">
-              <IconButton label="Settings" side="right" aria-pressed={settingsOpen} onClick={actions.toggleSettings}>
+              <IconButton label="Settings" side="right" aria-pressed={settingsOpen} data-active={settingsOpen || undefined} onClick={actions.toggleSettings}>
                 <Settings aria-hidden="true" />
               </IconButton>
             </div>
