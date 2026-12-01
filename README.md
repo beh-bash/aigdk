@@ -1,6 +1,8 @@
 # AIGDK
 
-AIGDK is a development kit for cinematic 2D narrative and adventure games. Build scenes in Studio, use Codex for authoring, and export each game as a standalone browser app. The repository includes **Signal Room**, a short point-and-click puzzle that demonstrates scene variants, interactive hotspots, inventory, and linked scenes.
+**AIGDK (AI Game Development Kit)** brings together a visual editor, AI-assisted authoring tools, and a reusable runtime for cinematic 2D narrative and adventure games. Build scenes in Studio, author content with Codex, and export each game as a standalone browser app.
+
+The repository includes **Signal Room**, a short point-and-click puzzle that demonstrates scene variants, interactive hotspots, inventory, and linked scenes.
 
 ![AIGDK Studio showing the Signal Room drawer scene, clickable hotspots, and the scene Inspector](docs/studio-preview.jpg)
 

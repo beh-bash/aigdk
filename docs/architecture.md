@@ -1,5 +1,7 @@
 # AIGDK architecture
 
+AIGDK stands for **AI Game Development Kit**. Studio is the visual editor, DevKit supplies the authoring and build tools, and Engine provides the shared runtime that games use in the browser.
+
 ## Package boundaries
 
 - **AIGDK Engine** spans `packages/engine`, `graphics`, `ui`, `audio`, and `schemas`. The Engine provides the pure scene, interaction, puzzle, dialogue, and encounter runtime. Schemas holds the shared Zod contracts. The UI package provides React building blocks including the dialogue panel. Signal Room uses PixiJS and Howler.js in its own view and audio adapter.
