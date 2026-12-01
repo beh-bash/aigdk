@@ -1,5 +1,16 @@
 # Contributing to AIGDK
 
+## Git setup
+
+Git stores a name and email in each commit. GitHub authentication gives you permission to push. Copy your GitHub no-reply address from [GitHub email settings](https://github.com/settings/emails) to keep your personal address out of new commits. Run these commands inside this checkout.
+
+```sh
+git config --local user.name "Your Name"
+git config --local user.email "ID+USERNAME@users.noreply.github.com"
+```
+
+Use your actual no-reply address in the second command. These settings apply to this checkout. Existing commits retain their original author information. See [GitHub’s commit email guide](https://docs.github.com/en/account-and-profile/how-tos/email-preferences/setting-your-commit-email-address).
+
 ## Make a change
 
 1. Branch from `main`. Use a short kebab-case name such as `codex/scene-inspector`.
@@ -7,6 +18,8 @@
 3. Run `pnpm typecheck` and `pnpm test`. For Studio changes, also verify the affected workflow in the browser. For game build or export changes, smoke-test the extracted production ZIP as described in the [architecture guide](docs/architecture.md#authoring-and-release).
 4. Open a pull request into `main` for feature work, fixes that change behavior, and outside contributions. A pull request is the GitHub page that shows the branch’s diff, testing, and review before it is merged. Describe the outcome and how you verified it. Add a screenshot or short recording for visible changes when it helps. Small maintainer-only documentation fixes can go straight to `main`.
 5. Wait for the **Checks** workflow to pass. Review the diff, then squash-merge if the branch contains intermediate commits that belong to one change. A solo maintainer can merge their own pull request after reviewing it and checking the results.
+
+With the signed-in GitHub CLI, push your branch with `git push -u origin HEAD` and open its pull request with `gh pr create --base main --web`.
 
 ## Publish a release
 
