@@ -1,23 +1,33 @@
 # AIGDK
 
-**AIGDK (AI Game Development Kit)** brings together a visual editor, AI-assisted authoring tools, and a reusable runtime for cinematic 2D narrative and adventure games. Build scenes in Studio, author content with Codex, and export each game as a standalone browser app.
+**AIGDK (AI Game Development Kit)** is an open-source toolkit for building cinematic 2D adventures that run in the browser. Use Studio to draw clickable areas and connect scenes, use Codex to help author game content, and export a standalone web build.
 
 The repository includes **Signal Room**, a short point-and-click puzzle that demonstrates scene variants, interactive hotspots, inventory, and linked scenes.
 
 ![AIGDK Studio showing the Signal Room drawer scene, clickable hotspots, and the scene Inspector](docs/studio-preview.jpg)
 
-## Try the demo
+## Play Signal Room
 
-Use [Node.js](https://nodejs.org/en/download) 24 or newer, [pnpm](https://pnpm.io/installation) 12.18.0, and [Git LFS](https://git-lfs.com/). Clone the repository and run these commands from its root.
+You’re in a coastal relay station. Explore the room, find the key, and unlock the exit. Download `signal-room.zip` from the [GitHub releases page](https://github.com/beh-bash/aigdk/releases), then extract it. If you have Python 3, run `python -m http.server 8000 --bind 127.0.0.1` from the extracted folder and open `http://127.0.0.1:8000` in your browser. To see how the puzzle is built, open the project in Studio below.
+
+## Run Studio from source
+
+Install [Node.js](https://nodejs.org/en/download) 24 or newer, [pnpm](https://pnpm.io/installation) 12.18.0, and [Git LFS](https://git-lfs.com/). pnpm is the supported package manager for the workspace and is used by GitHub Actions.
 
 ```sh
+git clone https://github.com/beh-bash/aigdk.git
+cd aigdk
 git lfs install --local
 git lfs pull
 pnpm install --frozen-lockfile
 pnpm studio
 ```
 
-Open the printed URL and choose **Signal Room** from **Projects**. Open a scene, select a hotspot in its canvas, and inspect its interaction. Open **Flow** to follow the connection to the next scene. Click **Playtest** to open the game in a new tab. Studio’s embedded Codex chat uses a local Codex CLI sign-in. The editor and playtest work without it. [Studio guide](apps/studio/README.md)
+Open the URL printed by Studio and choose **Signal Room** from **Projects**. In **Scenes**, select a hotspot on the canvas and inspect its interaction. Open **Flow** to see how the scenes connect, or click **Playtest** to run the game in a new tab.
+
+The editor, playtest, and export work without a Codex account. Studio’s optional chat requires a locally installed, signed-in Codex CLI. This is an early preview, so project formats and engine interfaces may change. [Studio guide](apps/studio/README.md)
+
+To run the exact source for a release, add `--branch v0.1.0` to the clone command, replacing `v0.1.0` with the release tag you want.
 
 To build a playable ZIP of the demo, run `pnpm game:export signal-room`. The ZIP goes to `exports/signal-room.zip`.
 
