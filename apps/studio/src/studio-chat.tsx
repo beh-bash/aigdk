@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useStore } from 'zustand';
 import { Popover } from '@base-ui/react/popover';
 import { ArrowDown, ArrowUp, Copy, ExternalLink, History, Plus, RotateCcw, Search, Square, X } from './studio-icons.tsx';
@@ -122,6 +122,18 @@ export function StudioChat({ game, selection, onChange, active, draft, canMarkPo
     (!currentSelection || referenceIdentity(reference) !== referenceIdentity(currentSelection)) &&
     (!searchTerm || label.toLowerCase().includes(searchTerm)));
   const attachmentSummary = attachments.map((reference) => attachmentLabel(reference) + (reference.note ? ' — ' + reference.note : '')).join('\n');
+  useLayoutEffect(() => {
+    const element = composer.current;
+    if (!element) return;
+    element.style.height = 'auto';
+    const styles = getComputedStyle(element);
+    const maximum = Number.parseFloat(styles.maxHeight);
+    const minimum = Number.parseFloat(styles.minHeight);
+    const limit = Number.isFinite(maximum) ? Math.max(maximum, Number.isFinite(minimum) ? minimum : 0) : element.scrollHeight;
+    const contentHeight = element.scrollHeight;
+    element.style.height = `${Math.min(contentHeight, limit)}px`;
+    element.style.overflowY = contentHeight > limit ? 'auto' : 'hidden';
+  }, [active, prompt]);
   useEffect(() => {
     if (!pointAnnotation) return;
     const reference: ChatReference = { kind: 'point', id: pointAnnotation.sceneId, sceneId: pointAnnotation.sceneId,
@@ -376,7 +388,7 @@ export function StudioChat({ game, selection, onChange, active, draft, canMarkPo
         {pointMode && <small className="notice chat-point-status" role="status">Click a spot on the scene canvas to add a point reference.</small>}
         <InputGroup aria-label="Codex prompt">
         <InputGroupTextarea ref={composer} aria-label="Message Codex" placeholder="Ask Codex…" maxLength={4000}
-          className="min-h-14 max-h-[18vh] resize-none"
+          className="chat-prompt-textarea"
           value={prompt} onChange={(event) => actions.setPrompt(event.target.value)}
           onKeyDown={(event) => {
             if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
