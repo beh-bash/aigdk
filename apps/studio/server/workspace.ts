@@ -9,7 +9,7 @@ import { addAsset, addScene, archiveGame, assetPreviewFile, attachAssetFile, con
 import { getVisualLook, listVisualLooks, saveVisualLook, visualDirection } from '@aigdk/devkit/visual-look';
 import { assetRecord, contentRecord, gameId, gameManifest, hotspotRecord, sceneDetails, sceneRecord } from '@aigdk/schemas';
 import type { Connect, Plugin } from 'vite';
-import type { StudioWorkspace } from '../src/contracts.ts';
+import type { ChatAttachmentContext, ChatReferenceKind, ChatRequestAttachment, StudioWorkspace } from '../src/contracts.ts';
 import { StudioChat } from './chat.ts';
 
 const mediaTypes = {
@@ -26,6 +26,13 @@ const mediaTypes = {
 function json(response: ServerResponse, code: number, value: unknown): void {
   response.writeHead(code, { 'Content-Type': 'application/json; charset=utf-8' });
   response.end(JSON.stringify(value));
+}
+
+function isNormalizedPoint(value: unknown): value is { x: number; y: number } {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
+  const { x, y } = value as { x?: unknown; y?: unknown };
+  return typeof x === 'number' && Number.isFinite(x) && x >= 0 && x <= 1 &&
+    typeof y === 'number' && Number.isFinite(y) && y >= 0 && y <= 1;
 }
 
 export function studioWorkspace(repository: string): Plugin {
@@ -95,7 +102,8 @@ export function studioWorkspace(repository: string): Plugin {
       }
       const chunks: Buffer[] = [];
       let size = 0;
-      const maxBody = ['/content-record', '/visual-direction', '/visual-template'].includes(url.pathname) ? 512 * 1024 : 24_576;
+      const maxBody = ['/content-record', '/visual-direction', '/visual-template'].includes(url.pathname) ? 512 * 1024
+        : url.pathname === '/chat' ? 128 * 1024 : 24_576;
       for await (const chunk of request.iterator({ destroyOnReturn: false })) {
         size += chunk.length;
         if (size > maxBody) {
@@ -292,27 +300,94 @@ export function studioWorkspace(repository: string): Plugin {
         else json(response, 200, { threads: await chat.list(repository) });
         return;
       }
-      const hotspotId = gameId.optional().safeParse(body.hotspotId);
-      const contentId = gameId.optional().safeParse(body.contentId);
+      const requested = body.attachments ?? [];
       const prompt = typeof body.prompt === 'string' ? body.prompt.trim() : '';
-      if (!hotspotId.success || !contentId.success || !prompt || prompt.length > 4000 || (hotspotId.data && !sceneId.data)) {
-        json(response, 400, { error: 'Enter a message of up to 4,000 characters with a valid selection.' });
+      if (!Array.isArray(requested) || requested.length > 12 || requested.some((item) => {
+        if (!item || typeof item !== 'object' || Array.isArray(item)) return true;
+        const reference = item as Record<string, unknown>;
+        const kind = reference.kind;
+        const point = reference.point;
+        return !['scene', 'variant', 'hotspot', 'point', 'content', 'asset'].includes(String(kind)) ||
+          !gameId.safeParse(reference.id).success ||
+          (reference.sceneId !== undefined && !gameId.safeParse(reference.sceneId).success) ||
+          (reference.variantId !== undefined && !gameId.safeParse(reference.variantId).success) ||
+          typeof reference.note !== 'string' || reference.note.length > 500 ||
+          (['variant', 'hotspot', 'point'].includes(String(kind)) && !gameId.safeParse(reference.sceneId).success) ||
+          (kind === 'point' && !isNormalizedPoint(point)) ||
+          (kind !== 'point' && point !== undefined);
+      }) || !prompt || prompt.length > 4000) {
+        json(response, 400, { error: 'Enter a message up to 4,000 characters and attach up to 12 valid Studio references.' });
         return;
       }
-      const project = await inspectGame(repository, id.data);
-      const scene = project.scenes?.find(({ id }) => id === sceneId.data);
-      const hotspot = scene?.hotspots.find(({ id }) => id === hotspotId.data);
-      const content = project.catalog?.find(({ id }) => id === contentId.data);
-      if (!project.game || (sceneId.data && !scene) || (hotspotId.data && !hotspot) || (contentId.data && !content)) {
-        json(response, 409, { error: 'The selected game, scene, or hotspot is no longer available. Refresh and try again.' });
-        return;
-      }
-      const context = JSON.stringify({
-        gameId: id.data, gameDirectory: `games/${id.data}`,
-        ...(scene ? { sceneFile: `games/${id.data}/content/scenes.json`, sceneId: scene.id } : {}),
-        ...(hotspot ? { hotspot } : {}),
-        ...(content ? { contentFile: `games/${id.data}/content/catalog.json`, contentId: content.id, contentKind: content.kind, contentTitle: content.title } : {}),
+      const attachments: ChatRequestAttachment[] = requested.map((item) => {
+        const reference = item as Record<string, unknown>;
+        return { kind: reference.kind as ChatReferenceKind, id: reference.id as string,
+          ...(typeof reference.sceneId === 'string' ? { sceneId: reference.sceneId } : {}),
+          ...(typeof reference.variantId === 'string' ? { variantId: reference.variantId } : {}),
+          ...(reference.point && typeof reference.point === 'object' ? { point: reference.point as { x: number; y: number } } : {}),
+          note: reference.note as string };
       });
+      const project = await inspectGame(repository, id.data);
+      if (!project.game) {
+        json(response, 409, { error: 'The selected game is no longer available. Refresh and try again.' });
+        return;
+      }
+      const assets = project.assets ?? [];
+      const assetFiles = (assetIds: (string | undefined)[]) => [...new Set(assetIds.flatMap((assetId) => {
+        const asset = assets.find(({ id }) => id === assetId);
+        return asset ? [...asset.sourceFiles, ...(asset.runtime ? [asset.runtime] : [])].map((path) => `games/${id.data}/${path}`) : [];
+      }))];
+      const resolved: ChatAttachmentContext[] = [];
+      for (const reference of attachments) {
+        let title = reference.id;
+        let record: unknown;
+        let files: string[] = [];
+        if (reference.kind === 'scene') {
+          const scene = project.scenes?.find(({ id }) => id === reference.id);
+          if (!scene) { json(response, 409, { error: 'An attached scene is no longer available. Refresh and try again.' }); return; }
+          title = scene.title; record = scene;
+          files = [`games/${id.data}/content/scenes.json`, ...assetFiles([scene.backgroundAssetId,
+            ...scene.references.map(({ assetId }) => assetId), ...(scene.variants ?? []).map(({ assetId }) => assetId),
+            ...(scene.props ?? []).map(({ assetId }) => assetId), ...(scene.actors ?? []).map(({ assetId }) => assetId)])];
+        } else if (reference.kind === 'variant') {
+          const scene = project.scenes?.find(({ id }) => id === reference.sceneId);
+          const variant = scene?.variants?.find(({ id }) => id === reference.id);
+          if (!scene || !variant) { json(response, 409, { error: 'An attached scene variant is no longer available. Refresh and try again.' }); return; }
+          title = scene.title + ' / ' + variant.label; record = { sceneId: scene.id, sceneTitle: scene.title, variant };
+          files = [`games/${id.data}/content/scenes.json`, ...assetFiles([variant.assetId])];
+        } else if (reference.kind === 'hotspot') {
+          const scene = project.scenes?.find(({ id }) => id === reference.sceneId);
+          const hotspot = scene?.hotspots.find(({ id }) => id === reference.id);
+          if (!scene || !hotspot) { json(response, 409, { error: 'An attached hotspot is no longer available. Refresh and try again.' }); return; }
+          title = scene.title + ' / ' + hotspot.label; record = { sceneId: scene.id, sceneTitle: scene.title, hotspot };
+          files = [`games/${id.data}/content/scenes.json`, ...assetFiles([scene.backgroundAssetId])];
+        } else if (reference.kind === 'point') {
+          const scene = project.scenes?.find(({ id }) => id === reference.sceneId);
+          const variant = scene?.variants?.find(({ id }) => id === reference.variantId);
+          if (!scene || (reference.variantId && !variant) || !reference.point) {
+            json(response, 409, { error: 'An attached scene point is no longer available. Refresh and try again.' }); return;
+          }
+          const { x, y } = reference.point;
+          title = `${scene.title} · ${Math.round(x * 100)}%, ${Math.round(y * 100)}%`;
+          record = { sceneId: scene.id, sceneTitle: scene.title, variant: variant ?? null,
+            point: { x, y, xPercent: Math.round(x * 100), yPercent: Math.round(y * 100) } };
+          files = [`games/${id.data}/content/scenes.json`, ...assetFiles([variant?.assetId, scene.backgroundAssetId,
+            ...scene.references.map(({ assetId }) => assetId)])];
+        } else if (reference.kind === 'content') {
+          const content = project.catalog?.find(({ id }) => id === reference.id);
+          if (!content) { json(response, 409, { error: 'An attached content record is no longer available. Refresh and try again.' }); return; }
+          title = content.title; record = content;
+          files = [`games/${id.data}/content/catalog.json`, ...assetFiles([...content.references.map(({ assetId }) => assetId),
+            ...content.variants.map(({ assetId }) => assetId)])];
+        } else {
+          const asset = assets.find(({ id }) => id === reference.id);
+          if (!asset) { json(response, 409, { error: 'An attached asset is no longer available. Refresh and try again.' }); return; }
+          title = asset.title ?? asset.id; record = asset;
+          files = [`games/${id.data}/content/assets.json`, ...assetFiles([asset.id])];
+        }
+        resolved.push({ kind: reference.kind, id: reference.id, title, note: reference.note, record, files: [...new Set(files)] });
+      }
+      const context = JSON.stringify({ gameId: id.data, gameDirectory: `games/${id.data}`, attachments: resolved });
       await chat.stream(repository, context, prompt, threadId, response);
       return;
     }

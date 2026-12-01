@@ -2,6 +2,7 @@ import { createContext, useContext, useEffect, useState, type ReactNode } from '
 import { Save as LuSave, Pencil as LuPencil, TriangleAlert as LuTriangleAlert, MousePointer as LuMousePointer, Scan as LuScan, RotateCcw as LuRotateCcw, Trash2 as LuTrash2, Copy as LuCopy, LoaderCircle as LuLoaderCircle, Link2 as LuLink2, Sun as LuSun, Moon as LuMoon, Monitor as LuMonitor, Check as LuCheck, ChevronUp as LuChevronUp, ArrowDown as LuArrowDown, ArrowUp as LuArrowUp, BookOpen as LuBookOpen, Box as LuBox, ChevronDown as LuChevronDown, ChevronRight as LuChevronRight, ExternalLink as LuExternalLink, FileAudio as LuFileAudio, FileImage as LuFileImage, Folder as LuFolder, FolderOpen as LuFolderOpen, GitFork as LuGitFork, GalleryHorizontalEnd as LuGalleryHorizontalEnd, Globe as LuGlobe, History as LuHistory, Image as LuImage, LayoutPanelLeft as LuLayoutPanelLeft, LocateFixed as LuLocateFixed, Maximize as LuMaximize, MessageSquare as LuMessageSquare, Mic as LuMic, MicOff as LuMicOff, Minimize as LuMinimize, Minus as LuMinus, Palette as LuPalette, PanelLeft as LuPanelLeft, PanelRight as LuPanelRight, Play as LuPlay, Plus as LuPlus, RefreshCw as LuRefreshCw, Settings as LuSettings, SlidersHorizontal as LuSlidersHorizontal, Sparkles as LuSparkles, Square as LuSquare, Upload as LuUpload, X as LuX } from 'lucide-react';
 import type { IconSet, StudioIconProps } from './icon-types.ts';
 import { useAppearance } from './appearance-store.ts';
+import { Search as LuSearch } from 'lucide-react';
 
 const IconContext = createContext<IconSet | undefined>(undefined);
 
@@ -55,6 +56,7 @@ export const PanelRight = studioIcon('PanelRight', LuPanelRight);
 export const Play = studioIcon('Play', LuPlay);
 export const Plus = studioIcon('Plus', LuPlus);
 export const RefreshCw = studioIcon('RefreshCw', LuRefreshCw);
+export const Search = studioIcon('Search', LuSearch);
 export const Settings = studioIcon('Settings', LuSettings);
 export const SlidersHorizontal = studioIcon('SlidersHorizontal', LuSlidersHorizontal);
 export const Sparkles = studioIcon('Sparkles', LuSparkles);

@@ -23,8 +23,45 @@ export type Hotspot = SceneManifest[number]['hotspots'][number];
 
 export interface ChatSelection {
   sceneId?: string;
+  variantId?: string;
   hotspotId?: string;
   contentId?: string;
+  assetId?: string;
+}
+
+export type ChatReferenceKind = 'scene' | 'variant' | 'hotspot' | 'point' | 'content' | 'asset';
+
+export interface ChatReference {
+  kind: ChatReferenceKind;
+  id: string;
+  sceneId?: string;
+  variantId?: string;
+  point?: { x: number; y: number };
+  note: string;
+}
+
+export interface ChatReferenceOption {
+  key: string;
+  label: string;
+  reference: ChatReference;
+}
+
+export interface ChatAttachmentContext {
+  kind: ChatReferenceKind;
+  id: string;
+  title: string;
+  note: string;
+  record: unknown;
+  files: string[];
+}
+
+export interface ChatRequestAttachment {
+  kind: ChatReferenceKind;
+  id: string;
+  sceneId?: string;
+  variantId?: string;
+  point?: { x: number; y: number };
+  note: string;
 }
 
 export interface ChatThread {

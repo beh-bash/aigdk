@@ -53,6 +53,8 @@ function Studio() {
     reference: state.reference, playError: state.playError, refresh: state.refresh, projectSection: state.projectSection, actions: state.actions,
   })));
   const [inspectorTarget, setInspectorTarget] = useState<HTMLDivElement | null>(null);
+  const [chatPointMode, setChatPointMode] = useState(false);
+  const [chatPoint, setChatPoint] = useState<{ sceneId: string; variantId?: string; x: number; y: number } | null>(null);
   const [flowCameras] = useState(() => new Map<string, FlowCamera>());
   const sceneGraph = useRef<SceneGraphHandle>(null);
 
@@ -85,6 +87,7 @@ function Studio() {
   const canShowNavigation = settingsOpen || !!selected;
   const pickerValue = snapshot?.games.some((game) => game.id === requested) ? requested : selected?.id ?? '';
   const game = pickerValue === selected?.id ? selected : null;
+  useEffect(() => { setChatPointMode(false); setChatPoint(null); }, [game?.id]);
   const hasScenes = !!game?.scenes;
   useEffect(() => {
     // Start loading once a project can open Flow. Lazy still owns rendering and errors.
@@ -99,6 +102,7 @@ function Studio() {
   const assetPath = chosenAssetPath && (asset?.runtime === chosenAssetPath || asset?.sourceFiles.includes(chosenAssetPath))
     ? chosenAssetPath : undefined;
   const scene = game?.scenes?.find(({ id }) => id === target?.sceneId) ?? game?.scenes?.[0];
+  useEffect(() => { setChatPointMode(false); }, [tab, scene?.id]);
   const sceneVariant = scene?.id === target?.sceneId ? scene?.variants?.find(({ id }) => id === variantId) : undefined;
   const hotspotId = target?.kind === 'hotspot' && scene?.id === target.sceneId ? target.hotspotId : undefined;
   const hotspotLabel = scene?.hotspots.find(({ id }) => id === hotspotId)?.label;
@@ -264,6 +268,10 @@ function Studio() {
                     <div hidden={tab !== 'Scenes'}>
                       {scene ? <HotspotEditor key={`${scene.id}:${scene.references.map(({ assetId }) => assetId).join(',')}`}
                         game={game} scene={scene} variant={sceneVariant} selected={hotspotId}
+                        pointMode={chatPointMode} onPoint={(point) => {
+                          setChatPointMode(false);
+                          setChatPoint({ sceneId: scene.id, ...(sceneVariant ? { variantId: sceneVariant.id } : {}), ...point });
+                        }}
                         inspectorTarget={inspectorTarget} showInspector={() => actions.showTool('inspector')}
                         prepareDrawing={() => actions.prepareDrawing(!window.matchMedia('(max-width: 1049px)').matches)}
                         choose={(hotspot) => actions.chooseScene(game.id, scene.id, { hotspot, inspect: !!hotspot })}
@@ -345,8 +353,11 @@ function Studio() {
           </Tabs.Panel>
           <Tabs.Panel value="codex" className="tool-body tools-chat" keepMounted>
             <StudioChat key={game.id} game={game} active={toolTab === 'codex' && toolsOpen && !settingsOpen} draft={chatDraft}
-              selection={sceneTools && scene ? { sceneId: scene.id, ...(hotspotId ? { hotspotId } : {}) }
-                : catalogView && content ? { contentId: content.id } : {}}
+              selection={sceneTools && scene ? { sceneId: scene.id, ...(hotspotId ? { hotspotId } : {}), ...(sceneVariant ? { variantId: sceneVariant.id } : {}) }
+                : catalogView && content ? { contentId: content.id }
+                  : tab === 'Assets' && asset ? { assetId: asset.id } : {}}
+              canMarkPoint={tab === 'Scenes' && !!scene} pointMode={chatPointMode} pointAnnotation={chatPoint}
+              onPointModeChange={setChatPointMode} onPointAnnotationHandled={() => setChatPoint(null)}
               onChange={actions.refreshWorkspace} />
           </Tabs.Panel>
         </Tabs.Root>

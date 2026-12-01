@@ -37,7 +37,7 @@ function rectangle(start: Point, end: Point): Bounds {
   return { x, y, width: round(round(Math.max(start.x, end.x)) - x), height: round(round(Math.max(start.y, end.y)) - y) };
 }
 
-export function HotspotEditor({ game, scene, variant, selected, choose, onSave, inspectorTarget, showInspector, prepareDrawing }: {
+export function HotspotEditor({ game, scene, variant, selected, choose, onSave, inspectorTarget, showInspector, prepareDrawing, pointMode, onPoint }: {
   game: GameInspection;
   scene: SceneManifest[number];
   variant: NonNullable<SceneManifest[number]['variants']>[number] | undefined;
@@ -47,6 +47,8 @@ export function HotspotEditor({ game, scene, variant, selected, choose, onSave, 
   inspectorTarget: HTMLDivElement | null;
   showInspector: () => void;
   prepareDrawing: () => void;
+  pointMode: boolean;
+  onPoint: (point: Point) => void;
 }) {
   const [draft, setDraft] = useState<{ previous: Hotspot | null; next: Hotspot }>();
   const [draw, setDraw] = useState<'rectangle' | 'polygon'>();
@@ -147,7 +149,7 @@ export function HotspotEditor({ game, scene, variant, selected, choose, onSave, 
           </div>}
         <CanvasViewport label="Scene canvas" drawing={!!draw}>
         {failedImage === image.id && <p className="notice" role="status">Scene artwork could not be loaded.</p>}
-        <div ref={canvas} className="scene-canvas" data-drawing={!!draw}
+        <div ref={canvas} className="scene-canvas" data-drawing={!!draw} data-point-mode={pointMode}
         style={{ width: Math.max(1, nativeWidth * zoom), visibility: ready && imageLoaded ? undefined : 'hidden' }}
         onPointerDown={(event) => {
           if (draw !== 'rectangle' || !imageLoaded || !event.isPrimary || event.button !== 0) return;
@@ -155,6 +157,7 @@ export function HotspotEditor({ game, scene, variant, selected, choose, onSave, 
           event.currentTarget.setPointerCapture(event.pointerId);
         }}
         onClick={(event) => {
+          if (pointMode && !draw && !draft) { onPoint(point(event.currentTarget, event)); return; }
           if (draw === 'polygon' && vertices.length < 24) setVertices([...vertices, point(event.currentTarget, event)]);
         }}
         onPointerMove={(event) => shape(event, false)} onPointerUp={(event) => shape(event, true)}
@@ -169,7 +172,10 @@ export function HotspotEditor({ game, scene, variant, selected, choose, onSave, 
           const propAsset = game.assets?.find(({ id, kind, runtime, delivery }) => id === propAssetId && kind === 'image' && (runtime || delivery));
           return <button key={hotspot.id} type="button"
             className="canvas-hotspot" aria-label={hotspot.label} aria-pressed={selected === hotspot.id}
-            disabled={!!draft} style={placement(hotspot.bounds, hotspot.points)} onClick={() => choose(hotspot.id)}>
+            disabled={!!draft} style={placement(hotspot.bounds, hotspot.points)} onClick={(event) => {
+              if (pointMode && !draw && !draft && canvas.current) { event.stopPropagation(); onPoint(point(canvas.current, event)); return; }
+              choose(hotspot.id);
+            }}>
             {propAsset && <img className="studio-prop" src={`/api/studio/media/${game.id}/${propAsset.id}`} alt="" draggable={false} />}
           </button>;
         })}

@@ -21,7 +21,7 @@ Use **Inspector** to edit the selected scene’s title, summary, group, and asse
 **Neutral OLED** uses pure black workspace surfaces and softer gray text in dark mode. In light mode it uses the standard Neutral palette. **High contrast** uses pure black or pure white surfaces with stronger dividers and focus rings.
 
 1. Choose a scene in the sidebar to open its canvas. Canvas opens fitted to the available space and shows the actual zoom ratio. Click the percentage to reset to 100%, where the scene is 1080 pixels tall. Use **Fit canvas** to return to the fitted view. Drag the background to pan. Use **New hotspot** or **New polygon** in Inspector. For a polygon, click each vertex, finish the polygon, then drag the handles to refine it. Studio writes normalized geometry to the game's `content/scenes.json`.
-2. Select the hotspot and send a request in **Codex**. The context chip shows what Studio will send with your message. The selected game is always included. Ask Codex to implement the interaction, then review the resulting project changes.
+2. In **Codex**, use **+** to find a scene, scene variant, hotspot, catalog record, or image/audio asset. The picker puts recently selected references first and searches by name. Attached references appear as removable tags in the composer; add a note under each tag, or choose **Mark a point on scene** and click the artwork to attach a location comment. Attachments stay with that chat as you browse. Studio sends validated records, hotspot geometry, point coordinates, and workspace paths to related media so Codex can inspect the actual artwork. The selected game is always included. Ask Codex to implement the interaction, then review the resulting project changes.
 3. Use **Playtest** in the left rail to start or reuse that game's development server and open the game in a new browser tab. While it runs, the rail offers **Stop playtest** and **Open playtest tab**. Studio and the CLI share the same per-game server lock.
 
 **Scenes** and **Flow** share one sidebar. Expanded groups and the selected scene or variant carry across both views. In **Flow**, choosing a scene or variant in the sidebar centers its scene node and keeps the graph open. Click a node to inspect it, or double-click it to open its canvas. Use **Add scene** in Flow or the sidebar to create a scene. Click the zoom percentage to reset to 100%, or use **Fit flow** to frame the graph. Drag a scene or hotspot’s connector to the destination scene to save a link. Game code decides when the player can follow the links. **Project → Validation** includes links to affected records.
@@ -43,6 +43,13 @@ Codex allows one client to write to a chat at a time. If another client is using
 Use the microphone in a supported browser to dictate into the composer, then review or edit the text before sending. Dictation uses the browser’s speech-recognition service and needs microphone permission.
 
 Studio uses Codex workspace sandboxing for turns. The chat supports edits and commands inside the workspace. Interactive approvals and tool input are pending.
+
+## UI patterns
+
+- Reuse shared controls such as `Button`, `IconButton`, `Input`, `InputGroup`, and Base UI `Popover` rather than styling one-off controls. Use the `ScrollArea` component for scrollable panels and popovers so they share Studio's custom, theme-aware scrollbar.
+- Use `--canvas` for work surfaces and `--panel` for panel surfaces. Use `--text`, `--muted`, `--line`, `--control-line`, `--hover`, `--selected`, `--focus`, and the scrollbar tokens for the rest of the interface. Avoid hard-coded black and white surfaces; honor the selected color scheme and theme.
+- Use `--font-body` for content and `--font-chrome` for compact controls and navigation. Use icons exported from `studio-icons.tsx` so the configured icon library remains consistent; add new icons to the shared icon types and each icon set.
+- Search fields should use the shared Search icon and a themed input wrapper. Keep menus and popovers on an intentional panel surface, with keyboard-accessible search, focus states, and labels.
 
 ## Develop Studio
 
