@@ -22,3 +22,7 @@ async function checked(response: Response) {
   }
   return response;
 }
+export async function studioGet(path: string, query: Record<string, string>, signal?: AbortSignal) {
+  const response = await fetch(`/api/studio/${path}?${new URLSearchParams(query)}`, signal ? { signal } : undefined);
+  return checked(response);
+}

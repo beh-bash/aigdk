@@ -1,10 +1,12 @@
 # AIGDK Studio
 
-Studio is the local web app for editing AIGDK games with Codex. Run `pnpm studio` and open `http://127.0.0.1:5174/` in your browser. Choose a game from **Projects** in the left rail.
+Studio is the local web app for editing AIGDK games with Codex. Run `pnpm studio` and open `http://127.0.0.1:5574/` in your browser. Choose a game from **Projects** in the left rail.
 
 **Projects** lists recent games and supports search and creation. Run `pnpm install` in the workspace before playtesting a new project. **Move to trash** moves the project into `.aigdk-trash/` and shows its saved path. To recover it, move that folder back to `games/<original-id>/`.
 
-The left rail has the navigation toggle, **Projects** and **Playtest**, then **Overview**, **Scenes**, **Flow**, **World**, **Story**, and **Assets**. **Settings** sits at the bottom. Drag the navigation pane's right edge or focus the divider and use the arrow keys to resize it. Studio remembers the width. The breadcrumb above the workspace shows your current project and selection, with the **Inspector** and **Codex** panel toggle at its right edge. Studio checks for file changes automatically and shows **Retry** if it cannot read the workspace.
+The left rail has the navigation toggle, **Projects** and **Playtest**, then **Project**, **Scenes**, **Flow**, **World**, **Story**, and **Assets**. **Settings** sits at the bottom. Drag the navigation pane's right edge or focus the divider and use the arrow keys to resize it. Studio remembers the width. The breadcrumb above the workspace shows your current project and selection, with the **Inspector** and **Codex** panel toggle at its right edge. Studio checks for file changes automatically and shows **Retry** if it cannot read the workspace.
+
+Open **Project** for the active game's **Summary**, **Visual direction**, and **Validation**. In **Visual direction**, edit the game's own `design/visual-direction.json` or load a DevKit template as a starting point. **Save visual direction** writes the draft to the game. **Save as template** copies the draft into the DevKit library under a new ID. If Codex or another editor changes the file while you work, reload the file before saving again.
 
 Use the [game content guide](../../devkit/authoring/game-content.md) to author related records. In a dialogue, pick speakers, portrait positions, poses, and choices. Expand a scene's variants in the sidebar and choose **Default** or a named variant to preview its artwork. Open a link in Inspector to jump from a hotspot to its puzzle, dialogue, or encounter.
 
@@ -20,7 +22,7 @@ Use **Inspector** to edit the selected scene’s title, summary, group, and asse
 2. Select the hotspot and send a request in **Codex**. The context chip shows what Studio will send with your message. The selected game is always included. Ask Codex to implement the interaction, then review the resulting project changes.
 3. Use **Playtest** in the left rail to start or reuse that game's development server and open the game in a new browser tab. While it runs, the rail offers **Stop playtest** and **Open playtest tab**. Studio and the CLI share the same per-game server lock.
 
-**Flow** shows scenes, hotspots, props, and referenced assets. Choose a scene in the sidebar to center its node in the graph. Click a node to inspect it in place, or double-click it to open its canvas. Use **Add scene** in Flow or the sidebar to create a scene. Click the zoom percentage to reset to 100%, or use **Fit flow** to frame the graph. Drag a scene or hotspot’s connector to the destination scene to save a link. Game code decides when the player can follow the links. **Overview** includes validation and links to affected records.
+**Flow** shows scenes, hotspots, props, and referenced assets. Choose a scene in the sidebar to center its node in the graph. Click a node to inspect it in place, or double-click it to open its canvas. Use **Add scene** in Flow or the sidebar to create a scene. Click the zoom percentage to reset to 100%, or use **Fit flow** to frame the graph. Drag a scene or hotspot’s connector to the destination scene to save a link. Game code decides when the player can follow the links. **Project → Validation** includes links to affected records.
 
 In **Assets**, use **Images** and **Audio** to browse one entry per asset, or **Files** to see the registered paths. Selecting an image opens its canvas. Use **Inspector** to switch between original and game-ready versions, compare file sizes, or change the delivery policy.
 

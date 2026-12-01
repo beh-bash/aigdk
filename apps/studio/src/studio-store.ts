@@ -5,7 +5,7 @@ import type { StudioWorkspace } from './contracts.ts';
 import type { Creation, UploadResult } from './record-creation.tsx';
 import { worldKind } from './content-kinds.ts';
 
-export const workspaceTabs = ['Overview', 'Scenes', 'Flow', 'World', 'Story', 'Assets'] as const;
+export const workspaceTabs = ['Project', 'Scenes', 'Flow', 'World', 'Story', 'Assets'] as const;
 const navigationWidthKey = 'aigdk-studio-navigation-width';
 const recentProjectsKey = 'aigdk-studio-recent-projects';
 export const minNavigationWidth = 176;

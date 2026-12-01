@@ -6,8 +6,7 @@ import { Collapsible } from '@base-ui/react/collapsible';
 import { Tooltip } from '@base-ui/react/tooltip';
 import { Toggle } from '@base-ui/react/toggle';
 import { ToggleGroup } from '@base-ui/react/toggle-group';
-import { BookOpen, Box, Check, ChevronRight, ExternalLink, FolderOpen, GitFork, Globe, LayoutPanelLeft, MediaLibrary, MessageSquare, PanelLeft, PanelRight, Play, Plus, SlidersHorizontal, Sparkles, Square, StudioIconProvider, TriangleAlert } from './studio-icons.tsx';
-import type { RecordLink } from '@aigdk/schemas';
+import { BookOpen, Box, ChevronRight, ExternalLink, FolderOpen, GitFork, Globe, LayoutPanelLeft, MediaLibrary, MessageSquare, PanelLeft, PanelRight, Play, Plus, SlidersHorizontal, Sparkles, Square, StudioIconProvider } from './studio-icons.tsx';
 import type { GameInspection, StudioWorkspace } from './contracts.ts';
 import { AppearanceMenu } from './appearance.tsx';
 import { AssetNavigator, assetTitle, type AssetSelection } from './asset-navigator.tsx';
@@ -24,8 +23,9 @@ import { SceneNavigator } from './scene-navigator.tsx';
 import { ScrollArea } from './scroll-area.tsx';
 import { AttachFile, CreateRecord, type Creation, type UploadResult } from './record-creation.tsx';
 import { StudioChat } from './studio-chat.tsx';
+import { ProjectWorkspace } from './project-workspace.tsx';
 import { ProjectsDialog } from './projects-dialog.tsx';
-import { Badge, ErrorAlert, Spinner } from './studio-feedback.tsx';
+import { ErrorAlert, Spinner } from './studio-feedback.tsx';
 import { studioPost } from './studio-api.ts';
 import { recordHref, useStudio, workspaceTabs } from './studio-store.ts';
 import { ViewportControls } from './viewport-controls.tsx';
@@ -34,7 +34,7 @@ import '@fontsource/ibm-plex-mono/latin-500.css';
 import '@fontsource-variable/geist';
 import './styles.css';
 
-const viewIcons = { Overview: Box, Assets: MediaLibrary, Scenes: LayoutPanelLeft, MediaLibrary, Flow: GitFork, World: Globe, Story: BookOpen };
+const viewIcons = { Project: Box, Assets: MediaLibrary, Scenes: LayoutPanelLeft, Flow: GitFork, World: Globe, Story: BookOpen };
 const sidebarToggleClass = 'aria-expanded:bg-transparent aria-expanded:hover:bg-muted';
 const SceneGraph = lazy(() => import('./scene-graph.tsx').then(({ SceneGraph }) => ({ default: SceneGraph })));
 type Asset = NonNullable<GameInspection['assets']>[number];
@@ -169,7 +169,7 @@ function Studio() {
           <aside id="workspace-sidebar" className="workspace-sidebar" aria-label="Workspace sidebar" hidden={!navigationOpen || !selected}>
           <h2 className="workspace-sidebar-title">{tab === 'Flow' ? 'Scenes' : tab}</h2>
           <ScrollArea className="sidebar-scroll" horizontal={false} viewport={{ 'aria-label': 'Navigation records' }}>
-          <Tabs.Panel value="Overview">{game && <p className="workspace-project-title">{game.title}</p>}</Tabs.Panel>
+          <Tabs.Panel value="Project">{game && <p className="workspace-project-title">{game.title}</p>}</Tabs.Panel>
           {(['World', 'Story'] as const).map((view) => <Tabs.Panel value={view} key={view}>
             {navigationOpen && game && <ContentNavigator game={game} world={view === 'World'} kind={contentKind}
               selected={contentId} pickKind={(kind) => actions.showContentKind(game.id, kind)}
@@ -203,8 +203,8 @@ function Studio() {
             <ol className="workspace-breadcrumb">
               {breadcrumbs.map((label, index) => <li key={index}>
                 {index > 0 && <ChevronRight aria-hidden="true" />}
-                {index === 0 && game && tab !== 'Overview'
-                  ? <Button variant="ghost" size="xs" title={label} onClick={() => actions.showView('Overview')}>{label}</Button>
+                {index === 0 && game && tab !== 'Project'
+                  ? <Button variant="ghost" size="xs" title={label} onClick={() => actions.showView('Project')}>{label}</Button>
                   : <span title={label} aria-current={index === breadcrumbs.length - 1 ? 'page' : undefined}>{label}</span>}
               </li>)}
             </ol>
@@ -231,15 +231,16 @@ function Studio() {
           <>
             {game ? (
               <section className="view" aria-label={tab} data-view={tab} data-asset-canvas={assetOnCanvas} key={game.id}>
-                {!sceneTools && (imagePreview && asset ? <ImageAssetCanvas
+                {tab === 'Project' && <ProjectWorkspace game={game} />}
+                {!sceneTools && tab !== 'Project' && (imagePreview && asset ? <ImageAssetCanvas
                   key={imagePreview} title={assetTitle(asset)} src={imagePreview} /> :
                   <ScrollArea className="view-scroll" horizontal={false} viewport={{ 'aria-label': tab + ' content' }}>
-                    {tab === 'Overview' ? <Overview game={game} /> : <div className="view-scroll-content">
+                    <div className="view-scroll-content">
                       {catalogView ? <ContentWorkspace game={game} kind={contentKind} selected={content}
                         key={`${game.id}/${contentKind}/${contentId ?? ''}`}
                         recordUrl={(record) => recordHref(game.id, record)}
                         onSaved={(catalog, record) => actions.acceptCatalog(game.id, catalog, record)} /> : assetDetails}
-                    </div>}
+                    </div>
                   </ScrollArea>)}
                 {sceneTools && <div className="scene-workspace">
                   {game.scenes ? <>
@@ -260,7 +261,7 @@ function Studio() {
                           onSave={(scenes) => actions.acceptScenes(game.id, scenes)} addScene={() => actions.setCreation('scene')} />
                       </Suspense>
                     )}
-                  </> : <p className="notice">The scene manifest has errors. See Overview for validation details.</p>}
+                  </> : <p className="notice">The scene manifest has errors. See Project → Validation for details.</p>}
                 </div>}
               </section>
             ) : <p className="notice" role="status">Loading game…</p>}
@@ -401,23 +402,6 @@ function PlaytestControl({ gameId }: { gameId: string | undefined }) {
   </>;
 }
 
-function Overview({ game }: { game: GameInspection }) {
-  return (
-    <div className="overview-content">
-      <header className="game-heading">
-        <h2>{game.title}</h2>
-        <code>games/{game.id}/</code>
-      </header>
-      <dl className="facts">
-        <div><dt>Schema version</dt><dd>{game.game?.schemaVersion ?? 'Unavailable'}</dd></div>
-        <div><dt>Asset records</dt><dd>{game.assets?.length ?? 'Unavailable'}</dd></div>
-        <div><dt>Scenes</dt><dd>{game.scenes?.length ?? 'Unavailable'}</dd></div>
-      </dl>
-      <section className="overview-validation" aria-label="Validation"><Validation game={game} /></section>
-    </div>
-  );
-}
-
 function assetHasMedia(asset: Asset) {
   return !!asset.runtime || asset.sourceFiles.length > 0;
 }
@@ -451,7 +435,7 @@ function Assets({ game, refresh, asset, path, askCodex, uploaded, choose, delive
   choose: (selection: AssetSelection) => void;
   deliverySaved: (assets: UploadResult['assets']) => void;
 }) {
-  if (!game.assets) return <p className="notice">The asset manifest has errors. See Overview for validation details.</p>;
+  if (!game.assets) return <p className="notice">The asset manifest has errors. See Project → Validation for details.</p>;
   if (!game.assets.length) return <p className="notice">No asset records in <code>content/assets.json</code>.</p>;
   if (!asset) return <p className="notice">Choose an available asset from the sidebar.</p>;
   const mediaUrl = `/api/studio/media/${game.id}/${asset.id}`;
@@ -584,30 +568,6 @@ function AudioPreview({ url, id }: { url: string; id: string }) {
   if (failed) return <p className="notice">Preview unavailable for this file.</p>;
   return <audio className="audio-preview" src={url} controls preload="metadata"
     aria-label={id} onError={() => setFailed(true)} />;
-}
-
-function CheckStatus({ count }: { count: number }) {
-  return <Badge variant={count ? 'destructive' : 'secondary'}>
-    {count ? <TriangleAlert aria-hidden="true" /> : <Check aria-hidden="true" />}
-    {count ? `${count} ${count === 1 ? 'issue' : 'issues'}` : 'Passed'}
-  </Badge>;
-}
-
-function Validation({ game }: { game: GameInspection }) {
-  return (
-    <>
-      <header className="checks-heading"><h2>Validation</h2><CheckStatus count={game.diagnostics.length} /></header>
-      {game.diagnostics.length ? (
-        <ul className="diagnostics">
-          {game.diagnostics.map(({ message, target }, index) => <li key={`${index}:${message}`}>
-            {message}
-            {target && <a className={buttonVariants({ variant: 'link', size: 'xs', className: 'w-fit px-0' })}
-              href={recordHref(game.id, target)}>Open {target.kind}</a>}
-          </li>)}
-        </ul>
-      ) : <p className="notice">Manifests and asset references are valid.</p>}
-    </>
-  );
 }
 
 const root = document.getElementById('root');

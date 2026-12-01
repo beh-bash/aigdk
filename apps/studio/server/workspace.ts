@@ -5,7 +5,8 @@ import { startGameDev, stopGameDev } from '@aigdk/devkit/game-dev';
 import { deliveryFile } from '@aigdk/devkit/media';
 import { extname } from 'node:path';
 import { pipeline } from 'node:stream/promises';
-import { addAsset, addScene, archiveGame, assetPreviewFile, attachAssetFile, connectScenes, createGame, gameDirectory, inspectGame, listGames, readAsset, resolveAssetFile, saveContentRecord, saveHotspot, saveSceneDetails, setAssetDelivery } from '@aigdk/devkit/project';
+import { addAsset, addScene, archiveGame, assetPreviewFile, attachAssetFile, connectScenes, createGame, gameDirectory, inspectGame, listGames, readAsset, readProjectVisualDirection, resolveAssetFile, saveContentRecord, saveGameVisualDirection, saveHotspot, saveSceneDetails, setAssetDelivery } from '@aigdk/devkit/project';
+import { getVisualLook, listVisualLooks, saveVisualLook, visualDirection } from '@aigdk/devkit/visual-look';
 import { assetRecord, contentRecord, gameId, gameManifest, hotspotRecord, sceneDetails, sceneRecord } from '@aigdk/schemas';
 import type { Connect, Plugin } from 'vite';
 import type { StudioWorkspace } from '../src/contracts.ts';
@@ -88,13 +89,13 @@ export function studioWorkspace(repository: string): Plugin {
         } finally { pendingSaves.delete(game.data); }
         return;
       }
-      if (!['/hotspot', '/scene-details', '/content-record', '/chat', '/chat-history', '/playtest', '/stop-playtest', '/add-scene', '/add-asset', '/asset-delivery', '/connect-scenes', '/create-project', '/archive-project'].includes(url.pathname)) {
+      if (!['/hotspot', '/scene-details', '/content-record', '/chat', '/chat-history', '/playtest', '/stop-playtest', '/add-scene', '/add-asset', '/asset-delivery', '/connect-scenes', '/create-project', '/archive-project', '/visual-direction', '/visual-template'].includes(url.pathname)) {
         json(response, 404, { error: 'Studio route not found.' });
         return;
       }
       const chunks: Buffer[] = [];
       let size = 0;
-      const maxBody = url.pathname === '/content-record' ? 512 * 1024 : 24_576;
+      const maxBody = ['/content-record', '/visual-direction', '/visual-template'].includes(url.pathname) ? 512 * 1024 : 24_576;
       for await (const chunk of request.iterator({ destroyOnReturn: false })) {
         size += chunk.length;
         if (size > maxBody) {
@@ -116,6 +117,34 @@ export function studioWorkspace(repository: string): Plugin {
       const sceneId = gameId.optional().safeParse(body.sceneId);
       if (!id.success || !sceneId.success) {
         json(response, 400, { error: 'Select a valid game and scene.' });
+        return;
+      }
+      if (url.pathname === '/visual-direction') {
+        const look = visualDirection.safeParse(body.look);
+        const previous = visualDirection.nullable().safeParse(body.previous);
+        if (!look.success || !previous.success) {
+          json(response, 400, { error: 'Enter a name, summary, and image direction.' });
+          return;
+        }
+        if (pendingSaves.has(id.data)) { json(response, 409, { error: 'Another project save is in progress.' }); return; }
+        pendingSaves.add(id.data);
+        try {
+          const saved = await saveGameVisualDirection(repository, id.data, look.data, previous.data);
+          if (saved) json(response, 200, { look: saved });
+          else json(response, 409, { error: 'Visual direction changed on disk. Reload the file before saving again.' });
+        } finally { pendingSaves.delete(id.data); }
+        return;
+      }
+      if (url.pathname === '/visual-template') {
+        const template = gameId.safeParse(body.templateId);
+        const look = visualDirection.safeParse(body.look);
+        if (!template.success || !look.success || template.data === 'project') {
+          json(response, 400, { error: 'Enter a template name and a valid template ID other than "project".' });
+          return;
+        }
+        const { name, summary, direction } = look.data;
+        await saveVisualLook(template.data, { name, summary, direction });
+        json(response, 201, { id: template.data, name, summary });
         return;
       }
       if (['/create-project', '/archive-project', '/playtest'].includes(url.pathname)) {
@@ -305,6 +334,19 @@ export function studioWorkspace(repository: string): Plugin {
         selected: selection ? { ...selection, ...await inspectGame(repository, selection.id) } : null,
       };
       json(response, 200, snapshot);
+      return;
+    }
+    if (url.pathname === '/visual-direction') {
+      const id = gameId.safeParse(url.searchParams.get('game'));
+      if (!id.success) { json(response, 400, { error: 'Choose a valid project.' }); return; }
+      const [look, templates] = await Promise.all([readProjectVisualDirection(repository, id.data), listVisualLooks()]);
+      json(response, 200, { look, templates });
+      return;
+    }
+    if (url.pathname === '/visual-template') {
+      const id = gameId.safeParse(url.searchParams.get('id'));
+      if (!id.success) { json(response, 400, { error: 'Choose a valid template.' }); return; }
+      json(response, 200, { look: await getVisualLook(id.data) });
       return;
     }
 

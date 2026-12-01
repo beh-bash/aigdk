@@ -57,7 +57,7 @@ export function ContentWorkspace({ game, kind, selected, recordUrl, onSaved }: {
   const [notice, setNotice] = useState<{ text: string; error: boolean }>();
   const [previous, setPrevious] = useState<ContentRecord | null>(selected ?? null);
   const edit = creating ? undefined : previous ?? undefined;
-  if (!game.catalog) return <p className="notice">The content catalog has errors. See Overview for details.</p>;
+  if (!game.catalog) return <p className="notice">The content catalog has errors. See Project → Validation for details.</p>;
   return <div className="content-workspace">
     <header className="game-heading">
       <div><h2>{creating ? 'New ' + singular[kind] : selected?.title ?? contentLabels[kind]}</h2>

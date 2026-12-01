@@ -9,6 +9,7 @@
     "./media-plugin": "./src/media-plugin.ts",
     "./media-types": "./src/media-types.d.ts",
     "./project": "./src/project.ts",
+    "./visual-look": "./src/visual-look.ts",
     "./local-addresses": "./src/local-addresses.ts"
   },
   "dependencies": {

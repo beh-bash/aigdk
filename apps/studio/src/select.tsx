@@ -1,7 +1,8 @@
 import { Select as SelectPrimitive } from '@base-ui/react/select';
 import { clsx } from 'clsx';
 import { twMerge } from 'tailwind-merge';
-import { Check, ChevronDown, ChevronUp } from './studio-icons.tsx';
+import { ScrollArea } from './scroll-area.tsx';
+import { Check, ChevronDown } from './studio-icons.tsx';
 
 export const Select = SelectPrimitive.Root;
 export const SelectLabel = SelectPrimitive.Label;
@@ -22,15 +23,14 @@ export function SelectContent({ children, ...props }: SelectPrimitive.Popup.Prop
   return <SelectPrimitive.Portal>
     <SelectPrimitive.Positioner side="bottom" sideOffset={4} alignItemWithTrigger={false} className="isolate z-50">
       <SelectPrimitive.Popup data-slot="select-content"
-        className="relative max-h-(--available-height) w-(--anchor-width) min-w-36 overflow-x-hidden overflow-y-auto rounded-(--radius-ui) bg-popover text-popover-foreground shadow-md ring-1 ring-foreground/10"
+        className="relative w-(--anchor-width) min-w-36 overflow-hidden rounded-(--radius-ui) bg-popover text-popover-foreground shadow-md ring-1 ring-foreground/10"
         {...props}>
-        <SelectPrimitive.ScrollUpArrow className="top-0 z-10 flex w-full justify-center bg-popover py-1">
-          <ChevronUp className="size-4" aria-hidden="true" />
-        </SelectPrimitive.ScrollUpArrow>
-        <SelectPrimitive.List>{children}</SelectPrimitive.List>
-        <SelectPrimitive.ScrollDownArrow className="bottom-0 z-10 flex w-full justify-center bg-popover py-1">
-          <ChevronDown className="size-4" aria-hidden="true" />
-        </SelectPrimitive.ScrollDownArrow>
+        <ScrollArea className="min-w-0" horizontal={false} viewport={{
+          className: 'max-h-(--available-height) overflow-x-hidden',
+          render: <SelectPrimitive.List />,
+        }}>
+          {children}
+        </ScrollArea>
       </SelectPrimitive.Popup>
     </SelectPrimitive.Positioner>
   </SelectPrimitive.Portal>;

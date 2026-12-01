@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, expect, test } from 'vitest';
 import sharp from 'sharp';
 import { deliveryFile } from './media.ts';
-import { addScene, archiveGame, attachAssetFile, createGame, inspectGame, listGames, readGameVisualDirection, saveHotspot, saveSceneDetails, sceneBrief, validateGame } from './project.ts';
+import { addScene, archiveGame, attachAssetFile, createGame, inspectGame, listGames, readGameVisualDirection, readProjectVisualDirection, saveGameVisualDirection, saveHotspot, saveSceneDetails, sceneBrief, validateGame } from './project.ts';
 import { getVisualLook } from './visual-look.ts';
 
 let repository: string;
@@ -43,6 +43,20 @@ test('moves a project to workspace trash and preserves the files for recovery', 
   await expect(archiveGame(repository, '../outside')).rejects.toThrow();
   await rename(join(repository, archived), project);
   await expect(validateGame(repository, id)).resolves.toMatchObject({ title: 'Archive Fixture' });
+});
+
+test('creates visual direction for older projects and preserves newer edits on disk', async () => {
+  const project = await createGame(repository, id, 'Look Fixture');
+  await rm(join(project, 'design', 'visual-direction.json'));
+  const look = { name: 'Miniatures', summary: 'Handmade sets.', direction: 'Keep the marks from sculpting visible.' };
+  const revised = { ...look, direction: 'Keep fingerprints and marks from sculpting visible.' };
+
+  await expect(readProjectVisualDirection(repository, id)).resolves.toBeNull();
+  await expect(saveGameVisualDirection(repository, id, look, null)).resolves.toEqual(look);
+  await expect(saveGameVisualDirection(repository, id, revised, null)).resolves.toBeNull();
+  await expect(saveGameVisualDirection(repository, id, revised, look)).resolves.toEqual(revised);
+  await expect(saveGameVisualDirection(repository, id, look, look)).resolves.toBeNull();
+  await expect(readProjectVisualDirection(repository, id)).resolves.toEqual(revised);
 });
 
 test('keeps one source record and caches lossless browser media at its original dimensions', async () => {

@@ -41,6 +41,8 @@
   --accent: light-dark(#171717, #f0f0f0);
   --accent-text: light-dark(#fff, #171717);
   --panel: light-dark(#f8f8f8, #1a1a1a);
+  --scroll-thumb: color-mix(in oklab, var(--muted) 55%, transparent);
+  --scroll-thumb-active: color-mix(in oklab, var(--text) 66%, transparent);
   --radius-ui: 0px;
   --radius-surface: 0px;
   --control-height: 2rem;
@@ -83,6 +85,22 @@ body {
 }
 body :is(input, textarea, [contenteditable="true"]) { user-select: text; -webkit-user-select: text; }
 body :is(img, a) { -webkit-user-drag: none; }
+:where(.view, .empty, textarea) {
+  scrollbar-width: thin;
+  scrollbar-color: var(--scroll-thumb) transparent;
+}
+:where(.view, .empty, textarea):is(:hover, :focus-visible) { scrollbar-color: var(--scroll-thumb-active) transparent; }
+[data-slot="scroll-area-thumb"] { background-color: var(--scroll-thumb); }
+[data-slot="scroll-area-scrollbar"]:is([data-scrolling], :hover, :active) > [data-slot="scroll-area-thumb"] {
+  background-color: var(--scroll-thumb-active);
+}
+@media (forced-colors: active) {
+  :root {
+    --scroll-thumb: CanvasText;
+    --scroll-thumb-active: CanvasText;
+  }
+  [data-slot="scroll-area-thumb"] { forced-color-adjust: none; }
+}
 .workspace-center {
   grid-column: center / span 1;
   grid-row: 1;
@@ -136,15 +154,15 @@ body :is(img, a) { -webkit-user-drag: none; }
   border-radius: var(--radius-surface);
   background: var(--canvas);
 }
-.workspace:is([data-view="Scenes"], [data-view="Flow"], [data-view="Overview"], [data-view="World"], [data-view="Story"], [data-asset-canvas="true"]),
-.view:is([data-view="Scenes"], [data-view="Flow"], [data-view="Overview"], [data-asset-canvas="true"]) { padding: 0; }
+.workspace:is([data-view="Scenes"], [data-view="Flow"], [data-view="Project"], [data-view="World"], [data-view="Story"], [data-asset-canvas="true"]),
+.view:is([data-view="Scenes"], [data-view="Flow"], [data-view="Project"], [data-asset-canvas="true"]) { padding: 0; }
 .view:is([data-view="Scenes"], [data-view="Flow"], [data-asset-canvas="true"]) { border: 0; border-radius: 0; overflow: hidden; }
-.view:is([data-view="Overview"], [data-view="World"], [data-view="Story"]) {
+.view:is([data-view="Project"], [data-view="World"], [data-view="Story"]) {
   border: 0;
   border-radius: 0;
   background: var(--panel);
 }
-.overview-content { padding: clamp(.8rem, 2vw, 1.5rem); }
+.project-workspace { display: grid; height: 100%; min-height: 0; grid-template-rows: auto minmax(0, 1fr); }
 .view h2, .empty h2 { font-size: 1rem; font-weight: 600; overflow-wrap: anywhere; }
 .empty p { color: var(--muted); margin-top: .3rem; }
 .empty code {
@@ -482,7 +500,6 @@ button.polygon-vertex { cursor: move; }
 .tools-inspector, .view-scroll, .message-scroller { height: 100%; min-height: 0; min-width: 0; }
 .view:has(> .view-scroll) { padding: 0; overflow: hidden; }
 .view-scroll-content { padding: clamp(.65rem, 1.25vw, 1.25rem); }
-.overview-validation { margin-top: 1.2rem; }
 .inspector-content > .scene-details { margin-bottom: .55rem; padding: 0; border: 0; }
 .tools-inspector .facts > div { grid-template-columns: minmax(0, 4.5rem) minmax(0, 1fr); padding-block: .45rem; }
 .tools-inspector .facts dd { font-size: .8125rem; }

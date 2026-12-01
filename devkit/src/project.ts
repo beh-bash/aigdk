@@ -10,6 +10,7 @@ import type { VisualDirection } from './visual-look.ts';
 import { contentDiagnostics } from './content-diagnostics.ts';
 
 const template = fileURLToPath(new URL('../templates/game/', import.meta.url));
+const visualDirectionPath = 'design/visual-direction.json';
 
 async function gamesDirectory(repository: string): Promise<string> {
   const root = await realpath(repository);
@@ -49,7 +50,7 @@ export async function createGame(repository: string, id: string, title: string, 
     }));
     await writeFile(join(directory, 'content', 'game.json'), json(manifest), { flag: 'wx' });
     await mkdir(join(directory, 'design'));
-    await writeFile(join(directory, 'design', 'visual-direction.json'), json(direction), { flag: 'wx' });
+    await writeFile(join(directory, visualDirectionPath), json(direction), { flag: 'wx' });
     return directory;
   } catch (error) {
     await rm(directory, { recursive: true, force: true });
@@ -99,7 +100,42 @@ export async function archiveGame(repository: string, id: string): Promise<strin
 }
 
 export async function readGameVisualDirection(repository: string, id: string): Promise<VisualDirection> {
-  return readManifest(await existingGameDirectory(repository, id), 'design/visual-direction.json', visualDirection);
+  return readManifest(await existingGameDirectory(repository, id), visualDirectionPath, visualDirection);
+}
+
+export async function readProjectVisualDirection(repository: string, id: string): Promise<VisualDirection | null> {
+  const directory = await existingGameDirectory(repository, id);
+  const entry = await lstat(join(directory, visualDirectionPath)).catch((error: NodeJS.ErrnoException) => {
+    if (error.code === 'ENOENT') return undefined;
+    throw error;
+  });
+  return entry ? readManifest(directory, visualDirectionPath, visualDirection) : null;
+}
+
+export async function saveGameVisualDirection(repository: string, id: string, next: VisualDirection, previous: VisualDirection | null) {
+  const directory = await existingGameDirectory(repository, id);
+  const path = join(directory, visualDirectionPath);
+  const folder = dirname(path);
+  const look = visualDirection.parse(next);
+  await mkdir(folder, { recursive: true });
+  if (!(await lstat(folder)).isDirectory() || relative(folder, await realpath(folder)) !== '') {
+    throw new Error('Expected a regular design directory in the game folder.');
+  }
+  const entry = await lstat(path).catch((error: NodeJS.ErrnoException) => {
+    if (error.code === 'ENOENT') return undefined;
+    throw error;
+  });
+  if (entry && (!entry.isFile() || entry.nlink !== 1)) throw new Error('Expected a regular visual direction file.');
+  const original = entry ? await readFile(path, 'utf8') : undefined;
+  const current = original === undefined ? null : visualDirection.parse(JSON.parse(original));
+  if (JSON.stringify(current) !== JSON.stringify(previous)) return null;
+  if (original !== undefined) return await replaceManifest(path, original, look) ? look : null;
+  try { await writeFile(path, json(look), { flag: 'wx' }); }
+  catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'EEXIST') return null;
+    throw error;
+  }
+  return look;
 }
 
 async function readScenes(directory: string): Promise<SceneManifest> {
