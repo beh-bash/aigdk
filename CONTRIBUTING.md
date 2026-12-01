@@ -11,6 +11,20 @@ git config --local user.email "ID+USERNAME@users.noreply.github.com"
 
 Use your actual no-reply address in the second command. These settings apply to this checkout. Existing commits retain their original author information. See [GitHub’s commit email guide](https://docs.github.com/en/account-and-profile/how-tos/email-preferences/setting-your-commit-email-address).
 
+## Sync a checkout
+
+Use GitHub as the shared history. Edit and commit locally, then push a branch when it is ready for review or you need to continue on another machine. A cloud file-sync service can back up files, while Git tracks changes and GitHub hosts the shared branches.
+
+Before starting a new task, check `git status --short --branch`. Once your existing edits are accounted for and the working tree is clean, update `main` and branch from it.
+
+```sh
+git switch main
+git pull --ff-only
+git switch -c codex/short-task-name
+```
+
+`git pull --ff-only` downloads updates and advances your current branch when it can do so without combining divergent histories. If Git reports divergence or local edits, inspect them before updating. Preserve unrelated work. During a task, update the feature branch when it needs a change from `main` or the pull request needs a conflict resolved. After merging on GitHub, pull `main` before the next task.
+
 ## Make a change
 
 1. Branch from `main`. Use a short kebab-case name such as `codex/scene-inspector`.
