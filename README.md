@@ -1,23 +1,29 @@
 # AIGDK
 
-AIGDK is a development kit for cinematic 2D narrative and adventure games. Each game is a standalone browser app. The workspace starts empty and creates games on demand.
+AIGDK is a development kit for cinematic 2D narrative and adventure games. Build scenes in Studio, use Codex for authoring, and export each game as a standalone browser app. The repository includes **Signal Room**, a short point-and-click puzzle that demonstrates scene variants, interactive hotspots, inventory, and linked scenes.
 
-## Setup
+![AIGDK Studio showing the Signal Room drawer scene, clickable hotspots, and the scene Inspector](docs/studio-preview.jpg)
 
-Use Node.js 24 or newer, pnpm 12.18.0, and Git LFS. Run these commands from the repository root.
+## Try the demo
+
+Use Node.js 24 or newer, pnpm 12.18.0, and Git LFS. Clone the repository and run these commands from its root.
 
 ```sh
 git lfs install --local
+git lfs pull
 pnpm install --frozen-lockfile
-pnpm typecheck
-pnpm test
+pnpm studio
 ```
 
-## Start Studio
+Open the printed URL and choose **Signal Room** from **Projects**. Open a scene, select a hotspot in its canvas, and inspect its interaction. Open **Flow** to follow the connection to the next scene. Click **Playtest** to open the game in a new tab. Studio’s embedded Codex chat uses a local Codex CLI sign-in. The editor and playtest work without it. [Studio guide](apps/studio/README.md)
 
-Run `pnpm studio` and open the printed URL in your browser. Use **Projects** to pick a game, edit its scenes, and use the built-in Codex chat to work on it. Select **Playtest** to start or reuse its dev server and open the game in a new tab. [Studio workflow](apps/studio/README.md)
+## How it fits together
 
-Create a game with `pnpm game:create`, then install its workspace dependencies and select it in Studio.
+- **Studio** is the visual editor for game records, scene geometry, scene flow, and playtest.
+- **DevKit** owns game scaffolding, validation, asset preparation, export, and shared authoring guidance.
+- **Engine packages** provide the reusable runtime and content contracts. Each game owns its content, presentation, and game-specific mechanics.
+
+Studio and Codex edit the same project files. Read the [architecture](docs/architecture.md) for the package boundaries and the [authoring guides](devkit/authoring/README.md) for asset reuse, image prompting, and writing.
 
 ## Game commands
 
@@ -36,6 +42,6 @@ Replace `<id>` with a lowercase game ID such as `my-game`. After creating a game
 
 To try the built game, run `pnpm --filter @aigdk-game/<id> preview`. To verify a ZIP, extract it, serve the extracted directory over HTTP, and open it in a browser. Use the HTML5 option when uploading to itch.io. [itch.io HTML5 publishing guide](https://itch.io/docs/creators/html5)
 
-See [architecture and workflow](docs/architecture.md) for package boundaries, content, assets, and release checks.
+## Contributing
 
-See [DevKit authoring](devkit/authoring/README.md) for asset reuse, image prompting, and writing guidance.
+Run `pnpm typecheck` and `pnpm test` before opening a pull request. See [Contributing](CONTRIBUTING.md) for how this project uses commits, pull requests, and releases.
