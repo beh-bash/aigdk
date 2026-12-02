@@ -1,5 +1,6 @@
 {
   "schemaVersion": 1,
   "id": "signal-room",
-  "title": "Signal Room"
+  "title": "Signal Room",
+  "startSceneId": "signal-room"
 }

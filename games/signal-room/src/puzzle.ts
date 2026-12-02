@@ -1,6 +1,7 @@
 import { createGameRuntime, type GameState, type GameUpdate } from '@aigdk/engine';
 import { contentCatalog, sceneManifest } from '@aigdk/schemas';
 import catalog from '../content/catalog.json';
+import game from '../content/game.json';
 import scenes from '../content/scenes.json';
 
 export const authoredScenes = sceneManifest.parse(scenes);
@@ -25,7 +26,7 @@ export function present(update: GameUpdate, message: string, selected = false): 
   };
 }
 
-export const initialPuzzle = present(runtime.start('signal-room'), 'Rain hits the window. The steel exit is locked.');
+export const initialPuzzle = present(runtime.start(game.startSceneId), 'Rain hits the window. The steel exit is locked.');
 
 export function act(state: PuzzleState, action: string, destination?: string): PuzzleState {
   if (state.runtime.active) return state;

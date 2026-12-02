@@ -1,52 +1,81 @@
 import { useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type Ref } from 'react';
-import { Background, Handle, Position, ReactFlow, type Connection, type Edge, type Node, type NodeProps, type OnNodesChange, type ReactFlowInstance, type Viewport } from '@xyflow/react';
+import { Background, BaseEdge, EdgeLabelRenderer, Handle, MarkerType, Position, ReactFlow, getSmoothStepPath,
+  type Connection, type Edge, type EdgeProps, type Node, type NodeProps, type ReactFlowInstance, type Viewport } from '@xyflow/react';
 import { Plus } from './studio-icons.tsx';
-import type { SceneManifest } from '@aigdk/schemas';
+import type { ContentCatalog, SceneManifest } from '@aigdk/schemas';
 import { Button } from './button.tsx';
 import { studioPost } from './studio-api.ts';
-import { FlowLoading } from './studio-feedback.tsx';
+import { ErrorAlert, FlowLoading } from './studio-feedback.tsx';
+import { SelectField } from './select.tsx';
+import { arrangeFlow, layoutInput, readSceneRoutes, sceneCardHeight, sceneCardWidth, type FlowLayout, type SceneRoute } from './scene-flow-layout.ts';
 import { ViewportControls } from './viewport-controls.tsx';
 import '@xyflow/react/style.css';
 
 type SceneNode = Node<{
   scene: SceneManifest[number];
-  choose: (id: string, hotspot?: string) => void;
+  start: boolean;
+  muted: boolean;
 }, 'scene'>;
 
-function SceneCard({ data: { scene, choose }, selected }: NodeProps<SceneNode>) {
-  return <article className="flow-scene-card" data-selected={selected}>
+function SceneCard({ data: { scene, start, muted }, selected }: NodeProps<SceneNode>) {
+  return <article className="flow-scene-card" data-selected={selected} data-muted={muted}
+    title={scene.title} style={{ width: sceneCardWidth, height: sceneCardHeight }}>
     <Handle type="target" position={Position.Left} id="entrance" />
-    <header><strong>{scene.title}</strong><Handle type="source" position={Position.Right} id="scene" /></header>
-    {scene.hotspots.map((hotspot) => <div className="flow-hotspot" key={hotspot.id}>
-      <button type="button" className="nodrag" onClick={(event) => { event.stopPropagation(); choose(scene.id, hotspot.id); }}>
-        {hotspot.label}
-      </button>
-      <Handle type="source" position={Position.Right} id={`hotspot:${hotspot.id}`} />
-    </div>)}
-    {!!scene.props.length && <small>Props · {scene.props.map(({ label }) => label).join(', ')}</small>}
-    {!!scene.references.length && <small>Assets · {scene.references.map(({ assetId }) => assetId).join(', ')}</small>}
+    <header>{start && <span className="flow-start">Start</span>}<strong className="truncate">{scene.title}</strong></header>
+    {scene.group && <small className="truncate">{scene.group}</small>}
+    <Handle type="source" position={Position.Right} id="scene" />
   </article>;
 }
 
 const nodeTypes = { scene: SceneCard };
+type RouteEdge = Edge<{
+  route: SceneRoute;
+  geometry: FlowLayout['edges'][string] | undefined;
+  muted: boolean;
+  showLabel: boolean;
+  active: boolean;
+  inspect: (route: SceneRoute) => void;
+}, 'route'>;
+
+function RouteLine({ id, data, sourceX, sourceY, targetX, targetY, sourcePosition, targetPosition, markerEnd }: EdgeProps<RouteEdge>) {
+  const [path, x, y] = getSmoothStepPath({ sourceX, sourceY, targetX, targetY, sourcePosition, targetPosition });
+  if (!data) return null;
+  const { route, geometry, muted, showLabel, active, inspect } = data;
+  const position = geometry?.label ?? { x, y };
+  return <>
+    <BaseEdge id={id} path={geometry?.path || path} {...(markerEnd && { markerEnd })}
+      style={{ stroke: active ? 'var(--accent)' : 'var(--muted)', opacity: muted ? .24 : 1, strokeWidth: active ? 2 : 1.5 }} />
+    {showLabel && <EdgeLabelRenderer>
+      <Button className="flow-route-label nodrag nopan" variant={active ? 'secondary' : 'outline'} size="xs"
+        aria-label={'Inspect ' + route.label} title={route.label}
+        style={{ transform: `translate(-50%, -50%) translate(${position.x}px, ${position.y}px)` }}
+        onClick={(event) => { event.stopPropagation(); inspect(route); }}><span className="truncate">{route.label}</span></Button>
+    </EdgeLabelRenderer>}
+  </>;
+}
+const edgeTypes = { route: RouteLine };
 
 export type SceneGraphHandle = { centerScene: (id: string) => void };
 export type FlowCamera = { viewport: Viewport; sceneId: string | undefined };
 
-function centerScene(instance: ReactFlowInstance<SceneNode, Edge> | null, id: string) {
+function centerScene(instance: ReactFlowInstance<SceneNode, RouteEdge> | null, id: string) {
   if (!instance?.getNode(id)) return;
   const { x, y, width, height } = instance.getNodesBounds([id]);
   const duration = matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 180;
   void instance.setCenter(x + width / 2, y + height / 2, { zoom: instance.getZoom(), duration });
 }
 
-export function SceneGraph({ ref, gameId, cameras, scenes, selected, choose, openCanvas, onSave, addScene }: {
+export function SceneGraph({ ref, gameId, cameras, scenes, catalog, startSceneId, selected, selectedRoute, choose, inspectRoute, openCanvas, onSave, addScene }: {
   ref: Ref<SceneGraphHandle>;
   gameId: string;
   cameras: Map<string, FlowCamera>;
   scenes: SceneManifest;
+  catalog: ContentCatalog | null;
+  startSceneId: string | undefined;
   selected?: string | undefined;
-  choose: (id: string, hotspot?: string) => void;
+  selectedRoute: string | undefined;
+  choose: (id: string) => void;
+  inspectRoute: (route: SceneRoute) => void;
   openCanvas: (id: string) => void;
   onSave: (scenes: SceneManifest) => void;
   addScene: () => void;
@@ -56,16 +85,35 @@ export function SceneGraph({ ref, gameId, cameras, scenes, selected, choose, ope
   const [zoom, setZoom] = useState(savedCamera?.viewport.zoom ?? 1);
   const [initialized, setInitialized] = useState(false);
   const graph = useRef<HTMLElement>(null);
-  const flow = useRef<ReactFlowInstance<SceneNode, Edge>>(null);
+  const flow = useRef<ReactFlowInstance<SceneNode, RouteEdge>>(null);
   const currentScene = useRef(selected);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
-  const [measurements, setMeasurements] = useState<Record<string, { width: number; height: number }>>({});
-  const [ready, setReady] = useState(false);
+  const [layout, setLayout] = useState<FlowLayout>();
+  const [layoutError, setLayoutError] = useState(false);
+  const [focus, setFocus] = useState(true);
+  const [hoveredEdge, setHoveredEdge] = useState<string>();
+  const [linkSource, setLinkSource] = useState<{ sceneId: string; hotspotId: string }>();
+  const fitted = useRef(false);
+  const routes = readSceneRoutes(scenes, catalog);
+  const layoutKey = JSON.stringify(layoutInput(scenes, routes, startSceneId));
+  const ready = initialized && (!!layout || layoutError);
+
+  useEffect(() => {
+    const request = new AbortController();
+    void arrangeFlow(JSON.parse(layoutKey), request.signal).then((result) => {
+      if (!request.signal.aborted) { setLayout(result); setLayoutError(false); }
+    }, () => {
+      if (!request.signal.aborted) { setLayout(undefined); setLayoutError(true); }
+    });
+    return () => request.abort();
+  }, [layoutKey]);
 
   useLayoutEffect(() => {
-    if (!ready && initialized && scenes.every(({ id }) => measurements[id])) setReady(true);
-  }, [ready, initialized, measurements, scenes]);
+    if (!ready || fitted.current || savedCamera) return;
+    fitted.current = true;
+    void flow.current?.fitView({ maxZoom: 1.05 });
+  }, [ready, savedCamera]);
 
   useLayoutEffect(() => { currentScene.current = selected; }, [selected]);
   useLayoutEffect(() => () => {
@@ -79,34 +127,38 @@ export function SceneGraph({ ref, gameId, cameras, scenes, selected, choose, ope
       setReturnTarget(undefined);
       return;
     }
-    if (initialized && measurements[returnTarget]) {
+    if (ready) {
       centerScene(flow.current, returnTarget);
       setReturnTarget(undefined);
     }
-  }, [initialized, measurements, returnTarget, selected]);
+  }, [ready, returnTarget, selected]);
 
   useImperativeHandle(ref, () => ({
     centerScene: (id) => centerScene(flow.current, id),
   }), []);
 
-  // Explorer order is editable. Use scene IDs to keep the graph layout independent.
-  const rowHeight = 220 + Math.max(0, ...scenes.map(({ hotspots }) => hotspots.length)) * 30;
+  const neighbors = new Set(routes.flatMap(({ source, target }) =>
+    source === selected ? [target] : target === selected ? [source] : []));
+  const linkScene = scenes.find(({ id }) => id === selected);
+  const hotspotId = linkScene && linkSource?.sceneId === linkScene.id && linkScene.hotspots.some(({ id }) => id === linkSource.hotspotId)
+    ? linkSource.hotspotId : '';
   const nodes: SceneNode[] = [...scenes].sort((a, b) => a.id.localeCompare(b.id, 'en')).map((scene, index) => ({
     id: scene.id,
-    position: { x: (index % 3) * 310, y: Math.floor(index / 3) * rowHeight },
-    data: { scene, choose },
+    position: layout?.nodes[scene.id] ?? { x: (index % 3) * 310, y: Math.floor(index / 3) * 140 },
+    data: { scene, start: scene.id === startSceneId, muted: focus && !!selected && scene.id !== selected && !neighbors.has(scene.id) },
     type: 'scene',
-    ...(measurements[scene.id] && { measured: measurements[scene.id] }),
+    width: sceneCardWidth, height: sceneCardHeight,
     selected: scene.id === selected,
   }));
-  const edges: Edge[] = scenes.flatMap((scene) => [
-    ...scene.entrances.map((entrance) => ({ ...entrance, sourceHandle: 'scene' })),
-    ...scene.hotspots.map((hotspot) => ({ ...hotspot, sourceHandle: `hotspot:${hotspot.id}` })),
-  ].flatMap(({ id, destinationSceneId, label, sourceHandle }) => {
-    if (!destinationSceneId || !scenes.some(({ id }) => id === destinationSceneId)) return [];
-    return [{ id: `${scene.id}/${sourceHandle}/${id}`, source: scene.id, sourceHandle, target: destinationSceneId,
-      targetHandle: 'entrance', label: sourceHandle === 'scene' ? label : undefined }];
-  }));
+  const edges: RouteEdge[] = routes.map((route) => {
+    const related = route.source === selected || route.target === selected;
+    const active = selectedRoute === route.id || (focus && related);
+    return { id: route.id, source: route.source, target: route.target, sourceHandle: 'scene', targetHandle: 'entrance',
+      type: 'route', zIndex: active ? 1 : 0, selected: selectedRoute === route.id, ariaLabel: route.label,
+      markerEnd: { type: MarkerType.ArrowClosed, width: 15, height: 15, color: active ? 'var(--accent)' : 'var(--muted)' },
+      data: { route, geometry: layout?.edges[route.id], active, muted: focus && !!selected && !related,
+        showLabel: active || hoveredEdge === route.id, inspect: inspectRoute } };
+  });
 
   async function mutate(route: string, payload: object) {
     if (pending) return;
@@ -123,24 +175,20 @@ export function SceneGraph({ ref, gameId, cameras, scenes, selected, choose, ope
     }
   }
 
-  function connect({ source, target, sourceHandle }: Connection) {
+  function connect({ source, target }: Connection) {
     if (source === target) return;
     void mutate('connect-scenes', {
       sceneId: source, targetId: target,
-      ...(sourceHandle?.startsWith('hotspot:') ? { hotspotId: sourceHandle.slice(8) } : {}),
+      ...(source === selected && hotspotId ? { hotspotId } : {}),
     });
   }
 
-  // Keep nodes visible while their selection or scene data changes.
-  const rememberMeasurements: OnNodesChange<SceneNode> = (changes) => {
-    const sizes = Array.from(changes).flatMap((change) => change.type === 'dimensions' && change.dimensions
-      ? [[change.id, change.dimensions] as const] : []);
-    if (sizes.length) setMeasurements((previous) => ({ ...previous, ...Object.fromEntries(sizes) }));
-  };
-
   return <section className="scene-graph" aria-label="Scene graph" ref={graph}>
-    <ReactFlow nodes={nodes} edges={edges} nodeTypes={nodeTypes} style={{ visibility: ready ? undefined : 'hidden' }}
+    <ReactFlow nodes={nodes} edges={edges} nodeTypes={nodeTypes} edgeTypes={edgeTypes} style={{ visibility: ready ? undefined : 'hidden' }}
       onNodeClick={(_, node) => choose(node.id)}
+      onEdgeClick={(_, edge) => { if (edge.data) inspectRoute(edge.data.route); }}
+      onEdgeMouseEnter={(_, edge) => setHoveredEdge(edge.id)}
+      onEdgeMouseLeave={() => setHoveredEdge(undefined)}
       onNodeDoubleClick={(event, node) => {
         if (event.target instanceof Element && event.target.closest('button, .react-flow__handle')) return;
         openCanvas(node.id);
@@ -151,8 +199,8 @@ export function SceneGraph({ ref, gameId, cameras, scenes, selected, choose, ope
         setInitialized(true);
       }}
       onViewportChange={(viewport) => setZoom(viewport.zoom)}
-      onNodesChange={rememberMeasurements} onConnect={connect} nodesDraggable={false}
-      panOnDrag={[0]} fitView={!savedCamera} fitViewOptions={{ maxZoom: 1.05 }}
+      onConnect={connect} nodesDraggable={false}
+      panOnDrag={[0]}
       {...(savedCamera && { defaultViewport: savedCamera.viewport })}
       proOptions={{ hideAttribution: true }}
       minZoom={0.25} maxZoom={4} zoomOnScroll zoomOnDoubleClick={false}>
@@ -163,7 +211,14 @@ export function SceneGraph({ ref, gameId, cameras, scenes, selected, choose, ope
         if (document.fullscreenElement === graph.current) await document.exitFullscreen();
         addScene();
       }}><Plus aria-hidden="true" />Add scene</Button>
-      {error && <p className="problem" role="alert">{error}</p>}
+      <Button variant={focus ? 'secondary' : 'outline'} aria-pressed={focus} onClick={() => setFocus(!focus)}>Focus routes</Button>
+      {linkScene && linkScene.hotspots.length > 0 && <div className="flow-link-source">
+        <SelectField label="Link from selected scene" value={hotspotId} options={[{ value: '', label: 'Scene entrance' },
+          ...linkScene.hotspots.map(({ id, label }) => ({ value: id, label }))]}
+          onValueChange={(id) => setLinkSource(id ? { sceneId: linkScene.id, hotspotId: id } : undefined)} />
+      </div>}
+      {error && <ErrorAlert>{error}</ErrorAlert>}
+      {layoutError && <ErrorAlert>Automatic layout failed. Showing a grid layout.</ErrorAlert>}
     </div>
     <ViewportControls label="Flow" target={graph} zoom={zoom} canZoomOut={zoom > 0.25}
       canZoomIn={zoom < 4} canFit={nodes.length > 0}

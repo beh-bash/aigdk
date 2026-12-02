@@ -20,6 +20,8 @@ import { HotspotEditor, sceneArtwork } from './hotspot-editor.tsx';
 import { IconButton } from './icon-button.tsx';
 import { SidebarResizer } from './sidebar-resizer.tsx';
 import type { FlowCamera, SceneGraphHandle } from './scene-graph.tsx';
+import type { SceneRoute } from './scene-flow-layout.ts';
+import { SceneRouteInspection } from './scene-route-inspection.tsx';
 import { SceneInspector } from './scene-inspector.tsx';
 import { SceneNavigator } from './scene-navigator.tsx';
 import { ScrollArea } from './scroll-area.tsx';
@@ -62,6 +64,7 @@ function Studio() {
   const [chatPoint, setChatPoint] = useState<{ sceneId: string; variantId?: string; x: number; y: number } | null>(null);
   const [chatScenePoints, setChatScenePoints] = useState<NumberedScenePoint[]>([]);
   const [flowCameras] = useState(() => new Map<string, FlowCamera>());
+  const [flowRoute, setFlowRoute] = useState<{ gameId: string; route: SceneRoute }>();
   const sceneGraph = useRef<SceneGraphHandle>(null);
 
   useLayoutEffect(() => {
@@ -128,6 +131,8 @@ function Studio() {
     ? chatScenePoints.filter((point) => point.sceneId === scene?.id && point.variantId === sceneVariant?.id) : [];
   const hotspotId = target?.kind === 'hotspot' && scene?.id === target.sceneId ? target.hotspotId : undefined;
   const hotspotLabel = scene?.hotspots.find(({ id }) => id === hotspotId)?.label;
+  const currentFlowRoute = tab === 'Flow' && flowRoute?.gameId === game?.id && flowRoute?.route.source === scene?.id
+    ? flowRoute?.route : undefined;
   const projectTitle = game?.title ?? snapshot?.games.find(({ id }) => id === pickerValue)?.title;
   const breadcrumbs = settingsOpen ? ['Settings', 'Appearance'] : projectTitle ? [projectTitle, tab] : ['AIGDK Studio'];
   if (!settingsOpen && projectTitle && tab === 'Project') breadcrumbs.push(projectSections[projectSection]);
@@ -268,6 +273,7 @@ function Studio() {
             <SceneNavigator key={game.id} gameId={game.id} scenes={game.scenes} selected={scene?.id}
               onSave={(scenes) => actions.acceptScenes(game.id, scenes)}
               selectedVariant={sceneVariant?.id} onSelect={(id, variant) => {
+                setFlowRoute(undefined);
                 actions.chooseScene(game.id, id, { ...(variant !== undefined && { variant }), hotspot: scene?.id === id ? hotspotId : undefined });
                 if (tab === 'Flow') sceneGraph.current?.centerScene(id);
               }} />
@@ -360,8 +366,13 @@ function Studio() {
                     </div>
                     {tab === 'Flow' && (
                       <Suspense fallback={<FlowLoading />}>
-                        <SceneGraph key={game.id} ref={sceneGraph} gameId={game.id} cameras={flowCameras} scenes={game.scenes} selected={scene?.id}
-                          choose={(sceneId, hotspot) => actions.chooseScene(game.id, sceneId, { hotspot, inspect: true })}
+                        <SceneGraph key={game.id} ref={sceneGraph} gameId={game.id} cameras={flowCameras} scenes={game.scenes}
+                          catalog={game.catalog} startSceneId={game.game?.startSceneId} selected={scene?.id} selectedRoute={currentFlowRoute?.id}
+                          choose={(sceneId) => { setFlowRoute(undefined); actions.chooseScene(game.id, sceneId, { inspect: true }); }}
+                          inspectRoute={(route) => {
+                            setFlowRoute({ gameId: game.id, route });
+                            actions.chooseScene(game.id, route.source, { ...(route.kind === 'hotspot' && { hotspot: route.recordId }), inspect: true });
+                          }}
                           openCanvas={(sceneId) => actions.chooseScene(game.id, sceneId, { openCanvas: true })}
                           onSave={(scenes) => actions.acceptScenes(game.id, scenes)} addScene={() => actions.setCreation('scene')} />
                       </Suspense>
@@ -390,6 +401,11 @@ function Studio() {
           <Tabs.Panel value="inspector" className="tool-body" keepMounted>
             <ScrollArea className="tools-inspector" horizontal={false} viewport={{ 'aria-label': 'Inspector content' }}>
             <div className="inspector-content">
+            {currentFlowRoute && <SceneRouteInspection route={currentFlowRoute} game={game} showScene={(sceneId) => {
+              setFlowRoute(undefined);
+              actions.chooseScene(game.id, sceneId, { inspect: true });
+              sceneGraph.current?.centerScene(sceneId);
+            }} />}
             <div ref={setInspectorTarget} />
             {sceneTools && scene && <Collapsible.Root className="scene-details">
               <Collapsible.Trigger render={<Button variant="ghost" size="sm" className="group/disclosure w-full justify-start px-0 text-foreground" />}>

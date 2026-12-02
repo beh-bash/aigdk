@@ -525,6 +525,9 @@ export async function inspectGame(repository: string, id: string) {
   } catch (error) {
     diagnostics.push({ message: error instanceof Error ? error.message : String(error) });
   }
+  if (game?.startSceneId && scenes && !scenes.some(({ id: sceneId }) => sceneId === game.startSceneId)) {
+    diagnostics.push({ message: `The game start points to missing scene "${game.startSceneId}".` });
+  }
   try {
     catalog = await readCatalog(directory);
     diagnostics.push(...contentDiagnostics(catalog, scenes, assets));

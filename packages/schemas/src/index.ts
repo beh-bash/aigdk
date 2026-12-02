@@ -7,6 +7,7 @@ export const gameManifest = z.strictObject({
   schemaVersion: z.literal(1),
   id: gameId,
   title: z.string().trim().min(1),
+  startSceneId: gameId.optional(),
 });
 
 const mediaSegment = /^[a-z0-9_-]+(?:\.[a-z0-9_-]+)*$/;

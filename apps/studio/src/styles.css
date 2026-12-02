@@ -640,7 +640,11 @@ button.polygon-vertex { cursor: move; }
 .record-media h2 { margin-bottom: .4rem; }
 .flow-scene-card {
   position: relative;
-  width: 15rem;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: .15rem;
+  padding: .45rem .7rem;
   border: var(--xy-node-border, var(--xy-node-border-default));
   border-radius: var(--xy-node-border-radius, var(--xy-node-border-radius-default));
   background: var(--xy-node-background-color, var(--xy-node-background-color-default));
@@ -650,11 +654,12 @@ button.polygon-vertex { cursor: move; }
   border-color: var(--accent);
   box-shadow: var(--xy-node-boxshadow-selected, var(--xy-node-boxshadow-selected-default));
 }
-.flow-scene-card > header, .flow-hotspot { position: relative; padding: .45rem .7rem; }
-.flow-hotspot { border-top: 1px solid var(--line); }
-.flow-hotspot button { text-align: left; font-size: .75rem; }
-.flow-hotspot button:hover { text-decoration: underline; }
-.flow-scene-card small { display: block; padding: .25rem .7rem; color: var(--muted); overflow-wrap: anywhere; }
+.flow-scene-card[data-muted="true"] { opacity: .48; }
+.flow-scene-card > header { display: flex; align-items: center; gap: .45rem; min-width: 0; }
+.flow-scene-card small { color: var(--muted); }
+.flow-start { padding: .1rem .3rem; border-radius: var(--radius-ui); background: var(--selected); color: var(--text); font-size: .65rem; }
+.flow-route-label { position: absolute; pointer-events: all; max-width: 12.25rem; background: var(--panel); }
+.flow-link-source { width: min(13rem, 100%); background: var(--panel); border-radius: var(--radius-ui); padding: .25rem; }
 .hotspot-form, .scene-details, .hotspot-inspection {
   display: grid;
   gap: .75rem;
