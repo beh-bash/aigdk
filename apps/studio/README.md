@@ -10,7 +10,7 @@ Open **Project** and choose **Summary**, **Visual direction**, or **Validation**
 
 **Settings** opens the **Appearance** workspace. Hover or highlight a style to see it in the preview. Select the style to apply it across Studio, or press Escape to close the menu without changing styles. Font menus show samples grouped by Sans, Mono, and Serif. Use the gear again to return to the work you had open.
 
-Use the [game content guide](../../devkit/authoring/game-content.md) to author related records. In a dialogue, pick speakers, portrait positions, poses, and choices. Expand a scene's variants in the sidebar and choose **Default** or a named variant to preview its artwork. Open a link in Inspector to jump from a hotspot to its puzzle, dialogue, or encounter.
+Use the [game content guide](../../devkit/authoring/game-content.md) to author related records. In a dialogue, pick speakers, portrait positions, poses, and choices. Click a scene with variants to expand or collapse its row, then choose **Default** or a named variant to preview its artwork. Open a link in Inspector to jump from a hotspot to its puzzle, dialogue, or encounter.
 
 Use **Inspector → Scene** for title, summary, group, and location, **Contents** for hotspots and entrances, and **Media** for the background, variants, and asset references. Selecting a hotspot shows its settings in Inspector. Selections update Inspector while keeping the active tool tab. Selecting a route in Flow shows its source, destination, and known requirements, with an action to edit the entrance or open the hotspot on Canvas.
 
@@ -32,7 +32,7 @@ Select a scene or variant in the sidebar to center its node without leaving Flow
 
 Use the delete action on a selected route, hotspot, scene, variant, World or Story record, or asset record. Scene, variant, content, and asset rows also offer deletion on right-click. Studio asks for confirmation and blocks deletions that would leave authored references broken. Asset record deletion preserves the original files. Routes defined by shared puzzle or story effects are edited in Story.
 
-Ungrouped scenes appear at the root of the sidebar. Drag a scene above or below a row to place it at the line. Drop on a group heading to place it at the end of that group, or use **Drop at root** to move it out of a group. With a scene row focused, **Alt+↑** and **Alt+↓** reorder it among its siblings. Use **Scene group** in Inspector or Add scene to change or create a group by name. Links and the Flow layout are independent of sidebar order.
+Ungrouped scenes appear at the root of the sidebar. Drag a scene above or below a row to place it at the line. Drop on a group heading to place it at the end of that group, or drag to the full-width line at the top or bottom of the tree to place it at that end of the root. With a scene row focused, **Alt+↑** and **Alt+↓** reorder it among its siblings. Use **Scene group** in Inspector or Add scene to change or create a group by name. Links and the Flow layout are independent of sidebar order.
 
 Flow remembers each project's pan and zoom while Studio is open. If you choose a different scene in another view, Flow centers that scene when you return and keeps your zoom. Switching variants within the same scene keeps the camera position.
 

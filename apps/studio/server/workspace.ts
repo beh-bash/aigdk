@@ -334,14 +334,16 @@ export function studioWorkspace(repository: string): Plugin {
             const group = sceneDetails.shape.group.nullable().safeParse(body.group);
             const anchor = gameId.optional().safeParse(body.anchorId);
             const edge = body.edge;
+            const hasEdge = edge === 'before' || edge === 'after';
             if (!previous.success || previous.data === undefined || !group.success || !anchor.success ||
                 group.data === undefined ||
-                (anchor.data ? edge !== 'before' && edge !== 'after' : edge !== undefined)) {
+                (edge !== undefined && !hasEdge) || (anchor.data && !hasEdge) ||
+                (!anchor.data && hasEdge && group.data !== null)) {
               json(response, 400, { error: 'Choose a destination and scene position.' });
               return;
             }
             scenes = await organizeScene(repository, id.data, sceneId.data, previous.data ?? undefined, group.data ?? undefined,
-              anchor.data && (edge === 'before' || edge === 'after') ? { anchorId: anchor.data, edge } : undefined);
+              hasEdge ? { ...(anchor.data && { anchorId: anchor.data }), edge } : undefined);
           } else {
             const details = sceneDetails.safeParse(body.details);
             const previous = sceneDetails.safeParse(body.previous);

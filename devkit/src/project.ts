@@ -423,7 +423,7 @@ export async function removeGameRecord(repository: string, game: string, removal
   return scenes ? { scenes } : null;
 }
 
-type ScenePlacement = { anchorId: string; edge: 'before' | 'after' };
+type ScenePlacement = { anchorId?: string; edge: 'before' | 'after' };
 
 function moveSceneToGroup(scenes: SceneManifest, scene: SceneManifest[number], group: string | undefined) {
   if (scene.group === group) return;
@@ -441,6 +441,13 @@ export async function organizeScene(repository: string, id: string, sceneId: str
     if (!scene || (scene.group !== previousGroup && scene.group !== group)) return false;
     if (!placement) {
       moveSceneToGroup(scenes, scene, group);
+      return true;
+    }
+    if (placement.anchorId === undefined) {
+      if (group !== undefined) return false;
+      scenes.splice(scenes.indexOf(scene), 1);
+      scene.group = undefined;
+      scenes.splice(placement.edge === 'before' ? 0 : scenes.length, 0, scene);
       return true;
     }
     const siblings = scenes.filter((entry) => entry !== scene && entry.group === group);

@@ -28,11 +28,19 @@ export function SceneNavigator({ gameId, scenes, selected, selectedVariant, onSe
   const [collapsedGroups, setCollapsedGroups] = useState<string[]>([]);
   const groups = new Map<string, SceneManifest>();
   const rootScenes: SceneManifest = [];
+  const tree: (Scene | string)[] = [];
   for (const scene of scenes) {
-    if (scene.group === undefined) { rootScenes.push(scene); continue; }
+    if (scene.group === undefined) {
+      rootScenes.push(scene);
+      tree.push(scene);
+      continue;
+    }
     const siblings = groups.get(scene.group);
     if (siblings) siblings.push(scene);
-    else groups.set(scene.group, [scene]);
+    else {
+      groups.set(scene.group, [scene]);
+      tree.push(scene.group);
+    }
   }
 
   async function organize(scene: Scene, destination: Destination, restoreFocus = false) {
@@ -85,7 +93,7 @@ export function SceneNavigator({ gameId, scenes, selected, selectedVariant, onSe
       choose={(variant) => onSelect(scene.id, variant)} draggable={!pending} dragging={dragged?.id === scene.id}
       dropEdge={target?.anchorId === scene.id ? target.edge : undefined}
       dropEvents={dropEvents<HTMLLIElement>((event) => {
-        const bounds = event.currentTarget.querySelector('.scene-variant-heading')!.getBoundingClientRect();
+        const bounds = event.currentTarget.querySelector('[data-scene-drag]')!.getBoundingClientRect();
         return { group: scene.group ?? null, anchorId: scene.id, edge: event.clientY < bounds.top + bounds.height / 2 ? 'before' : 'after' };
       })}
       startDrag={(event) => {
@@ -103,32 +111,38 @@ export function SceneNavigator({ gameId, scenes, selected, selectedVariant, onSe
   }
 
   if (!scenes.length) return <p className="rail-empty notice">No scenes yet.</p>;
-  return <nav className="sidebar-navigator" aria-label="Scene navigator"
+  return <nav className="sidebar-navigator scene-navigator" aria-label="Scene navigator"
     onDragOver={(event) => { if (!event.defaultPrevented) setTarget(undefined); }}
     onDragLeave={(event) => {
       if (!(event.relatedTarget instanceof Node) || !event.currentTarget.contains(event.relatedTarget)) setTarget(undefined);
     }}>
     <span role="status" className="sr-only">{notice}</span>
     {error && <ErrorAlert className="mb-2">{error}</ErrorAlert>}
-    {rootScenes.length > 0 && <ul aria-label="Root scenes">{rootScenes.map(renderScene)}</ul>}
-    {dragged && <div className="scene-root-drop" data-drop-active={target?.group === null && !target.anchorId || undefined}
-      {...dropEvents(() => ({ group: null }), rootScenes)}>Drop at root</div>}
-    {Array.from(groups, ([name, records]) => (
-      <Collapsible.Root key={name} open={!collapsedGroups.includes(name)} data-slot="collapsible"
-        onOpenChange={(open) => setCollapsedGroups((current) => open ? current.filter((group) => group !== name) : [...current, name])}>
-        <Collapsible.Trigger className="sidebar-row sidebar-group" data-slot="collapsible-trigger"
-          data-drop-active={target?.group === name && !target.anchorId || undefined}
-          {...dropEvents(() => ({ group: name }), records)}>
-          <ChevronRight className="sidebar-chevron" aria-hidden="true" />
-          <Folder aria-hidden="true" />
-          <span className="sidebar-label" title={name}>{name}</span>
-          <Badge variant="ghost" className="sidebar-count">{records.length}</Badge>
-        </Collapsible.Trigger>
-        <Collapsible.Panel data-slot="collapsible-content">
-          <ul className="sidebar-branch" aria-label={name}>{records.map(renderScene)}</ul>
-        </Collapsible.Panel>
-      </Collapsible.Root>
-    ))}
+    {dragged && (['before', 'after'] as const).map((edge) =>
+      <div key={edge} className="scene-root-drop" data-edge={edge}
+        data-drop-active={target?.group === null && !target.anchorId && target.edge === edge || undefined}
+        {...dropEvents(() => ({ group: null, edge }))} />)}
+    <ul>{tree.map((item) => {
+      if (typeof item !== 'string') return renderScene(item, rootScenes.indexOf(item), rootScenes);
+      const name = item;
+      const records = groups.get(name)!;
+      return <li key={'group:' + name}>
+        <Collapsible.Root open={!collapsedGroups.includes(name)} data-slot="collapsible"
+          onOpenChange={(open) => setCollapsedGroups((current) => open ? current.filter((group) => group !== name) : [...current, name])}>
+          <Collapsible.Trigger className="sidebar-row sidebar-group" data-slot="collapsible-trigger"
+            data-drop-active={target?.group === name && !target.anchorId || undefined}
+            {...dropEvents(() => ({ group: name }), records)}>
+            <ChevronRight className="sidebar-chevron" aria-hidden="true" />
+            <Folder aria-hidden="true" />
+            <span className="sidebar-label" title={name}>{name}</span>
+            <Badge variant="ghost" className="sidebar-count">{records.length}</Badge>
+          </Collapsible.Trigger>
+          <Collapsible.Panel data-slot="collapsible-content">
+            <ul className="sidebar-branch" aria-label={name}>{records.map(renderScene)}</ul>
+          </Collapsible.Panel>
+        </Collapsible.Root>
+      </li>;
+    })}</ul>
   </nav>;
 }
 
@@ -148,9 +162,9 @@ function SceneRow({ scene, selected, variant, draggable, dragging, dropEdge, dro
 }) {
   const variants = scene.variants;
   const [variantsOpen, setVariantsOpen] = useState(selected);
-  const heading = <div className="scene-variant-heading">
-    <RecordContextMenu label="Delete scene" remove={() => remove()}>
-    <Button variant="ghost" size="sm" className="sidebar-row" title={scene.title} onClick={() => choose()}
+  const hasVariants = Boolean(variants?.length);
+  const button = <Button variant="ghost" size="sm" className="sidebar-row" title={scene.title}
+      onClick={hasVariants ? undefined : () => choose()}
       id={'scene-row-' + scene.id} draggable={draggable} data-scene-drag
       onDragStart={startDrag} onDragEnd={endDrag} aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown"
       onKeyDown={(event) => {
@@ -158,15 +172,13 @@ function SceneRow({ scene, selected, variant, draggable, dragging, dropEdge, dro
         event.preventDefault();
         reorder(event.key === 'ArrowUp' ? -1 : 1);
       }}
-      aria-current={selected && !variants?.length ? 'true' : undefined}>
+      aria-current={selected && (!hasVariants || !variantsOpen) ? 'true' : undefined}>
+      {hasVariants && <ChevronRight className="sidebar-chevron" aria-hidden="true" />}
       <Image aria-hidden="true" /><span className="sidebar-label">{scene.title}</span>
-    </Button>
-    </RecordContextMenu>
-    {!!variants?.length && <Collapsible.Trigger className="sidebar-row scene-variant-toggle"
-      aria-label={`Variations for ${scene.title}`} title={`Variations for ${scene.title}`}>
-      <ChevronRight className="sidebar-chevron" aria-hidden="true" />
-    </Collapsible.Trigger>}
-  </div>;
+    </Button>;
+  const heading = <RecordContextMenu label="Delete scene" remove={() => remove()}>
+    {hasVariants ? <Collapsible.Trigger render={button} /> : button}
+  </RecordContextMenu>;
   return <li className="scene-drop-row" data-drop-edge={dropEdge} data-scene-dragging={dragging || undefined} {...dropEvents}>
     {variants?.length ? <Collapsible.Root open={variantsOpen} onOpenChange={setVariantsOpen}>
     {heading}

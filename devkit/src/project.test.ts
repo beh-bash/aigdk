@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, expect, test } from 'vitest';
 import sharp from 'sharp';
 import { deliveryFile } from './media.ts';
-import { addScene, archiveGame, attachAssetFile, createGame, inspectGame, listGames, readGameVisualDirection, readProjectVisualDirection, removeGameRecord, saveGameVisualDirection, saveHotspot, saveSceneDetails, sceneBrief, validateGame } from './project.ts';
+import { addScene, archiveGame, attachAssetFile, createGame, inspectGame, listGames, organizeScene, readGameVisualDirection, readProjectVisualDirection, removeGameRecord, saveGameVisualDirection, saveHotspot, saveSceneDetails, sceneBrief, validateGame } from './project.ts';
 import { getVisualLook } from './visual-look.ts';
 
 let repository: string;
@@ -43,6 +43,22 @@ test('moves a project to workspace trash and preserves the files for recovery', 
   await expect(archiveGame(repository, '../outside')).rejects.toThrow();
   await rename(join(repository, archived), project);
   await expect(validateGame(repository, id)).resolves.toMatchObject({ title: 'Archive Fixture' });
+});
+
+test('places root scenes at either end of the explorer order', async () => {
+  await createGame(repository, id, 'Explorer Fixture');
+  for (const sceneId of ['first', 'second', 'third']) {
+    await addScene(repository, id, { id: sceneId, title: sceneId, summary: 'A room.', group: 'Rooms',
+      entrances: [], props: [], references: [], hotspots: [] });
+  }
+  const top = await organizeScene(repository, id, 'second', 'Rooms', undefined, { edge: 'before' });
+  expect(top?.map(({ id, group }) => [id, group])).toEqual([
+    ['second', undefined], ['first', 'Rooms'], ['third', 'Rooms'],
+  ]);
+  const bottom = await organizeScene(repository, id, 'second', undefined, undefined, { edge: 'after' });
+  expect(bottom?.map(({ id, group }) => [id, group])).toEqual([
+    ['first', 'Rooms'], ['third', 'Rooms'], ['second', undefined],
+  ]);
 });
 
 test('creates visual direction for older projects and preserves newer edits on disk', async () => {
