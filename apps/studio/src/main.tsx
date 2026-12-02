@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useRef, useState, useSyncExternalStore, type CSSProperties } from 'react';
+import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import { createRoot } from 'react-dom/client';
 import { useShallow } from 'zustand/react/shallow';
 import { Tabs } from '@base-ui/react/tabs';
@@ -27,7 +27,7 @@ import { ProjectNavigator, ProjectWorkspace } from './project-workspace.tsx';
 import { ProjectsDialog } from './projects-dialog.tsx';
 import { ErrorAlert, FlowLoading, Spinner } from './studio-feedback.tsx';
 import { studioPost } from './studio-api.ts';
-import { projectSections, recordHref, useStudio, workspaceTabs } from './studio-store.ts';
+import { projectSections, recordHref, sidebarOverlayQuery, useStudio, workspaceTabs } from './studio-store.ts';
 import { ViewportControls } from './viewport-controls.tsx';
 import '@fontsource/ibm-plex-mono/latin-400.css';
 import '@fontsource/ibm-plex-mono/latin-500.css';
@@ -36,13 +36,6 @@ import './styles.css';
 
 const viewIcons = { Project: Box, Assets: MediaLibrary, Scenes: LayoutPanelLeft, Flow: GitFork, World: Globe, Story: BookOpen };
 const sidebarToggleClass = 'aria-expanded:bg-transparent aria-expanded:hover:bg-muted';
-const sidebarOverlayQuery = '(max-width: 1049px)';
-function subscribeToSidebarLayout(onChange: () => void) {
-  const media = window.matchMedia(sidebarOverlayQuery);
-  media.addEventListener('change', onChange);
-  return () => media.removeEventListener('change', onChange);
-}
-const sidebarsOverlayWorkspace = () => window.matchMedia(sidebarOverlayQuery).matches;
 const loadSceneGraph = () => import('./scene-graph.tsx');
 const SceneGraph = lazy(() => loadSceneGraph().then(({ SceneGraph }) => ({ default: SceneGraph })));
 type Asset = NonNullable<GameInspection['assets']>[number];
@@ -50,22 +43,30 @@ type Asset = NonNullable<GameInspection['assets']>[number];
 function Studio() {
   const {
     requested, snapshot, error, target, variantId, contentId, contentKind, assetSelection, assetView, tab, settingsOpen, toolsOpen, navigationOpen, navigationWidth,
-    toolTab, creation, chatDraft, reference, playError, refresh, projectSection, actions,
+    toolTab, creation, chatDraft, reference, playError, refresh, projectSection, sidebarsOverlay, actions,
   } = useStudio(useShallow((state) => ({
     requested: state.requested, snapshot: state.snapshot, error: state.error,
     target: state.target, variantId: state.variantId, contentId: state.contentId, contentKind: state.contentKind,
     assetSelection: state.assetSelection, assetView: state.assetView, tab: state.tab, settingsOpen: state.settingsOpen,
     toolsOpen: state.toolsOpen, navigationOpen: state.navigationOpen, navigationWidth: state.navigationWidth, toolTab: state.toolTab,
     creation: state.creation, chatDraft: state.chatDraft,
-    reference: state.reference, playError: state.playError, refresh: state.refresh, projectSection: state.projectSection, actions: state.actions,
+    reference: state.reference, playError: state.playError, refresh: state.refresh, projectSection: state.projectSection,
+    sidebarsOverlay: state.sidebarsOverlay, actions: state.actions,
   })));
   const [inspectorTarget, setInspectorTarget] = useState<HTMLDivElement | null>(null);
   const workspaceElement = useRef<HTMLElement>(null);
   const [chatPointMode, setChatPointMode] = useState(false);
   const [chatPoint, setChatPoint] = useState<{ sceneId: string; variantId?: string; x: number; y: number } | null>(null);
-  const sidebarsOverlay = useSyncExternalStore(subscribeToSidebarLayout, sidebarsOverlayWorkspace);
   const [flowCameras] = useState(() => new Map<string, FlowCamera>());
   const sceneGraph = useRef<SceneGraphHandle>(null);
+
+  useLayoutEffect(() => {
+    const media = window.matchMedia(sidebarOverlayQuery);
+    const sync = () => actions.setSidebarLayout(media.matches);
+    sync();
+    media.addEventListener('change', sync);
+    return () => media.removeEventListener('change', sync);
+  }, [actions]);
 
   useEffect(() => {
     const controller = new AbortController();

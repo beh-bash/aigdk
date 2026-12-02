@@ -52,7 +52,7 @@ Studio uses Codex workspace sandboxing for turns. The chat supports edits and co
 - Use `--canvas` for work surfaces and `--panel` for panel surfaces. Use `--text`, `--muted`, `--line`, `--control-line`, `--hover`, `--selected`, `--focus`, and the scrollbar tokens for the rest of the interface. Avoid hard-coded black and white surfaces; honor the selected color scheme and theme.
 - Use `--font-body` for content and `--font-chrome` for compact controls and navigation. Use icons exported from `studio-icons.tsx` so the configured icon library remains consistent; add new icons to the shared icon types and each icon set.
 - Search fields should use the shared Search icon and a themed input wrapper. Keep menus and popovers on an intentional panel surface, with keyboard-accessible search, focus states, and labels.
-- At narrow widths, the navigation and Inspector/Codex panels open over the workspace one at a time. Click outside a panel or press Escape to close it. Workspace capture briefly hides the floating panels.
+- At narrow widths, both sidebars start closed and can open over the workspace one at a time. Click outside a panel or press Escape to close it. Returning to a wide window restores the previously docked panels. Workspace capture briefly hides the floating panels.
 
 ## Develop Studio
 

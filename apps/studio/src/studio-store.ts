@@ -16,6 +16,7 @@ const navigationWidthKey = 'aigdk-studio-navigation-width';
 const recentProjectsKey = 'aigdk-studio-recent-projects';
 export const minNavigationWidth = 176;
 export const maxNavigationWidth = 360;
+export const sidebarOverlayQuery = '(max-width: 1049px)';
 const defaultNavigationWidth = 208;
 
 export function clampNavigationWidth(width: number) {
@@ -62,6 +63,7 @@ type StudioState = {
   tab: WorkspaceTab;
   projectSection: ProjectSection;
   settingsOpen: boolean;
+  sidebarsOverlay: boolean;
   toolsOpen: boolean;
   navigationOpen: boolean;
   navigationWidth: number;
@@ -100,6 +102,7 @@ type StudioActions = {
   toggleSettings: () => void;
   showTool: (tool: ToolTab) => void;
   prepareDrawing: (showTools: boolean) => void;
+  setSidebarLayout: (overlay: boolean) => void;
   toggleNavigation: () => void;
   resizeNavigation: (width: number) => void;
   toggleTools: () => void;
@@ -140,6 +143,8 @@ const hotspotId = initialQuery.get('hotspot');
 const contentId = initialQuery.get('record') ?? undefined;
 
 export const useStudio = create<StudioState & { actions: StudioActions }>()((set, get) => {
+  const startsWithOverlays = window.matchMedia(sidebarOverlayQuery).matches;
+  let dockedSidebars = { navigationOpen: true, toolsOpen: true };
   const acceptsGame = (id: string) => {
     const { requested, snapshot } = get();
     return snapshot?.selected?.id === id && (!requested || requested === id || !snapshot.games.some((game) => game.id === requested));
@@ -172,8 +177,9 @@ export const useStudio = create<StudioState & { actions: StudioActions }>()((set
     projectSection: 'summary',
     settingsOpen: false,
     toolTab: 'inspector',
-    toolsOpen: window.innerWidth >= 1050,
-    navigationOpen: window.innerWidth >= 1050,
+    sidebarsOverlay: startsWithOverlays,
+    toolsOpen: !startsWithOverlays,
+    navigationOpen: !startsWithOverlays,
     navigationWidth: readNavigationWidth(),
     projectsOpen: false,
     recentProjects: readRecentProjects(),
@@ -280,6 +286,12 @@ export const useStudio = create<StudioState & { actions: StudioActions }>()((set
       toggleSettings: () => set(({ settingsOpen }) => ({ settingsOpen: !settingsOpen })),
       showTool: (toolTab) => set({ toolTab, toolsOpen: true }),
       prepareDrawing: (toolsOpen) => set({ tab: 'Scenes', toolTab: 'inspector', toolsOpen }),
+      setSidebarLayout(sidebarsOverlay) {
+        const { sidebarsOverlay: current, navigationOpen, toolsOpen } = get();
+        if (sidebarsOverlay === current) return;
+        if (sidebarsOverlay) dockedSidebars = { navigationOpen, toolsOpen };
+        set({ sidebarsOverlay, ...(sidebarsOverlay ? { navigationOpen: false, toolsOpen: false } : dockedSidebars) });
+      },
       toggleNavigation: () => set(({ navigationOpen }) => ({ navigationOpen: !navigationOpen })),
       resizeNavigation(width) {
         const navigationWidth = clampNavigationWidth(width);
