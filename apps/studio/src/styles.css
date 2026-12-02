@@ -225,7 +225,7 @@ code { font-family: ui-monospace, Consolas, monospace; font-size: .86em; }
   --workspace-bar-height: 2.5rem;
   --workspace-bottom-control-offset: .25rem;
   --workspace-gutter: 0px;
-  --nav-width: var(--navigation-drag-width, var(--navigation-width));
+  --nav-width: var(--navigation-drag-width, var(--navigation-width, 16rem));
   --nav-gutter: var(--workspace-gutter);
   --tools-width: 0px;
   --tools-gutter: 0px;
@@ -833,7 +833,7 @@ button.polygon-vertex { cursor: move; }
     z-index: 3;
     grid-area: auto;
     inset: calc(var(--workspace-bar-height) + 2 * var(--workspace-gutter)) auto var(--workspace-gutter) calc(var(--rail-width) + 2 * var(--workspace-gutter));
-    width: min(var(--navigation-width), calc(100% - var(--rail-width) - 2rem - 3 * var(--workspace-gutter)));
+    width: min(18rem, calc(100% - var(--rail-width) - 2rem - 3 * var(--workspace-gutter)));
     box-shadow: .35rem 0 1rem #0002;
   }
 }

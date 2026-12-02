@@ -13,26 +13,16 @@ export const projectSections = {
   validation: 'Validation',
 } as const;
 export type ProjectSection = keyof typeof projectSections;
-const navigationWidthKey = 'aigdk-studio-navigation-width';
 const toolsWidthKey = 'aigdk-studio-tools-width';
 const recentProjectsKey = 'aigdk-studio-recent-projects';
 export const minNavigationWidth = 176;
 export const maxNavigationWidth = 360;
 export const sidebarOverlayQuery = '(max-width: 1049px)';
-const defaultNavigationWidth = 208;
 
 export function clampNavigationWidth(width: number) {
   return Math.round(Math.min(maxNavigationWidth, Math.max(minNavigationWidth, width)));
 }
 
-function readNavigationWidth() {
-  try {
-    const width = Number(localStorage.getItem(navigationWidthKey));
-    return width > 0 && Number.isFinite(width) ? clampNavigationWidth(width) : defaultNavigationWidth;
-  } catch {
-    return defaultNavigationWidth;
-  }
-}
 function readToolsWidth() {
   try {
     const width = Number(localStorage.getItem(toolsWidthKey));
@@ -75,7 +65,7 @@ type StudioState = {
   sidebarsOverlay: boolean;
   toolsOpen: boolean;
   navigationOpen: boolean;
-  navigationWidth: number;
+  navigationWidth: number | undefined;
   toolsWidth: number | undefined;
   toolTab: ToolTab;
   projectsOpen: boolean;
@@ -191,7 +181,7 @@ export const useStudio = create<StudioState & { actions: StudioActions }>()((set
     sidebarsOverlay: startsWithOverlays,
     toolsOpen: !startsWithOverlays,
     navigationOpen: !startsWithOverlays,
-    navigationWidth: readNavigationWidth(),
+    navigationWidth: undefined,
     toolsWidth: readToolsWidth(),
     projectsOpen: false,
     recentProjects: readRecentProjects(),
@@ -307,13 +297,7 @@ export const useStudio = create<StudioState & { actions: StudioActions }>()((set
         set({ sidebarsOverlay, ...(sidebarsOverlay ? { navigationOpen: false, toolsOpen: false } : dockedSidebars) });
       },
       toggleNavigation: () => set(({ navigationOpen }) => ({ navigationOpen: !navigationOpen })),
-      resizeNavigation(width) {
-        const navigationWidth = clampNavigationWidth(width);
-        set({ navigationWidth });
-        try { localStorage.setItem(navigationWidthKey, String(navigationWidth)); } catch {
-          // The width stays available while Studio is open.
-        }
-      },
+      resizeNavigation: (width) => set({ navigationWidth: clampNavigationWidth(width) }),
       resizeTools(width) {
         set({ toolsWidth: width });
         try { localStorage.setItem(toolsWidthKey, String(width)); } catch {

@@ -197,7 +197,10 @@ function Studio() {
       }}
       data-has-tools={!!game} data-tools-open={toolsVisible} data-navigation-open={navigationVisible}
       data-marking-points={chatPointMode || undefined}
-      style={{ '--navigation-width': `${navigationWidth}px`, '--tools-preferred-width': toolsWidth === undefined ? undefined : `${toolsWidth}px` } as CSSProperties}>
+      style={{
+        '--navigation-width': navigationWidth === undefined ? undefined : `${navigationWidth}px`,
+        '--tools-preferred-width': toolsWidth === undefined ? undefined : `${toolsWidth}px`,
+      } as CSSProperties}>
       <AppearanceEffects />
       {game && creation && <CreateRecord kind={creation} gameId={game.id} scenes={game.scenes ?? undefined} assetKind={assetView === 'audio' ? 'audio' : 'image'}
         close={() => actions.setCreation(undefined)} created={completeCreation} />}
