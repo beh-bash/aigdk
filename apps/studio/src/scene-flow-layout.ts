@@ -1,8 +1,33 @@
 import type { ContentCatalog, GameCondition, GameEffect, SceneManifest } from '@aigdk/schemas';
 import type { ElkNode, ElkPoint } from 'elkjs/lib/elk-api.js';
 
-export const sceneCardWidth = 212;
-export const sceneCardHeight = 60;
+export const sceneCardWidth = 228;
+export const sceneCardHeight = 154;
+
+function roundedPath(points: ElkPoint[]) {
+  const first = points[0]!;
+  const commands = [`M${first.x},${first.y}`];
+  for (let index = 1; index < points.length - 1; index++) {
+    const previous = points[index - 1]!;
+    const corner = points[index]!;
+    const next = points[index + 1]!;
+    const incoming = Math.hypot(previous.x - corner.x, previous.y - corner.y);
+    const outgoing = Math.hypot(next.x - corner.x, next.y - corner.y);
+    const radius = Math.min(9, incoming / 2, outgoing / 2);
+    if (radius === 0 || (previous.x === corner.x && next.x === corner.x) ||
+        (previous.y === corner.y && next.y === corner.y)) {
+      commands.push(`L${corner.x},${corner.y}`);
+      continue;
+    }
+    const startX = corner.x + (previous.x - corner.x) * radius / incoming;
+    const startY = corner.y + (previous.y - corner.y) * radius / incoming;
+    const endX = corner.x + (next.x - corner.x) * radius / outgoing;
+    const endY = corner.y + (next.y - corner.y) * radius / outgoing;
+    commands.push(`L${startX},${startY} Q${corner.x},${corner.y} ${endX},${endY}`);
+  }
+  const last = points.at(-1)!;
+  return [...commands, `L${last.x},${last.y}`].join(' ');
+}
 
 export type SceneRoute = {
   id: string;
@@ -93,7 +118,7 @@ export async function arrangeFlow(input: ElkNode, signal: AbortSignal): Promise<
       nodes: Object.fromEntries((graph.children ?? []).map(({ id, x = 0, y = 0 }) => [id, { x, y }])),
       edges: Object.fromEntries((graph.edges ?? []).map(({ id, sections = [], labels }) => {
         const path = sections.map(({ startPoint, bendPoints = [], endPoint }) =>
-          [startPoint, ...bendPoints, endPoint].map(({ x, y }, index) => `${index === 0 ? 'M' : 'L'}${x},${y}`).join(' ')).join(' ');
+          roundedPath([startPoint, ...bendPoints, endPoint])).join(' ');
         const label = labels?.[0];
         return [id, { path, ...(label?.x !== undefined && label.y !== undefined && {
           label: { x: label.x + (label.width ?? 0) / 2, y: label.y + (label.height ?? 0) / 2 },

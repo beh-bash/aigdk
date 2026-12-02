@@ -2,6 +2,8 @@ import { useLayoutEffect, useRef } from 'react';
 import type { GameCondition } from '@aigdk/schemas';
 import type { GameInspection } from './contracts.ts';
 import type { SceneRoute } from './scene-flow-layout.ts';
+import { ArrowLeft, ArrowRight, Pencil } from './studio-icons.tsx';
+import { Button } from './button.tsx';
 
 function describe(condition: GameCondition, title: (id: string) => string) {
   switch (condition.type) {
@@ -12,26 +14,38 @@ function describe(condition: GameCondition, title: (id: string) => string) {
   }
 }
 
-export function SceneRouteInspection({ route, game, showScene }: {
+export function SceneRouteInspection({ route, game, showScene, back, edit }: {
   route: SceneRoute;
   game: GameInspection;
   showScene: (sceneId: string) => void;
+  back: () => void;
+  edit: () => void;
 }) {
   const panel = useRef<HTMLElement>(null);
   useLayoutEffect(() => { panel.current?.focus(); }, [route.id]);
   const title = (id: string) => game.catalog?.find((record) => record.id === id)?.title
     ?? game.scenes?.find((scene) => scene.id === id)?.title ?? id;
 
-  return <section ref={panel} tabIndex={-1} aria-label="Selected route" className="scene-details">
-    <h2>{route.label}</h2>
-    <dl className="facts">
-      <div><dt>Source</dt><dd>{title(route.source)}</dd></div>
-      <div><dt>Destination</dt><dd><button type="button" className="record-link" onClick={() => showScene(route.target)}>{title(route.target)}</button></dd></div>
-      <div><dt>{route.kind === 'entrance' ? 'Entrance ID' : 'Hotspot ID'}</dt><dd><code>{route.recordId}</code></dd></div>
-    </dl>
-    {!!route.conditions?.length && <ul aria-label="Requirements" className="list-disc pl-4">
-      {route.conditions.map((condition, index) => <li key={index}>{describe(condition, title)}</li>)}
-    </ul>}
-    {route.viaGameCode && <p className="notice">This hotspot declares a destination and runs an interaction. Check the game code or Playtest to verify when it can be reached.</p>}
+  return <section ref={panel} tabIndex={-1} aria-label="Selected route" className="scene-inspection">
+    <header className="scene-inspection-heading">
+      <Button variant="ghost" size="xs" onClick={back}><ArrowLeft aria-hidden="true" />{title(route.source)}</Button>
+      <p>{route.kind === 'entrance' ? 'Entrance route' : 'Hotspot route'}</p>
+      <h2>{route.label}</h2>
+    </header>
+    <section className="route-inspector-detail">
+      <h3>Destination</h3>
+      <Button variant="outline" className="inspector-record" onClick={() => showScene(route.target)}>
+        {game.scenes?.find(({ id }) => id === route.target)?.title ?? route.target}<ArrowRight aria-hidden="true" />
+      </Button>
+    </section>
+    {!!route.conditions?.length && <section className="route-inspector-detail">
+      <h3>Requirements</h3>
+      <ul aria-label="Requirements" className="list-disc pl-4">{route.conditions.map((condition, index) =>
+        <li key={index}>{describe(condition, title)}</li>)}</ul>
+    </section>}
+    {route.viaGameCode && <p className="notice">This hotspot runs a game interaction. Check the game code or Playtest to verify when the route is available.</p>}
+    <Button variant="outline" className="justify-self-start" onClick={edit}><Pencil aria-hidden="true" />
+      {route.kind === 'entrance' ? 'Edit entrance' : 'Open hotspot on canvas'}
+    </Button>
   </section>;
 }

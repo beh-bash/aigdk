@@ -2,11 +2,10 @@ import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, type CSSP
 import { createRoot } from 'react-dom/client';
 import { useShallow } from 'zustand/react/shallow';
 import { Tabs } from '@base-ui/react/tabs';
-import { Collapsible } from '@base-ui/react/collapsible';
 import { Tooltip } from '@base-ui/react/tooltip';
 import { Toggle } from '@base-ui/react/toggle';
 import { ToggleGroup } from '@base-ui/react/toggle-group';
-import { BookOpen, Box, ChevronRight, ExternalLink, FolderOpen, GitFork, Globe, LayoutPanelLeft, MediaLibrary, MessageSquare, Palette, PanelLeft, PanelRight, Play, Plus, Settings, SlidersHorizontal, Sparkles, Square } from './studio-icons.tsx';
+import { ArrowLeft, BookOpen, Box, ChevronRight, ExternalLink, FolderOpen, GitFork, Globe, LayoutPanelLeft, MediaLibrary, MessageSquare, Palette, PanelLeft, PanelRight, Play, Plus, Settings, SlidersHorizontal, Sparkles, Square } from './studio-icons.tsx';
 import { AssetImport } from './asset-import.tsx';
 import type { GameInspection, NumberedScenePoint, StudioWorkspace } from './contracts.ts';
 import { AppearanceEffects, AppearanceSettings } from './appearance.tsx';
@@ -65,6 +64,7 @@ function Studio() {
   const [chatScenePoints, setChatScenePoints] = useState<NumberedScenePoint[]>([]);
   const [flowCameras] = useState(() => new Map<string, FlowCamera>());
   const [flowRoute, setFlowRoute] = useState<{ gameId: string; route: SceneRoute }>();
+  const [entranceFocus, setEntranceFocus] = useState<{ gameId: string; sceneId: string; entranceId: string }>();
   const sceneGraph = useRef<SceneGraphHandle>(null);
 
   useLayoutEffect(() => {
@@ -133,6 +133,7 @@ function Studio() {
   const hotspotLabel = scene?.hotspots.find(({ id }) => id === hotspotId)?.label;
   const currentFlowRoute = tab === 'Flow' && flowRoute?.gameId === game?.id && flowRoute?.route.source === scene?.id
     ? flowRoute?.route : undefined;
+  const currentEntranceId = entranceFocus?.gameId === game?.id && entranceFocus?.sceneId === scene?.id ? entranceFocus?.entranceId : undefined;
   const projectTitle = game?.title ?? snapshot?.games.find(({ id }) => id === pickerValue)?.title;
   const breadcrumbs = settingsOpen ? ['Settings', 'Appearance'] : projectTitle ? [projectTitle, tab] : ['AIGDK Studio'];
   if (!settingsOpen && projectTitle && tab === 'Project') breadcrumbs.push(projectSections[projectSection]);
@@ -274,6 +275,7 @@ function Studio() {
               onSave={(scenes) => actions.acceptScenes(game.id, scenes)}
               selectedVariant={sceneVariant?.id} onSelect={(id, variant) => {
                 setFlowRoute(undefined);
+                setEntranceFocus(undefined);
                 actions.chooseScene(game.id, id, { ...(variant !== undefined && { variant }), hotspot: scene?.id === id ? hotspotId : undefined });
                 if (tab === 'Flow') sceneGraph.current?.centerScene(id);
               }} />
@@ -368,8 +370,15 @@ function Studio() {
                       <Suspense fallback={<FlowLoading />}>
                         <SceneGraph key={game.id} ref={sceneGraph} gameId={game.id} cameras={flowCameras} scenes={game.scenes}
                           catalog={game.catalog} startSceneId={game.game?.startSceneId} selected={scene?.id} selectedRoute={currentFlowRoute?.id}
-                          choose={(sceneId) => { setFlowRoute(undefined); actions.chooseScene(game.id, sceneId, { inspect: true }); }}
+                          preview={(record) => {
+                            const artwork = sceneArtwork(game, record, record.id === scene?.id ? sceneVariant : undefined);
+                            return artwork ? assetPreviewUrl(game.id, artwork.id, refresh, undefined) : undefined;
+                          }}
+                          choose={(sceneId) => {
+                            setFlowRoute(undefined); setEntranceFocus(undefined); actions.chooseScene(game.id, sceneId, { inspect: true });
+                          }}
                           inspectRoute={(route) => {
+                            setEntranceFocus(undefined);
                             setFlowRoute({ gameId: game.id, route });
                             actions.chooseScene(game.id, route.source, { ...(route.kind === 'hotspot' && { hotspot: route.recordId }), inspect: true });
                           }}
@@ -401,46 +410,63 @@ function Studio() {
           <Tabs.Panel value="inspector" className="tool-body" keepMounted>
             <ScrollArea className="tools-inspector" horizontal={false} viewport={{ 'aria-label': 'Inspector content' }}>
             <div className="inspector-content">
-            {currentFlowRoute && <SceneRouteInspection route={currentFlowRoute} game={game} showScene={(sceneId) => {
-              setFlowRoute(undefined);
-              actions.chooseScene(game.id, sceneId, { inspect: true });
-              sceneGraph.current?.centerScene(sceneId);
-            }} />}
-            <div ref={setInspectorTarget} />
-            {sceneTools && scene && <Collapsible.Root className="scene-details">
-              <Collapsible.Trigger render={<Button variant="ghost" size="sm" className="group/disclosure w-full justify-start px-0 text-foreground" />}>
-                <ChevronRight className="size-4 group-data-[panel-open]/disclosure:rotate-90" aria-hidden="true" />Scene contents
-              </Collapsible.Trigger>
-              <Collapsible.Panel><dl className="facts">
-                <div><dt>Entrances</dt><dd>{scene.entrances.map(({ label }) => label).join(', ') || 'None'}</dd></div>
-                <div><dt>Props</dt><dd>{scene.props.map(({ label }) => label).join(', ') || 'None'}</dd></div>
-                <div><dt>Hotspots</dt><dd>{scene.hotspots.length ? <ul>{scene.hotspots.map(({ id, label }) =>
-                  <li key={id}><button type="button" className="record-link" onClick={() => actions.chooseScene(game.id, scene.id, { hotspot: id })}>{label}</button></li>)}</ul> : 'None'}</dd></div>
-                <div><dt>References</dt><dd>{scene.references.length ? <ul>{scene.references.map(({ assetId }, index) =>
-                  <li key={`${assetId}:${index}`}><button type="button" className="record-link" onClick={() => actions.chooseScene(game.id, scene.id, { reference: index })}>{assetId}</button></li>)}</ul> : 'None'}</dd></div>
-              </dl></Collapsible.Panel>
-            </Collapsible.Root>}
+            {currentFlowRoute && <SceneRouteInspection route={currentFlowRoute} game={game}
+              back={() => { setFlowRoute(undefined); setEntranceFocus(undefined); actions.chooseScene(game.id, currentFlowRoute.source); }}
+              edit={() => {
+                setFlowRoute(undefined);
+                if (currentFlowRoute.kind === 'entrance') {
+                  setEntranceFocus({ gameId: game.id, sceneId: currentFlowRoute.source, entranceId: currentFlowRoute.recordId });
+                } else actions.chooseScene(game.id, currentFlowRoute.source, { hotspot: currentFlowRoute.recordId, openCanvas: true, inspect: true });
+              }}
+              showScene={(sceneId) => {
+                setFlowRoute(undefined);
+                setEntranceFocus(undefined);
+                actions.chooseScene(game.id, sceneId, { inspect: true });
+                sceneGraph.current?.centerScene(sceneId);
+              }} />}
             {sceneTools && scene ? <>
-              {sceneRecordLinks(scene, hotspotId).length > 0 && <section className="content-links" aria-label="Linked content">
-                <h3>Linked content</h3>
-                <ul>{sceneRecordLinks(scene, hotspotId).map((id) => {
-                  const entry = game.catalog?.find((record) => record.id === id);
-                  return entry && <li key={id}><button type="button" className="record-link" onClick={() => actions.chooseContent(game.id, entry)}>{entry.title}</button></li>;
-                })}</ul>
-              </section>}
-              {![...scene.references.map(({ assetId }) => assetId), scene.backgroundAssetId]
-                .some((assetId) => game.assets?.some((entry) => entry.id === assetId && entry.kind === 'image' && (entry.runtime || entry.delivery))) &&
-                <div className="record-media" key={scene.id}>
-                  <h2>Scene image</h2>
-                  <div className="hotspot-list">
-                    <AttachFile gameId={game.id} target={{ scene: scene.id }} kind="image" label="Attach scene image"
-                      uploaded={(result) => actions.acceptAssets(game.id, result)} />
-                    <Button variant="outline" onClick={() => actions.draftAuthoring(game.id, 'scene', scene.id)}><Sparkles aria-hidden="true" />Create with Codex</Button>
-                  </div>
-                </div>}
+              <div className="scene-inspection" hidden={!!currentFlowRoute}>
+              <header className="scene-inspection-heading">
+                {hotspotLabel && <Button variant="ghost" size="xs" onClick={() => actions.chooseScene(game.id, scene.id)}>
+                  <ArrowLeft aria-hidden="true" />{scene.title}
+                </Button>}
+                <p>{hotspotLabel ? 'Hotspot' : sceneVariant ? 'Scene variant' : 'Scene'}</p>
+                <h2>{hotspotLabel ?? (sceneVariant ? sceneVariant.label : scene.title)}</h2>
+                {sceneVariant && !hotspotLabel && <small>{scene.title}</small>}
+              </header>
+              <div className="hotspot-tools-slot" ref={setInspectorTarget} hidden={tab !== 'Scenes'} />
+              {tab === 'Flow' && hotspotLabel && <Button variant="outline" onClick={() =>
+                actions.chooseScene(game.id, scene.id, { hotspot: hotspotId, openCanvas: true, inspect: true })}>Open hotspot on canvas</Button>}
+              <div hidden={!!hotspotLabel}>
               <SceneInspector key={`${game.id}/${scene.id}`} game={game} scene={scene}
-              referenceIndex={reference?.sceneId === scene.id ? reference.index : undefined}
-              onSave={(scenes) => actions.acceptScenes(game.id, scenes, true)} />
+                entranceId={currentEntranceId} variantId={sceneVariant?.id}
+                referenceIndex={reference?.sceneId === scene.id ? reference.index : undefined}
+                contents={<>
+                  {scene.hotspots.length > 0 && <section className="reference-editor" aria-label="Hotspots">
+                    <header><h3>Hotspots</h3></header>
+                    <ul>{scene.hotspots.map(({ id, label }) =>
+                      <li key={id}><Button type="button" variant="ghost" size="sm" className="inspector-record"
+                        onClick={() => actions.chooseScene(game.id, scene.id, { hotspot: id })}>{label}<ChevronRight aria-hidden="true" /></Button></li>)}</ul>
+                  </section>}
+                  {sceneRecordLinks(scene).length > 0 && <section className="reference-editor" aria-label="Linked content">
+                    <header><h3>Linked content</h3></header>
+                    <ul>{sceneRecordLinks(scene).map((id) => {
+                      const entry = game.catalog?.find((record) => record.id === id);
+                      return entry && <li key={id}><Button type="button" variant="ghost" size="sm" className="inspector-record"
+                        onClick={() => actions.chooseContent(game.id, entry)}>{entry.title}<ChevronRight aria-hidden="true" /></Button></li>;
+                    })}</ul>
+                  </section>}
+                </>}
+                mediaActions={!sceneArtwork(game, scene) && <div className="hotspot-list">
+                  <AttachFile gameId={game.id} target={{ scene: scene.id }} kind="image" label="Attach scene image"
+                    uploaded={(result) => actions.acceptAssets(game.id, result)} />
+                  <Button type="button" variant="outline" onClick={() => actions.draftAuthoring(game.id, 'scene', scene.id)}>
+                    <Sparkles aria-hidden="true" />Create with Codex
+                  </Button>
+                </div>}
+                onSave={(scenes) => actions.acceptScenes(game.id, scenes, true)} />
+              </div>
+              </div>
               </>
               : assetOnCanvas ? assetDetails
               : <p className="notice">{catalogView && content ? content.summary : 'Select a scene or hotspot to inspect it.'}</p>}

@@ -1,6 +1,8 @@
 // Use these exports for Studio controls. Add a named fallback here when Lucide lacks a suitable symbol.
 export {
   ArrowDown,
+  ArrowLeft,
+  ArrowRight,
   ArrowUp,
   BookOpen,
   Box,

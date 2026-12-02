@@ -391,7 +391,8 @@ export async function saveSceneDetails(repository: string, id: string, sceneId: 
     if (!scene) return false;
     const { title, summary, group, references, locationId, backgroundAssetId, actors, onEnter, variants } = scene;
     const current = sceneDetails.parse({ title, summary, group, references, locationId, backgroundAssetId, actors, onEnter, variants,
-      props: previous.props === undefined && details.props === undefined ? undefined : scene.props });
+      props: previous.props === undefined && details.props === undefined ? undefined : scene.props,
+      entrances: previous.entrances === undefined && details.entrances === undefined ? undefined : scene.entrances });
     if (JSON.stringify(current) !== JSON.stringify(previous)) return false;
     if (JSON.stringify(references) !== JSON.stringify(details.references)) {
       const assets = await readManifest(directory, 'content/assets.json', assetManifest);
@@ -399,10 +400,16 @@ export async function saveSceneDetails(repository: string, id: string, sceneId: 
         throw new Error('Choose references from the game’s asset registry.');
       }
     }
-    const { props, group: nextGroup, ...settings } = details;
+    if (details.entrances?.some((entry) => entry.destinationSceneId &&
+        !scene.entrances.some(({ id, destinationSceneId }) => id === entry.id && destinationSceneId === entry.destinationSceneId) &&
+        !scenes.some(({ id }) => id === entry.destinationSceneId))) {
+      throw new Error('Choose an existing scene for each entrance destination.');
+    }
+    const { props, entrances, group: nextGroup, ...settings } = details;
     moveSceneToGroup(scenes, scene, nextGroup);
     Object.assign(scene, settings);
     if (props !== undefined) scene.props = props;
+    if (entrances !== undefined) scene.entrances = entrances;
     for (const key of ['locationId', 'backgroundAssetId', 'actors', 'onEnter', 'variants'] as const) {
       if (details[key] === undefined) delete scene[key];
     }

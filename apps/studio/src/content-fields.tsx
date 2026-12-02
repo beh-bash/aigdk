@@ -16,15 +16,15 @@ function nextId(existing: readonly { id: string }[], base: string) {
   return base + '-' + i;
 }
 
-export function VariantsEditor({ assets, value = [], label = 'Visual variants', name = 'variants' }: {
-  assets: GameInspection['assets']; value?: Visual[] | undefined; label?: string; name?: string;
+export function VariantsEditor({ assets, value = [], label = 'Visual variants', name = 'variants', selectedId }: {
+  assets: GameInspection['assets']; value?: Visual[] | undefined; label?: string; name?: string; selectedId?: string | undefined;
 }) {
   const [variants, setVariants] = useState(value);
   const images = assets?.filter(({ kind }) => kind === 'image') ?? [];
   return <fieldset className="content-fields">
     <legend>{label}</legend>
     <input type="hidden" name={name} value={JSON.stringify(variants)} />
-    {variants.map((variant, index) => <div className="content-field-row" key={index}>
+    {variants.map((variant, index) => <div className="content-field-row" key={index} data-current={variant.id === selectedId || undefined}>
       <label>Variant ID<Input required value={variant.id} onChange={(event) => change(index, { id: event.target.value })} /></label>
       <label>Label<Input required value={variant.label} onChange={(event) => change(index, { label: event.target.value })} /></label>
       <SelectField label="Image" required placeholder="Choose image" value={variant.assetId || null}

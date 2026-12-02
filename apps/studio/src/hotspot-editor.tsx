@@ -227,12 +227,16 @@ export function HotspotEditor({ game, scene, variant, selected, choose, onSave, 
       </div>}
       {inspectorTarget && createPortal(<>
       {notice && (notice.error ? <ErrorAlert>{notice.text}</ErrorAlert> : <p className="notice" role="status">{notice.text}</p>)}
-      {!draft && <div className="hotspot-list">
+      {!draft && !current && <div className="hotspot-list">
         <Button variant="outline" size="sm" disabled={!imageLoaded || pending} onClick={() => begin(null, 'rectangle')}><MousePointer aria-hidden="true" />New hotspot</Button>
         <Button variant="outline" size="sm" disabled={!imageLoaded || pending} onClick={() => begin(null, 'polygon')}><Scan aria-hidden="true" />New polygon</Button>
       </div>}
       {current && !draft && <section className="hotspot-inspection">
-        <h2>Selected hotspot</h2><p>{current.label}</p>
+        <dl className="facts">
+          <div><dt>Shape</dt><dd>{current.points ? 'Polygon' : 'Rectangle'}</dd></div>
+          <div><dt>Destination</dt><dd>{game.scenes?.find(({ id }) => id === current.destinationSceneId)?.title ?? current.destinationSceneId ?? 'None'}</dd></div>
+          <div><dt>Interaction</dt><dd>{current.interaction?.type ?? 'None'}</dd></div>
+        </dl>
         <Button variant="outline" onClick={() => begin(current)}><Pencil aria-hidden="true" />Edit hotspot</Button>
       </section>}
       {draft && <form className="hotspot-form" aria-label="Hotspot settings" onSubmit={(event) => { event.preventDefault(); void save(event.currentTarget); }}>
@@ -245,8 +249,16 @@ export function HotspotEditor({ game, scene, variant, selected, choose, onSave, 
           const { propId: _, ...next } = draft.next;
           setDraft({ ...draft, next: value ? { ...next, propId: value } : next });
         }} options={[{ value: '', label: 'None' }, ...scene.props.map(({ id, label }) => ({ value: id, label }))]} />
-        <label>Interaction <Textarea name="interaction" rows={4} spellCheck={false} className="content-json"
-          placeholder="Optional interaction JSON" defaultValue={draft.previous?.interaction ? JSON.stringify(draft.previous.interaction, null, 2) : ''} /></label>
+        <SelectField label="Destination" value={draft.next.destinationSceneId ?? ''} options={[
+          { value: '', label: 'None' }, ...(game.scenes ?? []).map(({ id, title }) => ({ value: id, label: title })),
+        ]} onValueChange={(value) => {
+          const { destinationSceneId: _, ...next } = draft.next;
+          setDraft({ ...draft, next: value ? { ...next, destinationSceneId: value } : next });
+        }} />
+        <details className="scene-details"><summary>Interaction data</summary>
+          <label>Interaction <Textarea name="interaction" rows={4} spellCheck={false} className="content-json"
+            placeholder="Optional interaction JSON" defaultValue={draft.previous?.interaction ? JSON.stringify(draft.previous.interaction, null, 2) : ''} /></label>
+        </details>
         <div className="bounds-fields">
           {fields.map((field) => <label key={field}>{field.toUpperCase()}
             <Input aria-label={field} type="number" readOnly={!!draft.next.points} required min={field === 'width' || field === 'height' ? 0.00001 : 0}

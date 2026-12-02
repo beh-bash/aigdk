@@ -143,6 +143,7 @@ function SceneRow({ scene, selected, variant, draggable, dragging, dropEdge, dro
   reorder: (offset: -1 | 1) => void;
 }) {
   const variants = scene.variants;
+  const [variantsOpen, setVariantsOpen] = useState(selected);
   const heading = <div className="scene-variant-heading">
     <Button variant="ghost" size="sm" className="sidebar-row" title={scene.title} onClick={() => choose()}
       id={'scene-row-' + scene.id} draggable={draggable} data-scene-drag
@@ -161,7 +162,7 @@ function SceneRow({ scene, selected, variant, draggable, dragging, dropEdge, dro
     </Collapsible.Trigger>}
   </div>;
   return <li className="scene-drop-row" data-drop-edge={dropEdge} data-scene-dragging={dragging || undefined} {...dropEvents}>
-    {variants?.length ? <Collapsible.Root defaultOpen={selected}>
+    {variants?.length ? <Collapsible.Root open={variantsOpen} onOpenChange={setVariantsOpen}>
     {heading}
     <Collapsible.Panel>
       <ul className="sidebar-branch">

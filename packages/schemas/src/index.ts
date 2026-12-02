@@ -178,7 +178,7 @@ export const sceneManifest = uniqueIds(sceneRecord);
 export const sceneDetails = sceneRecord.pick({
   title: true, summary: true, group: true, references: true, locationId: true, backgroundAssetId: true,
   onEnter: true, actors: true, variants: true,
-}).extend({ props: sceneRecord.shape.props.optional() });
+}).extend({ props: sceneRecord.shape.props.optional(), entrances: sceneRecord.shape.entrances.optional() });
 
 export type SceneManifest = z.infer<typeof sceneManifest>;
 export type SceneDetails = z.infer<typeof sceneDetails>;
