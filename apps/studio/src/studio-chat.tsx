@@ -294,16 +294,25 @@ export function StudioChat({ game, workspaceElement, selection, onChange, active
 
   useEffect(() => {
     if (!recentOpen) return;
-    const controller = new AbortController();
-    setRecent(undefined);
-    setRecentError('');
-    void studioPost('chat-history', { gameId: game.id }, controller.signal)
-      .then((response) => response.json() as Promise<{ threads: ChatThread[] }>)
-      .then(({ threads }) => { if (!controller.signal.aborted) setRecent(threads); })
-      .catch((error: unknown) => {
-        if (!controller.signal.aborted) setRecentError(error instanceof Error ? error.message : 'Could not load recent chats.');
-      });
-    return () => controller.abort();
+    let request: AbortController | undefined;
+    function refreshRecent() {
+      request?.abort();
+      const controller = new AbortController();
+      request = controller;
+      setRecentError('');
+      void studioPost('chat-history', { gameId: game.id }, controller.signal)
+        .then((response) => response.json() as Promise<{ threads: ChatThread[] }>)
+        .then(({ threads }) => { if (!controller.signal.aborted) setRecent(threads); })
+        .catch((error: unknown) => {
+          if (!controller.signal.aborted) setRecentError(error instanceof Error ? error.message : 'Could not load recent chats.');
+        });
+    }
+    refreshRecent();
+    window.addEventListener('focus', refreshRecent);
+    return () => {
+      window.removeEventListener('focus', refreshRecent);
+      request?.abort();
+    };
   }, [recentOpen, game.id]);
 
   function switchChat(next: ChatThread | null) {
@@ -402,20 +411,26 @@ export function StudioChat({ game, workspaceElement, selection, onChange, active
         <div className="chat-tools">
           {thread && <a className={buttonVariants({ variant: 'ghost', size: 'icon-sm' })} href={'codex://threads/' + encodeURIComponent(thread.id)}
             aria-label="Open in Codex Desktop" title="Open in Codex Desktop"><ExternalLink size={15} aria-hidden="true" /></a>}
-          <Popover.Root open={recentOpen} onOpenChange={setRecentOpen}>
+          <Popover.Root open={recentOpen} onOpenChange={(open) => {
+            if (open) {
+              setRecent(undefined);
+              setRecentError('');
+            }
+            setRecentOpen(open);
+          }}>
             <Popover.Trigger aria-label="Recent chats" title="Recent chats"
               render={<Button variant="ghost" size="icon" />} disabled={running || dictating || capturingScreen}>
               <History aria-hidden="true" />
             </Popover.Trigger>
             <Popover.Portal>
               <Popover.Positioner align="end" sideOffset={8} className="appearance-positioner">
-                <Popover.Popup className="appearance-popover chat-history">
+                <Popover.Popup className="appearance-popover chat-popover chat-history">
                   <Popover.Title>Workspace chats</Popover.Title>
                   {recentError ? <ErrorAlert>{recentError}</ErrorAlert> : !recent ? <p role="status" className="inline-flex items-center gap-2"><Spinner />Loading chats…</p> :
                     !recent.length ? <p className="notice">No saved chats in this workspace.</p> :
-                    <ScrollArea className="min-h-0" horizontal={false} viewport={{ 'aria-label': 'Saved chats' }}><ul>{recent.map((entry) => <li key={entry.id}>
-                      <Button variant="ghost" aria-current={threadId === entry.id ? 'true' : undefined}
-                        onClick={() => switchChat(entry)}>{entry.title}</Button>
+                    <ScrollArea className="min-h-0 min-w-0" horizontal={false} viewport={{ 'aria-label': 'Saved chats', className: 'h-auto' }}><ul>{recent.map((entry) => <li key={entry.id}>
+                      <Button variant="ghost" aria-current={threadId === entry.id ? 'true' : undefined} title={entry.title}
+                        onClick={() => switchChat(entry)}><span className="min-w-0 flex-1 truncate">{entry.title}</span></Button>
                     </li>)}</ul></ScrollArea>}
                 </Popover.Popup>
               </Popover.Positioner>
@@ -536,7 +551,7 @@ export function StudioChat({ game, workspaceElement, selection, onChange, active
               render={<IconButton label="Attach a Studio reference" size="icon-sm" variant="ghost" className="chat-add-reference" disabled={running || capturingScreen || attachments.length >= 12}><Plus aria-hidden="true" /></IconButton>} />
             <Popover.Portal>
               <Popover.Positioner align="start" side="top" sideOffset={8} className="appearance-positioner">
-                <Popover.Popup className="appearance-popover chat-reference-picker"
+                <Popover.Popup className="appearance-popover chat-popover chat-reference-picker"
                   finalFocus={() => pointMode && workspaceElement.current?.hasAttribute('tabindex') ? workspaceElement.current : undefined}>
                   <Popover.Title>Attach a Studio reference</Popover.Title>
                   <label className="chat-reference-search">

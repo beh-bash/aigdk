@@ -48,6 +48,8 @@ Studio uses Codex workspace sandboxing for turns. The chat supports edits and co
 
 ## UI patterns
 
+- Use the same `--panel` surface for Codex chat history and attachment popovers. Keep menu rows and their hover and selection backgrounds inside the scroll viewport. Truncate long labels visually while preserving the full button name for assistive technology and pointer users. Verify long labels and active rows in both light and dark modes.
+
 - Reuse shared controls such as `Button`, `IconButton`, `Input`, `InputGroup`, and Base UI `Popover` rather than styling one-off controls. Use the `ScrollArea` component for scrollable panels and popovers so they share Studio's custom, theme-aware scrollbar.
 - Use `--canvas` for work surfaces and `--panel` for panel surfaces. Use `--text`, `--muted`, `--line`, `--control-line`, `--hover`, `--selected`, `--focus`, and the scrollbar tokens for the rest of the interface. Avoid hard-coded black and white surfaces; honor the selected color scheme and theme.
 - Use `--font-body` for content and `--font-chrome` for compact controls and navigation. Use icons exported from `studio-icons.tsx` so the configured icon library remains consistent; add new icons to the shared icon types and each icon set.
