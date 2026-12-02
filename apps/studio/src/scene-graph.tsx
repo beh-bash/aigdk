@@ -1,10 +1,11 @@
 import { useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type Ref } from 'react';
-import { Menu } from '@base-ui/react/menu';
 import { Background, BaseEdge, EdgeLabelRenderer, Handle, MarkerType, Position, ReactFlow, getSmoothStepPath,
   type Connection, type Edge, type EdgeProps, type Node, type NodeProps, type ReactFlowInstance, type Viewport } from '@xyflow/react';
-import { Check, ChevronDown, Image, LocateFixed, Plus, SlidersHorizontal } from './studio-icons.tsx';
+import { Image, LocateFixed } from './studio-icons.tsx';
 import type { ContentCatalog, SceneManifest } from '@aigdk/schemas';
 import { Button } from './button.tsx';
+import { ButtonGroup } from './button-group.tsx';
+import { IconButton } from './icon-button.tsx';
 import { ErrorAlert, FlowLoading } from './studio-feedback.tsx';
 import type { SceneConnection } from './scene-connection-draft.tsx';
 import { arrangeFlow, layoutInput, readSceneRoutes, sceneCardHeight, sceneCardWidth, type FlowLayout, type SceneRoute } from './scene-flow-layout.ts';
@@ -73,7 +74,7 @@ function centerScene(instance: ReactFlowInstance<SceneNode, RouteEdge> | null, i
   void instance.setCenter(x + width / 2, y + height / 2, { zoom: instance.getZoom(), duration });
 }
 
-export function SceneGraph({ ref, gameId, cameras, scenes, catalog, preview, startSceneId, selected, selectedRoute, choose, inspectRoute, openCanvas, connection, proposeConnection, addScene }: {
+export function SceneGraph({ ref, gameId, cameras, scenes, catalog, preview, startSceneId, selected, selectedRoute, choose, inspectRoute, openCanvas, connection, proposeConnection }: {
   ref: Ref<SceneGraphHandle>;
   gameId: string;
   cameras: Map<string, FlowCamera>;
@@ -88,7 +89,6 @@ export function SceneGraph({ ref, gameId, cameras, scenes, catalog, preview, sta
   openCanvas: (id: string) => void;
   connection: SceneConnection | undefined;
   proposeConnection: (connection: SceneConnection) => void;
-  addScene: () => void;
 }) {
   const [savedCamera] = useState(() => cameras.get(gameId));
   const [returnTarget, setReturnTarget] = useState(() => savedCamera && savedCamera.sceneId !== selected ? selected : undefined);
@@ -209,24 +209,12 @@ export function SceneGraph({ ref, gameId, cameras, scenes, catalog, preview, sta
       <Background />
     </ReactFlow>
     <div className="flow-actions">
-      <Menu.Root>
-        <Menu.Trigger render={<Button variant="outline" size="sm" />}>
-          <SlidersHorizontal aria-hidden="true" />View<ChevronDown aria-hidden="true" />
-        </Menu.Trigger>
-        <Menu.Portal container={graph}>
-          <Menu.Positioner align="start" sideOffset={4} className="appearance-positioner">
-            <Menu.Popup className="studio-actions-menu">
-              <Menu.CheckboxItem checked={focus} onCheckedChange={setFocus}>
-                <LocateFixed aria-hidden="true" />Focus routes<Menu.CheckboxItemIndicator><Check aria-hidden="true" /></Menu.CheckboxItemIndicator>
-              </Menu.CheckboxItem>
-              <Menu.Item onClick={async () => {
-                if (document.fullscreenElement === graph.current) await document.exitFullscreen();
-                addScene();
-              }}><Plus aria-hidden="true" />Add scene</Menu.Item>
-            </Menu.Popup>
-          </Menu.Positioner>
-        </Menu.Portal>
-      </Menu.Root>
+      <ButtonGroup className="viewport-toolbar" aria-label="Flow actions">
+        <IconButton label="Focus routes" side="bottom" container={graph} aria-pressed={focus}
+          variant={focus ? 'secondary' : 'ghost'} onClick={() => setFocus((enabled) => !enabled)}>
+          <LocateFixed aria-hidden="true" />
+        </IconButton>
+      </ButtonGroup>
       {layoutError && <ErrorAlert>Automatic layout failed. Showing a grid layout.</ErrorAlert>}
     </div>
     <ViewportControls label="Flow" target={graph} zoom={zoom} canZoomOut={zoom > 0.25}

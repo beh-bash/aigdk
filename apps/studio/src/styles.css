@@ -462,13 +462,15 @@ code { font-family: ui-monospace, Consolas, monospace; font-size: .86em; }
   border-radius: var(--radius-ui);
   box-shadow: 0 2px 7px #0002;
 }
-.zoom-tools {
-  bottom: var(--workspace-bottom-control-offset);
-  left: .7rem;
+.viewport-toolbar {
   display: inline-flex;
   align-items: center;
   border-radius: var(--radius-ui);
   background-color: color-mix(in oklab, var(--panel) 90%, transparent);
+}
+.zoom-tools {
+  bottom: var(--workspace-bottom-control-offset);
+  left: .7rem;
 }
 .scene-viewport [data-slot="scroll-area-scrollbar"][data-orientation="horizontal"] {
   margin-inline-start: min(calc(100% - 2rem), calc(4 * var(--control-height) + 4.5rem));

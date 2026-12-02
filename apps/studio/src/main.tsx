@@ -421,8 +421,7 @@ function Studio() {
                             setFlowConnection({ gameId: game.id, connection });
                             actions.chooseScene(game.id, connection.source, { inspect: true });
                           }}
-                          openCanvas={(sceneId) => actions.chooseScene(game.id, sceneId, { openCanvas: true })}
-                          addScene={() => actions.setCreation('scene')} />
+                          openCanvas={(sceneId) => actions.chooseScene(game.id, sceneId, { openCanvas: true })} />
                       </Suspense>
                     )}
                   </> : <p className="notice">The scene manifest has errors. See Project → Validation for details.</p>}
