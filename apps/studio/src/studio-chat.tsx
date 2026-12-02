@@ -566,8 +566,9 @@ export function StudioChat({ game, workspaceElement, selection, onChange, active
                     {canCaptureWorkspace() && <Button type="button" variant="outline" size="sm" disabled={running || capturingScreen || attachments.length >= 12}
                       onClick={() => void captureMainView()}><Monitor aria-hidden="true" />Capture workspace</Button>}
                     {canMarkPoint && <Button type="button" variant={pointMode ? 'secondary' : 'outline'} size="sm" disabled={running || attachments.length >= 12}
+                      aria-label={pointMode ? 'Cancel marking a point' : 'Mark a point on scene'}
                       onClick={() => { onPointModeChange(!pointMode); setAttachmentOpen(false); }}>
-                      {pointMode ? 'Cancel point note' : 'Mark a point on scene'}
+                      <LocateFixed aria-hidden="true" />{pointMode ? 'Cancel marking' : 'Mark a point'}
                     </Button>}
                   </div>
                 </Popover.Popup>
