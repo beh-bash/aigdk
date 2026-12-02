@@ -1,11 +1,9 @@
 import { useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type Ref } from 'react';
 import { Background, BaseEdge, EdgeLabelRenderer, Handle, MarkerType, Position, ReactFlow, getSmoothStepPath,
   type Connection, type Edge, type EdgeProps, type Node, type NodeProps, type ReactFlowInstance, type Viewport } from '@xyflow/react';
-import { Image, LocateFixed } from './studio-icons.tsx';
+import { Image } from './studio-icons.tsx';
 import type { ContentCatalog, SceneManifest } from '@aigdk/schemas';
 import { Button } from './button.tsx';
-import { ButtonGroup } from './button-group.tsx';
-import { IconButton } from './icon-button.tsx';
 import { ErrorAlert, FlowLoading } from './studio-feedback.tsx';
 import type { SceneConnection } from './scene-connection-draft.tsx';
 import { arrangeFlow, layoutInput, readSceneRoutes, sceneCardHeight, sceneCardWidth, type FlowLayout, type SceneRoute } from './scene-flow-layout.ts';
@@ -100,7 +98,6 @@ export function SceneGraph({ ref, gameId, cameras, scenes, catalog, preview, sta
   const currentScene = useRef(selected);
   const [layout, setLayout] = useState<FlowLayout>();
   const [layoutError, setLayoutError] = useState(false);
-  const [focus, setFocus] = useState(false);
   const fitted = useRef(false);
   const routes = readSceneRoutes(scenes, catalog);
   const layoutKey = JSON.stringify(layoutInput(scenes, routes, startSceneId));
@@ -145,7 +142,7 @@ export function SceneGraph({ ref, gameId, cameras, scenes, catalog, preview, sta
   }), []);
 
   const inspectedRoute = routes.find(({ id }) => id === selectedRoute);
-  const hasFocus = focus && (inspectedRoute !== undefined || selected !== undefined);
+  const hasFocus = inspectedRoute !== undefined || selected !== undefined;
   const focusedRoutes = new Set(hasFocus ? routes.filter(({ id, source, target }) =>
     inspectedRoute ? id === inspectedRoute.id : source === selected || target === selected) : []);
   const focusedScenes = new Set([...focusedRoutes].flatMap(({ source, target }) => [source, target]));
@@ -165,7 +162,7 @@ export function SceneGraph({ ref, gameId, cameras, scenes, catalog, preview, sta
   });
   const edges: RouteEdge[] = routes.map((route) => {
     const inspected = inspectedRoute === route;
-    const active = inspected || focusedRoutes.has(route);
+    const active = focusedRoutes.has(route);
     return { id: route.id, source: route.source, target: route.target, sourceHandle: 'scene', targetHandle: 'entrance',
       type: 'route', zIndex: active ? 1 : 0, selected: inspected, ariaLabel: route.label,
       domAttributes: { onKeyDownCapture: (event) => {
@@ -217,15 +214,9 @@ export function SceneGraph({ ref, gameId, cameras, scenes, catalog, preview, sta
       minZoom={0.25} maxZoom={4} zoomOnScroll zoomOnDoubleClick={false}>
       <Background />
     </ReactFlow>
-    <div className="flow-actions">
-      <ButtonGroup className="viewport-toolbar" aria-label="Flow actions">
-        <IconButton label="Focus routes" side="bottom" container={graph} aria-pressed={focus}
-          variant={focus ? 'secondary' : 'ghost'} onClick={() => setFocus((enabled) => !enabled)}>
-          <LocateFixed aria-hidden="true" />
-        </IconButton>
-      </ButtonGroup>
-      {layoutError && <ErrorAlert>Automatic layout failed. Showing a grid layout.</ErrorAlert>}
-    </div>
+    {layoutError && <div className="flow-layout-error">
+      <ErrorAlert>Automatic layout failed. Showing a grid layout.</ErrorAlert>
+    </div>}
     <ViewportControls label="Flow" target={graph} zoom={zoom} canZoomOut={zoom > 0.25}
       canZoomIn={zoom < 4} canFit={nodes.length > 0}
       zoomIn={() => void flow.current?.zoomIn()} zoomOut={() => void flow.current?.zoomOut()} reset={() => void flow.current?.zoomTo(1)}
