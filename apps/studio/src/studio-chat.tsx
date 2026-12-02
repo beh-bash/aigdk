@@ -1,28 +1,46 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import { useStore } from 'zustand';
 import { Popover } from '@base-ui/react/popover';
-import { ArrowDown, ArrowUp, Copy, ExternalLink, History, Link2, Plus, RotateCcw, Square } from './studio-icons.tsx';
+import { ArrowDown, ArrowUp, Copy, ExternalLink, History, Image, LocateFixed, Monitor, Plus, RotateCcw, Search, Square, X } from './studio-icons.tsx';
 import { IconButton } from './icon-button.tsx';
 import { InputGroup, InputGroupAddon, InputGroupTextarea } from './input-group.tsx';
+import { Input } from './form-controls.tsx';
 import { ErrorAlert, Spinner } from './studio-feedback.tsx';
 import { createChatStore } from './chat-store.ts';
 import { Button, buttonVariants } from './button.tsx';
 import { DictationButton } from './dictation-button.tsx';
 import { ScrollArea } from './scroll-area.tsx';
-import type { ChatEvent, ChatExchange, ChatHistory, ChatSelection, ChatThread, GameInspection } from './contracts.ts';
+import { chatScreenshotDataUrl, deleteChatScreenshot, loadChatScreenshot, saveChatScreenshot } from './chat-screenshot-storage.ts';
+import { StudioDialog } from './studio-dialog.tsx';
+import type { ChatEvent, ChatExchange, ChatHistory, ChatReference, ChatReferenceOption, ChatSelection, ChatThread, GameInspection } from './contracts.ts';
 import { studioPost } from './studio-api.ts';
+import { canCaptureWorkspace, captureWorkspace } from './workspace-screenshot.ts';
 
-export function StudioChat({ game, selection, onChange, active, draft }: {
+export function StudioChat({ game, workspaceElement, selection, onChange, active, draft, canMarkPoint, pointMode, pointAnnotation, onPointModeChange, onPointAnnotationHandled }: {
   game: GameInspection;
+  workspaceElement: RefObject<HTMLElement | null>;
   selection: ChatSelection;
   onChange: () => void;
   active: boolean;
   draft?: { text: string } | undefined;
+  canMarkPoint: boolean;
+  pointMode: boolean;
+  pointAnnotation: { sceneId: string; variantId?: string; x: number; y: number } | null;
+  onPointModeChange: (active: boolean) => void;
+  onPointAnnotationHandled: () => void;
 }) {
   const [store] = useState(() => createChatStore(game.id));
-  const { thread, prompt, withoutSelection, exchanges, running, activity,
+  const { thread, prompt, exchanges, running, activity,
     historyLoading, historyError, cursor, handoff, actions } = useStore(store);
   const [recentOpen, setRecentOpen] = useState(false);
+  const [attachmentOpen, setAttachmentOpen] = useState(false);
+  const [attachmentSearch, setAttachmentSearch] = useState('');
+  const [attachmentsExpanded, setAttachmentsExpanded] = useState(false);
+  const [screenshotImages, setScreenshotImages] = useState<Record<string, string>>({});
+  const [screenshotEditorId, setScreenshotEditorId] = useState<string | null>(null);
+  const [screenshotError, setScreenshotError] = useState('');
+  const [capturingScreen, setCapturingScreen] = useState(false);
+  const captureRequest = useRef<AbortController>(null);
   const [recent, setRecent] = useState<ChatThread[]>();
   const [recentError, setRecentError] = useState('');
   const [canJump, setCanJump] = useState(false);
@@ -35,10 +53,189 @@ export function StudioChat({ game, selection, onChange, active, draft }: {
   const appliedDraft = useRef<{ text: string }>(null);
   const olderScroll = useRef<{ height: number; top: number }>(null);
   const follow = useRef(true);
-  const scene = game.scenes?.find(({ id }) => id === selection.sceneId);
-  const hotspot = scene?.hotspots.find(({ id }) => id === selection.hotspotId);
-  const content = game.catalog?.find(({ id }) => id === selection.contentId);
-  const context = scene ? (hotspot ? scene.title + ' / ' + hotspot.label : scene.title) : content?.title;
+  const referenceOptions: ChatReferenceOption[] = [
+    ...(game.scenes ?? []).flatMap((entry) => [
+      { key: 'scene:' + entry.id, label: 'Scene · ' + entry.title, reference: { kind: 'scene' as const, id: entry.id } },
+      ...(entry.variants ?? []).map((variant) => ({ key: 'variant:' + entry.id + ':' + variant.id,
+        label: 'Variant · ' + entry.title + ' / ' + variant.label,
+        reference: { kind: 'variant' as const, id: variant.id, sceneId: entry.id } })),
+      ...entry.hotspots.map((entryHotspot) => ({ key: 'hotspot:' + entry.id + ':' + entryHotspot.id,
+        label: 'Hotspot · ' + entry.title + ' / ' + entryHotspot.label,
+        reference: { kind: 'hotspot' as const, id: entryHotspot.id, sceneId: entry.id } })),
+    ]),
+    ...(game.catalog ?? []).map((entry) => ({ key: 'content:' + entry.id,
+      label: entry.kind.slice(0, 1).toUpperCase() + entry.kind.slice(1) + ' · ' + entry.title,
+      reference: { kind: 'content' as const, id: entry.id } })),
+    ...(game.assets ?? []).map((entry) => ({ key: 'asset:' + entry.id,
+      label: (entry.kind === 'image' ? 'Image' : 'Audio') + ' · ' + (entry.title ?? entry.id),
+      reference: { kind: 'asset' as const, id: entry.id } })),
+  ];
+  const selectionKey = selection.hotspotId && selection.sceneId ? 'hotspot:' + selection.sceneId + ':' + selection.hotspotId
+    : selection.variantId && selection.sceneId ? 'variant:' + selection.sceneId + ':' + selection.variantId
+      : selection.sceneId ? 'scene:' + selection.sceneId
+        : selection.contentId ? 'content:' + selection.contentId
+          : selection.assetId ? 'asset:' + selection.assetId : '';
+  const recentStorageKey = 'aigdk-chat-recent-references:' + game.id;
+  const [recentReferences, setRecentReferences] = useState<ChatReference[]>(() => {
+    try { return readStoredReferences(JSON.parse(localStorage.getItem(recentStorageKey) ?? '[]')); }
+    catch { return []; }
+  });
+  const [attachmentsByThread, setAttachmentsByThread] = useState<Record<string, ChatReference[]>>(() => {
+    try {
+      const saved: unknown = JSON.parse(localStorage.getItem('aigdk-chat-attachments:' + game.id) ?? '{}');
+      return saved && typeof saved === 'object' && !Array.isArray(saved)
+        ? Object.fromEntries(Object.entries(saved).map(([key, references]) => [key, readStoredReferences(references)]))
+        : {};
+    }
+    catch { return {}; }
+  });
+  const attachmentKey = thread?.id ?? '__draft__';
+  const attachments = attachmentsByThread[attachmentKey] ?? [];
+  const screenshotIds = attachments.filter((reference) => reference.kind === 'screenshot').map(({ id }) => id);
+  const screenshotIdsKey = screenshotIds.join('|');
+  const editedScreenshot = attachments.find((reference) => reference.kind === 'screenshot' && reference.id === screenshotEditorId);
+  const screenshotsReady = screenshotIds.every((id) => !!screenshotImages[id]);
+  useEffect(() => {
+    let cancelled = false;
+    const missing: string[] = [];
+    void Promise.all(screenshotIds.map(async (id) => {
+      try {
+        const blob = await loadChatScreenshot(id);
+        return blob ? [id, await chatScreenshotDataUrl(blob)] as const : (missing.push(id), null);
+      } catch { missing.push(id); return null; }
+    })).then((entries) => {
+      if (cancelled) return;
+      const loaded = Object.fromEntries(entries.filter((entry): entry is readonly [string, string] => entry !== null));
+      setScreenshotImages(loaded);
+      if (missing.length) setScreenshotError('A workspace screenshot is unavailable. Remove it before sending.');
+    });
+    return () => { cancelled = true; };
+  }, [screenshotIdsKey, attachmentKey]);
+  useEffect(() => {
+    if (attachments.length === 0) setAttachmentsExpanded(false);
+  }, [attachments.length]);
+  useEffect(() => {
+    try { localStorage.setItem('aigdk-chat-attachments:' + game.id, JSON.stringify(attachmentsByThread)); }
+    catch { /* Keep the attachments in memory if browser storage is unavailable. */ }
+  }, [attachmentsByThread, game.id]);
+  function updateAttachments(next: ChatReference[] | ((current: ChatReference[]) => ChatReference[])) {
+    setAttachmentsByThread((current) => ({
+      ...current,
+      [attachmentKey]: typeof next === 'function' ? next(current[attachmentKey] ?? []) : next,
+    }));
+  }
+  function attachmentLabel(reference: ChatReference) {
+    if (reference.kind === 'screenshot') return 'Screenshot';
+    if (reference.kind === 'point' && reference.point) {
+      const title = game.scenes?.find(({ id }) => id === reference.sceneId)?.title ?? reference.sceneId ?? 'Scene';
+      return `Point · ${title} (${Math.round(reference.point.x * 100)}%, ${Math.round(reference.point.y * 100)}%)`;
+    }
+    return referenceOptions.find(({ reference: option }) => option.kind === reference.kind && option.id === reference.id && option.sceneId === reference.sceneId)?.label
+      ?? reference.kind + ' · ' + reference.id;
+  }
+  function referenceIdentity(reference: ChatReference) {
+    return [reference.kind, reference.sceneId ?? '', reference.variantId ?? '', reference.id,
+      reference.point?.x ?? '', reference.point?.y ?? ''].join(':');
+  }
+  function rememberReference(reference: ChatReference) {
+    const recentReference = reference;
+    setRecentReferences((current) => [recentReference, ...current.filter((entry) => referenceIdentity(entry) !== referenceIdentity(recentReference))].slice(0, 8));
+  }
+  function addReference(reference: ChatReference) {
+    updateAttachments((current) => current.length >= 12 || current.some((entry) => referenceIdentity(entry) === referenceIdentity(reference))
+      ? current : [...current, reference]);
+    rememberReference(reference);
+    setAttachmentOpen(false);
+    setAttachmentSearch('');
+  }
+  useEffect(() => {
+    if (active) return () => captureRequest.current?.abort();
+  }, [active]);
+
+  async function captureMainView() {
+    const element = workspaceElement.current;
+    if (!element || captureRequest.current || attachments.length >= 12) return;
+    const controller = new AbortController();
+    captureRequest.current = controller;
+    setScreenshotError('');
+    setCapturingScreen(true);
+    setAttachmentOpen(false);
+    onPointModeChange(false);
+    try {
+      const image = await captureWorkspace(element, controller.signal);
+      controller.signal.throwIfAborted();
+      const reference: ChatReference = { kind: 'screenshot', id: 'workspace-shot-' + crypto.randomUUID(), markers: [] };
+      const imageDataUrl = await chatScreenshotDataUrl(image);
+      controller.signal.throwIfAborted();
+      await saveChatScreenshot(reference.id, image);
+      if (controller.signal.aborted) {
+        await deleteChatScreenshot(reference.id);
+        return;
+      }
+      setScreenshotImages((current) => ({ ...current, [reference.id]: imageDataUrl }));
+      updateAttachments((current) => [...current, reference]);
+      setAttachmentsExpanded(true);
+      setScreenshotEditorId(reference.id);
+    } catch (error) {
+      if (controller.signal.aborted || (error instanceof DOMException && error.name === 'NotAllowedError')) return;
+      setScreenshotError(error instanceof Error ? error.message : 'Could not capture the workspace.');
+    } finally {
+      captureRequest.current = null;
+      setCapturingScreen(false);
+    }
+  }
+  function addScreenshotMarker(id: string, x: number, y: number) {
+    updateAttachments((current) => current.map((reference) => reference.kind === 'screenshot' && reference.id === id
+      ? { ...reference, markers: [...(reference.markers ?? []), { x, y }].slice(0, 20) } : reference));
+  }
+  function removeScreenshotMarker(id: string, markerIndex: number) {
+    updateAttachments((current) => current.map((reference) => reference.kind === 'screenshot' && reference.id === id
+      ? { ...reference, markers: (reference.markers ?? []).filter((_, index) => index !== markerIndex) } : reference));
+  }
+  const currentSelection = referenceOptions.find(({ key }) => key === selectionKey)?.reference;
+  useEffect(() => { if (currentSelection) rememberReference(currentSelection); }, [selectionKey, game.id]);
+  useEffect(() => {
+    try { localStorage.setItem(recentStorageKey, JSON.stringify(recentReferences)); }
+    catch { /* Keep recent references in memory when browser storage is unavailable. */ }
+  }, [recentReferences, recentStorageKey]);
+  const searchTerm = attachmentSearch.trim().toLowerCase();
+  const filteredRecent = recentReferences.filter((reference) => referenceIdentity(reference) !== (currentSelection ? referenceIdentity(currentSelection) : '') &&
+    (reference.kind === 'point' ? game.scenes?.some((scene) => scene.id === reference.sceneId &&
+      (!reference.variantId || scene.variants?.some(({ id }) => id === reference.variantId)))
+      : referenceOptions.some((option) => referenceIdentity(option.reference) === referenceIdentity(reference))) &&
+    (!searchTerm || attachmentLabel(reference).toLowerCase().includes(searchTerm)));
+  const recentIds = new Set(filteredRecent.map(referenceIdentity));
+  const filteredOptions = referenceOptions.filter(({ reference, label }) => !recentIds.has(referenceIdentity(reference)) &&
+    (!currentSelection || referenceIdentity(reference) !== referenceIdentity(currentSelection)) &&
+    (!searchTerm || label.toLowerCase().includes(searchTerm)));
+  const attachmentSummary = attachments.map((reference, index) => reference.kind === 'screenshot'
+    ? 'Screenshot ' + (attachments.slice(0, index + 1).filter((entry) => entry.kind === 'screenshot').length)
+    : attachmentLabel(reference)).join('\n');
+  useLayoutEffect(() => {
+    const element = composer.current;
+    if (!element) return;
+    if (CSS.supports('field-sizing', 'content')) {
+      element.style.removeProperty('height');
+      element.style.removeProperty('overflow-y');
+      return;
+    }
+    element.style.height = 'auto';
+    const styles = getComputedStyle(element);
+    const maximum = Number.parseFloat(styles.maxHeight);
+    const minimum = Number.parseFloat(styles.minHeight);
+    const limit = Number.isFinite(maximum) ? Math.max(maximum, Number.isFinite(minimum) ? minimum : 0) : element.scrollHeight;
+    const contentHeight = element.scrollHeight;
+    element.style.height = `${Math.min(contentHeight, limit)}px`;
+    element.style.overflowY = contentHeight > limit ? 'auto' : 'hidden';
+  }, [active, prompt]);
+  useEffect(() => {
+    if (!pointAnnotation) return;
+    const reference: ChatReference = { kind: 'point', id: pointAnnotation.sceneId, sceneId: pointAnnotation.sceneId,
+      ...(pointAnnotation.variantId ? { variantId: pointAnnotation.variantId } : {}),
+      point: { x: pointAnnotation.x, y: pointAnnotation.y } };
+    addReference(reference);
+    onPointAnnotationHandled();
+  }, [pointAnnotation, onPointAnnotationHandled]);
 
   const loadHistory = useCallback(async (id: string, before?: string) => {
     if (request.current) return;
@@ -110,6 +307,7 @@ export function StudioChat({ game, selection, onChange, active, draft }: {
   }, [recentOpen, game.id]);
 
   function switchChat(next: ChatThread | null) {
+    if (captureRequest.current) return;
     setRecentOpen(false);
     if (next?.id === threadId) return;
     const pendingHistory = historyRequest.current;
@@ -118,28 +316,33 @@ export function StudioChat({ game, selection, onChange, active, draft }: {
     follow.current = true;
     setCanJump(false);
     setCopyStatus('');
+    setScreenshotEditorId(null);
+    setScreenshotError('');
+    onPointModeChange(false);
     actions.switchThread(next);
   }
 
   async function send() {
     const text = prompt.trim();
-    if (!text || request.current || historyRequest.current || historyLoading || dictating) return;
+    if (!text || request.current || captureRequest.current || historyRequest.current || historyLoading || dictating || !screenshotsReady) return;
+    onPointModeChange(false);
     const controller = new AbortController();
     request.current = controller;
     const index = exchanges.length;
-    const included = withoutSelection ? undefined : scene;
-    const includedHotspot = included ? hotspot : undefined;
-    const includedContent = withoutSelection ? undefined : content;
+    const sentAttachments = attachments.map(({ kind, id, sceneId, variantId, point, markers }) => ({ kind, id,
+      ...(sceneId ? { sceneId } : {}), ...(variantId ? { variantId } : {}), ...(point ? { point } : {}),
+      ...(markers ? { markers } : {}) }));
     function update(change: (turn: ChatExchange) => ChatExchange) {
       actions.updateTurn(index, change);
     }
     follow.current = true;
     setCanJump(false);
-    actions.beginTurn({ text, context: included || includedContent ? context : undefined, reply: '' });
+    actions.beginTurn({ text, context: attachmentSummary || undefined, reply: '' });
     setCopyStatus('');
     try {
       const response = await studioPost('chat', {
-        gameId: game.id, sceneId: included?.id, hotspotId: includedHotspot?.id, contentId: includedContent?.id, prompt: text, threadId,
+        gameId: game.id, attachments: sentAttachments.map((reference) => reference.kind === 'screenshot'
+          ? { ...reference, imageDataUrl: screenshotImages[reference.id] } : reference), prompt: text, threadId,
       }, controller.signal);
       const stream = response.body?.pipeThrough(new TextDecoderStream()).getReader();
       if (!stream) throw new Error('Codex did not return a message stream.');
@@ -154,15 +357,20 @@ export function StudioChat({ game, selection, onChange, active, draft }: {
         for (const line of lines) {
           if (!line) continue;
           const event = JSON.parse(line) as ChatEvent;
-          if (event.type === 'thread') actions.selectThread(event.thread);
+          if (event.type === 'thread') {
+            if (!threadId) setAttachmentsByThread(({ __draft__: pending, ...saved }) => ({
+              ...saved, [event.thread.id]: pending ?? [],
+            }));
+            actions.selectThread(event.thread);
+          }
           else if (event.type === 'delta') update((turn) => ({ ...turn, reply: turn.reply + event.text }));
           else if (event.type === 'activity') actions.setActivity(event.text);
           else if (event.type === 'error') {
             if (event.code === 'thread-busy') {
-              const selectionText = included
-                ? 'Scene: ' + included.title + ' (' + included.id + ')' +
-                  (includedHotspot ? '\nHotspot: ' + includedHotspot.label + ' (' + includedHotspot.id + ')' : '')
-                : includedContent ? 'Record: ' + includedContent.title + ' (' + includedContent.id + ')' : '';
+              const selectionText = sentAttachments.map((reference) => {
+                if (reference.kind === 'screenshot') return 'Workspace screenshot: attach the image again in Desktop.';
+                return attachmentLabel(reference) + ' (' + [reference.sceneId, reference.variantId, reference.id].filter(Boolean).join(' / ') + ')';
+              }).join('\n\n');
               actions.handOffTurn(index, text, {
                 message: event.text,
                 text: ['Game: ' + game.title + ' (games/' + game.id + ')', selectionText, text].filter(Boolean).join('\n\n'),
@@ -196,7 +404,7 @@ export function StudioChat({ game, selection, onChange, active, draft }: {
             aria-label="Open in Codex Desktop" title="Open in Codex Desktop"><ExternalLink size={15} aria-hidden="true" /></a>}
           <Popover.Root open={recentOpen} onOpenChange={setRecentOpen}>
             <Popover.Trigger aria-label="Recent chats" title="Recent chats"
-              render={<Button variant="ghost" size="icon" />} disabled={running || dictating}>
+              render={<Button variant="ghost" size="icon" />} disabled={running || dictating || capturingScreen}>
               <History aria-hidden="true" />
             </Popover.Trigger>
             <Popover.Portal>
@@ -213,7 +421,7 @@ export function StudioChat({ game, selection, onChange, active, draft }: {
               </Popover.Positioner>
             </Popover.Portal>
           </Popover.Root>
-          <IconButton label="New chat" side="bottom" disabled={running || dictating || !thread}
+          <IconButton label="New chat" side="bottom" disabled={running || dictating || capturingScreen || !thread}
             onClick={() => switchChat(null)}><Plus aria-hidden="true" /></IconButton>
         </div>
       </header>
@@ -257,15 +465,65 @@ export function StudioChat({ game, selection, onChange, active, draft }: {
           }}><Copy aria-hidden="true" />Copy prompt for Desktop</Button>
           {copyStatus && <span className="notice" role="status">{copyStatus}</span>}
         </div>}
+        {attachments.length > 0 && <div className="chat-attachments-summary">
+          <Button type="button" variant="ghost" size="xs" aria-expanded={attachmentsExpanded}
+            aria-label={attachmentsExpanded ? 'Hide attached references' : 'Show ' + attachments.length + ' attached references'}
+            onClick={() => setAttachmentsExpanded((expanded) => !expanded)}>
+            <span className="chat-attachment-count">{attachments.length}</span>
+            {attachments.length === 1 ? 'reference attached' : 'references attached'}
+            <ArrowDown className={attachmentsExpanded ? 'chat-attachments-chevron is-open' : 'chat-attachments-chevron'} aria-hidden="true" />
+          </Button>
+        </div>}
+        {attachmentsExpanded && attachments.length > 0 && <ScrollArea className="chat-attached-list" horizontal={false}
+          viewport={{ 'aria-label': 'Attached Studio references', className: 'h-auto max-h-32' }}>
+          <div className="chat-attached-items">
+            {attachments.map((reference, index) => <div className={reference.kind === 'screenshot' ? 'chat-attachment-token is-screenshot' : 'chat-attachment-token'} key={referenceIdentity(reference)}>
+              {reference.kind === 'screenshot' && <Button type="button" variant="outline" className="chat-screenshot-preview" disabled={running || !screenshotImages[reference.id]}
+                aria-label="Open screenshot to add or remove point markers" onClick={() => setScreenshotEditorId(reference.id)}>
+                {screenshotImages[reference.id] ? <img src={screenshotImages[reference.id]} alt="Captured Studio workspace" /> : <Image aria-hidden="true" />}
+              </Button>}
+              <span className="chat-attachment-tag" data-color={referenceColor(reference)} data-kind={reference.kind} title={attachmentLabel(reference)}>
+                {reference.kind === 'screenshot' && <Image aria-hidden="true" />}
+                <span>{attachmentLabel(reference)}{reference.kind === 'screenshot' && (reference.markers?.length ?? 0) > 0
+                  ? ` · ${reference.markers!.length} point${reference.markers!.length === 1 ? '' : 's'}` : ''}</span>
+                <IconButton label={'Remove ' + attachmentLabel(reference)} size="icon-sm" variant="ghost" disabled={running}
+                  onClick={() => {
+                    updateAttachments((current) => current.filter((_, position) => position !== index));
+                    setScreenshotError('');
+                    if (reference.kind === 'screenshot') {
+                      const usedElsewhere = Object.entries(attachmentsByThread).some(([key, references]) =>
+                        key !== attachmentKey && references.some((entry) => entry.kind === 'screenshot' && entry.id === reference.id));
+                      if (!usedElsewhere) {
+                        setScreenshotImages((current) => { const next = { ...current }; delete next[reference.id]; return next; });
+                        void deleteChatScreenshot(reference.id).catch(() => undefined);
+                      }
+                      if (screenshotEditorId === reference.id) setScreenshotEditorId(null);
+                    }
+                  }}><X aria-hidden="true" /></IconButton>
+              </span>
+            </div>)}
+          </div>
+        </ScrollArea>}
+        {attachments.length >= 12 && <small className="notice chat-reference-limit">Remove a reference to attach another.</small>}
+        {screenshotError && <small className="notice chat-reference-limit" role="alert">{screenshotError}</small>}
+        {pointMode && <small className="notice chat-point-status" role="status">Click a spot on the scene canvas to add a point reference.</small>}
         <InputGroup aria-label="Codex prompt">
-        {context && <InputGroupAddon align="block-start"><Button variant="secondary" size="sm" className="context-chip" aria-pressed={!withoutSelection}
-          onClick={actions.toggleSelection}>
-          <Link2 aria-hidden="true" />
-          {withoutSelection ? 'Attach selection' : 'Attached · ' + context + ' ×'}
-        </Button></InputGroupAddon>}
         <InputGroupTextarea ref={composer} aria-label="Message Codex" placeholder="Ask Codex…" maxLength={4000}
-          className="min-h-14 max-h-[18vh]"
-          value={prompt} onChange={(event) => actions.setPrompt(event.target.value)}
+          className="chat-prompt-textarea"
+          value={prompt} onChange={(event) => {
+            const element = event.currentTarget;
+            if (!CSS.supports('field-sizing', 'content')) {
+              element.style.height = 'auto';
+              const styles = getComputedStyle(element);
+              const maximum = Number.parseFloat(styles.maxHeight);
+              const minimum = Number.parseFloat(styles.minHeight);
+              const limit = Number.isFinite(maximum) ? Math.max(maximum, Number.isFinite(minimum) ? minimum : 0) : element.scrollHeight;
+              const contentHeight = element.scrollHeight;
+              element.style.height = `${Math.min(contentHeight, limit)}px`;
+              element.style.overflowY = contentHeight > limit ? 'auto' : 'hidden';
+            }
+            actions.setPrompt(element.value);
+          }}
           onKeyDown={(event) => {
             if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
               event.preventDefault();
@@ -273,15 +531,114 @@ export function StudioChat({ game, selection, onChange, active, draft }: {
             }
           }} />
         <InputGroupAddon className="prompt-actions">
+          <Popover.Root open={attachmentOpen} onOpenChange={setAttachmentOpen}>
+            <Popover.Trigger aria-label="Attach a Studio reference" title="Attach a Studio reference"
+              render={<IconButton label="Attach a Studio reference" size="icon-sm" variant="ghost" className="chat-add-reference" disabled={running || capturingScreen || attachments.length >= 12}><Plus aria-hidden="true" /></IconButton>} />
+            <Popover.Portal>
+              <Popover.Positioner align="start" side="top" sideOffset={8} className="appearance-positioner">
+                <Popover.Popup className="appearance-popover chat-reference-picker"
+                  finalFocus={() => pointMode && workspaceElement.current?.hasAttribute('tabindex') ? workspaceElement.current : undefined}>
+                  <Popover.Title>Attach a Studio reference</Popover.Title>
+                  <label className="chat-reference-search">
+                    <Search size={15} aria-hidden="true" />
+                    <Input aria-label="Search Studio references" autoFocus value={attachmentSearch} placeholder="Search scenes, hotspots, assets…"
+                      onChange={(event) => setAttachmentSearch(event.target.value)} />
+                  </label>
+                  <ScrollArea className="chat-reference-results" horizontal={false} viewport={{ 'aria-label': 'Studio references' }}>
+                  {currentSelection && <section>
+                    <h3>Current selection</h3>
+                    <ReferenceChoice reference={currentSelection} label={attachmentLabel(currentSelection)}
+                      disabled={running || attachments.length >= 12 || attachments.some((entry) => referenceIdentity(entry) === referenceIdentity(currentSelection))}
+                      onChoose={addReference} />
+                  </section>}
+                  {filteredRecent.length > 0 && <section>
+                    <h3>Recent</h3>
+                    {filteredRecent.map((reference) => <ReferenceChoice key={referenceIdentity(reference)} reference={reference}
+                      label={attachmentLabel(reference)} disabled={running || attachments.length >= 12 || attachments.some((entry) => referenceIdentity(entry) === referenceIdentity(reference))}
+                      onChoose={addReference} />)}
+                  </section>}
+                  <section>
+                    <h3>{searchTerm ? 'Search results' : 'All Studio references'}</h3>
+                    {filteredOptions.length ? filteredOptions.map(({ key, label, reference }) => <ReferenceChoice key={key} reference={reference} label={label}
+                      disabled={running || attachments.length >= 12 || attachments.some((entry) => referenceIdentity(entry) === referenceIdentity(reference))}
+                      onChoose={addReference} />) : <p className="notice">No matching references.</p>}
+                  </section>
+                  </ScrollArea>
+                  <div className="chat-reference-actions">
+                    {canCaptureWorkspace() && <Button type="button" variant="outline" size="sm" disabled={running || capturingScreen || attachments.length >= 12}
+                      onClick={() => void captureMainView()}><Monitor aria-hidden="true" />Capture workspace</Button>}
+                    {canMarkPoint && <Button type="button" variant={pointMode ? 'secondary' : 'outline'} size="sm" disabled={running || attachments.length >= 12}
+                      aria-label={pointMode ? 'Cancel marking a point' : 'Mark a point on scene'}
+                      onClick={() => { onPointModeChange(!pointMode); setAttachmentOpen(false); }}>
+                      <LocateFixed aria-hidden="true" />{pointMode ? 'Cancel marking' : 'Mark a point'}
+                    </Button>}
+                  </div>
+                </Popover.Popup>
+              </Popover.Positioner>
+            </Popover.Portal>
+          </Popover.Root>
           <DictationButton active={active} disabled={running || historyLoading} onListening={setDictating}
             onText={(text) => actions.setPrompt((value) => (value.trimEnd() + (value.trim() ? ' ' : '') + text).slice(0, 4000))} />
           {running ? <IconButton variant="outline" size="icon-sm" label="Stop"
             onClick={() => request.current?.abort()}><Square aria-hidden="true" /></IconButton>
             : <IconButton type="submit" variant="default" size="icon-sm" label="Send"
-              disabled={!prompt.trim() || historyLoading || dictating}><ArrowUp aria-hidden="true" /></IconButton>}
+              disabled={!prompt.trim() || historyLoading || dictating || capturingScreen || !screenshotsReady}><ArrowUp aria-hidden="true" /></IconButton>}
         </InputGroupAddon>
         </InputGroup>
       </form>
+      <StudioDialog open={!!editedScreenshot} onOpenChange={(open) => { if (!open) setScreenshotEditorId(null); }}
+        title="Mark screenshot" description="Click the image to add a point. Click a point marker to remove it."
+        className="chat-screenshot-dialog" footer={<Button onClick={() => setScreenshotEditorId(null)}>Done</Button>}>
+        {editedScreenshot && screenshotImages[editedScreenshot.id] ? <div className="chat-screenshot-stage">
+          <img src={screenshotImages[editedScreenshot.id]} alt="Captured Studio workspace for Codex" onClick={(event) => {
+            const rect = event.currentTarget.getBoundingClientRect();
+            const markers = editedScreenshot.markers ?? [];
+            if (markers.length >= 20) { setScreenshotError('A screenshot can have up to 20 point markers.'); return; }
+            setScreenshotError('');
+            addScreenshotMarker(editedScreenshot.id,
+              Math.min(1, Math.max(0, (event.clientX - rect.left) / rect.width)),
+              Math.min(1, Math.max(0, (event.clientY - rect.top) / rect.height)));
+          }} />
+          {(editedScreenshot.markers ?? []).map((marker, index) => <button type="button" className="chat-screenshot-marker"
+            key={`${marker.x}:${marker.y}:${index}`} style={{ left: `${marker.x * 100}%`, top: `${marker.y * 100}%` }}
+            aria-label={`Remove point ${index + 1}`} title={`Remove point ${index + 1}`} onClick={(event) => {
+              event.stopPropagation();
+              removeScreenshotMarker(editedScreenshot.id, index);
+              setScreenshotError('');
+            }}><LocateFixed aria-hidden="true" /><span>{index + 1}</span></button>)}
+          {screenshotError && <p className="sr-only" role="status">{screenshotError}</p>}
+        </div> : <div className="chat-screenshot-loading" role="status"><Spinner />Loading screenshot…</div>}
+      </StudioDialog>
     </aside>
   );
+}
+
+function readStoredReferences(value: unknown): ChatReference[] {
+  if (!Array.isArray(value)) return [];
+  const point = (item: unknown) => !!item && typeof item === 'object' &&
+    'x' in item && typeof item.x === 'number' && item.x >= 0 && item.x <= 1 &&
+    'y' in item && typeof item.y === 'number' && item.y >= 0 && item.y <= 1;
+  return value.filter((item): item is ChatReference => item && typeof item === 'object' &&
+    typeof item.id === 'string' && ['scene', 'variant', 'hotspot', 'point', 'content', 'asset', 'screenshot'].includes(item.kind) &&
+    (item.kind !== 'point' || point(item.point)) &&
+    (item.kind !== 'screenshot' || (item.id.startsWith('workspace-shot-') &&
+      Array.isArray(item.markers) && item.markers.length <= 20 && item.markers.every(point)))).slice(0, 12);
+}
+
+function ReferenceChoice({ reference, label, disabled, onChoose }: {
+  reference: ChatReference;
+  label: string;
+  disabled: boolean;
+  onChoose: (reference: ChatReference) => void;
+}) {
+  return <Button type="button" variant="ghost" className="chat-reference-option" disabled={disabled}
+    onClick={() => onChoose(reference)}>{label}</Button>;
+}
+
+function referenceColor(reference: ChatReference) {
+  const colors = ['violet', 'blue', 'teal', 'amber', 'rose', 'lime'];
+  const value = [reference.kind, reference.sceneId ?? '', reference.id, reference.point?.x ?? '', reference.point?.y ?? ''].join(':');
+  let hash = 0;
+  for (const character of value) hash = (hash * 31 + character.charCodeAt(0)) >>> 0;
+  return colors[hash % colors.length];
 }

@@ -211,6 +211,10 @@ import {
 } from '@hugeicons/core-free-icons';
 import type { IconLibrary } from './appearance-store.ts';
 import type { IconSet, StudioIconProps } from './icon-types.ts';
+import { TbSearch } from 'react-icons/tb';
+import { PiMagnifyingGlass } from 'react-icons/pi';
+import { RiSearchLine } from 'react-icons/ri';
+import { Search01Icon } from '@hugeicons/core-free-icons';
 
 function huge(icon: ComponentProps<typeof HugeiconsIcon>['icon']) {
   return function HugeIcon(props: StudioIconProps) { return <HugeiconsIcon icon={icon} strokeWidth={1.75} {...props} />; };
@@ -228,6 +232,7 @@ export const iconSets: Record<Exclude<IconLibrary, 'lucide'>, IconSet> = {
     Copy: TbCopy,
     LoaderCircle: TbLoader2,
     Link2: TbLink,
+    Search: TbSearch,
     Sun: TbSun,
     Moon: TbMoon,
     Monitor: TbDeviceDesktop,
@@ -281,6 +286,7 @@ export const iconSets: Record<Exclude<IconLibrary, 'lucide'>, IconSet> = {
     Copy: PiCopy,
     LoaderCircle: PiSpinnerGap,
     Link2: PiLinkSimple,
+    Search: PiMagnifyingGlass,
     Sun: PiSun,
     Moon: PiMoon,
     Monitor: PiMonitor,
@@ -334,6 +340,7 @@ export const iconSets: Record<Exclude<IconLibrary, 'lucide'>, IconSet> = {
     Copy: RiFileCopyLine,
     LoaderCircle: RiLoader4Line,
     Link2: RiLinksLine,
+    Search: RiSearchLine,
     Sun: RiSunLine,
     Moon: RiMoonLine,
     Monitor: RiComputerLine,
@@ -387,6 +394,7 @@ export const iconSets: Record<Exclude<IconLibrary, 'lucide'>, IconSet> = {
     Copy: huge(Copy01Icon),
     LoaderCircle: huge(Loading03Icon),
     Link2: huge(Link02Icon),
+    Search: huge(Search01Icon),
     Sun: huge(Sun01Icon),
     Moon: huge(Moon02Icon),
     Monitor: huge(ComputerIcon),

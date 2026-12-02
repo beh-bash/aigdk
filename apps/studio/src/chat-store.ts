@@ -4,7 +4,6 @@ import type { ChatExchange, ChatHistory, ChatThread } from './contracts.ts';
 type ChatSession = {
   thread: ChatThread | null;
   prompt: string;
-  withoutSelection: boolean;
   exchanges: ChatExchange[];
   running: boolean;
   activity: string;
@@ -25,7 +24,6 @@ export function createChatStore(gameId: string) {
     selectThread: (thread: ChatThread | null) => void;
     switchThread: (thread: ChatThread | null) => void;
     setPrompt: (value: string | ((current: string) => string)) => void;
-    toggleSelection: () => void;
     startHistory: () => void;
     receiveHistory: (result: ChatHistory, prepend: boolean) => void;
     failHistory: (error: string) => void;
@@ -48,7 +46,6 @@ export function createChatStore(gameId: string) {
     return {
       thread: savedId ? { id: savedId, title: 'Codex' } : null,
       prompt: '',
-      withoutSelection: false,
       exchanges: [],
       running: false,
       activity: '',
@@ -68,7 +65,6 @@ export function createChatStore(gameId: string) {
           });
         },
         setPrompt: (value) => set(({ prompt }) => ({ prompt: typeof value === 'string' ? value : value(prompt) })),
-        toggleSelection: () => set(({ withoutSelection }) => ({ withoutSelection: !withoutSelection })),
         startHistory: () => set({ historyLoading: true, historyError: '' }),
         receiveHistory: (result, prepend) => set(({ exchanges }) => ({
           thread: result.thread,
