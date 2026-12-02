@@ -536,7 +536,8 @@ export function StudioChat({ game, workspaceElement, selection, onChange, active
               render={<IconButton label="Attach a Studio reference" size="icon-sm" variant="ghost" className="chat-add-reference" disabled={running || capturingScreen || attachments.length >= 12}><Plus aria-hidden="true" /></IconButton>} />
             <Popover.Portal>
               <Popover.Positioner align="start" side="top" sideOffset={8} className="appearance-positioner">
-                <Popover.Popup className="appearance-popover chat-reference-picker">
+                <Popover.Popup className="appearance-popover chat-reference-picker"
+                  finalFocus={() => pointMode && workspaceElement.current?.hasAttribute('tabindex') ? workspaceElement.current : undefined}>
                   <Popover.Title>Attach a Studio reference</Popover.Title>
                   <label className="chat-reference-search">
                     <Search size={15} aria-hidden="true" />

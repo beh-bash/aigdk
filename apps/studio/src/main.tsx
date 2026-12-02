@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useRef, useState, type CSSProperties } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState, useSyncExternalStore, type CSSProperties } from 'react';
 import { createRoot } from 'react-dom/client';
 import { useShallow } from 'zustand/react/shallow';
 import { Tabs } from '@base-ui/react/tabs';
@@ -36,6 +36,13 @@ import './styles.css';
 
 const viewIcons = { Project: Box, Assets: MediaLibrary, Scenes: LayoutPanelLeft, Flow: GitFork, World: Globe, Story: BookOpen };
 const sidebarToggleClass = 'aria-expanded:bg-transparent aria-expanded:hover:bg-muted';
+const sidebarOverlayQuery = '(max-width: 1049px)';
+function subscribeToSidebarLayout(onChange: () => void) {
+  const media = window.matchMedia(sidebarOverlayQuery);
+  media.addEventListener('change', onChange);
+  return () => media.removeEventListener('change', onChange);
+}
+const sidebarsOverlayWorkspace = () => window.matchMedia(sidebarOverlayQuery).matches;
 const loadSceneGraph = () => import('./scene-graph.tsx');
 const SceneGraph = lazy(() => loadSceneGraph().then(({ SceneGraph }) => ({ default: SceneGraph })));
 type Asset = NonNullable<GameInspection['assets']>[number];
@@ -56,6 +63,7 @@ function Studio() {
   const workspaceElement = useRef<HTMLElement>(null);
   const [chatPointMode, setChatPointMode] = useState(false);
   const [chatPoint, setChatPoint] = useState<{ sceneId: string; variantId?: string; x: number; y: number } | null>(null);
+  const sidebarsOverlay = useSyncExternalStore(subscribeToSidebarLayout, sidebarsOverlayWorkspace);
   const [flowCameras] = useState(() => new Map<string, FlowCamera>());
   const sceneGraph = useRef<SceneGraphHandle>(null);
 
@@ -88,6 +96,11 @@ function Studio() {
   const canShowNavigation = settingsOpen || !!selected;
   const pickerValue = snapshot?.games.some((game) => game.id === requested) ? requested : selected?.id ?? '';
   const game = pickerValue === selected?.id ? selected : null;
+  const pickingPoint = sidebarsOverlay && chatPointMode;
+  const toolsVisible = !!game && toolsOpen && !settingsOpen && !pickingPoint;
+  const navigationVisible = navigationOpen && canShowNavigation && !(sidebarsOverlay && (toolsVisible || pickingPoint));
+  const sidebarOverlayOpen = sidebarsOverlay && (navigationVisible || toolsVisible);
+  useEffect(() => { if (pickingPoint) workspaceElement.current?.focus(); }, [pickingPoint]);
   useEffect(() => { setChatPointMode(false); setChatPoint(null); }, [game?.id]);
   const hasScenes = !!game?.scenes;
   useEffect(() => {
@@ -136,9 +149,38 @@ function Studio() {
       chooseAsset({ id: result.asset.id });
     }} />;
 
+  function dismissSidebarOverlay() {
+    if (pickingPoint) setChatPointMode(false);
+    if (toolsVisible && sidebarsOverlay) actions.toggleTools();
+    if (navigationOpen && sidebarsOverlay) actions.toggleNavigation();
+    document.getElementById(toolsVisible || pickingPoint ? 'studio-tools-toggle' : 'studio-navigation-toggle')?.focus();
+  }
+
+  function toggleSidebar(side: 'navigation' | 'tools') {
+    if (pickingPoint) {
+      setChatPointMode(false);
+      if (side === 'tools') return;
+    }
+    if (side === 'navigation') {
+      if (sidebarsOverlay && (toolsVisible || pickingPoint)) {
+        actions.toggleTools();
+        if (!navigationOpen) actions.toggleNavigation();
+      } else actions.toggleNavigation();
+    } else {
+      if (sidebarsOverlay && navigationOpen) actions.toggleNavigation();
+      actions.toggleTools();
+    }
+  }
+
   return (
     <main className="studio studio-layout" onDragStart={(event) => event.preventDefault()}
-      data-has-tools={!!game} data-tools-open={toolsOpen && !settingsOpen} data-navigation-open={navigationOpen && canShowNavigation}
+      onKeyDown={(event) => {
+        if (event.key !== 'Escape' || event.defaultPrevented || (!sidebarOverlayOpen && !pickingPoint) ||
+          !(event.target instanceof Node && event.currentTarget.contains(event.target))) return;
+        event.preventDefault();
+        dismissSidebarOverlay();
+      }}
+      data-has-tools={!!game} data-tools-open={toolsVisible} data-navigation-open={navigationVisible}
       style={{ '--navigation-width': `${navigationWidth}px` } as CSSProperties}>
       <AppearanceEffects />
       {game && creation && <CreateRecord kind={creation} gameId={game.id} assetKind={assetView === 'audio' ? 'audio' : 'image'}
@@ -152,8 +194,8 @@ function Studio() {
           <div className="workspace-rail">
             <ScrollArea className="rail-scroll" horizontal={false}>
               <div className="rail-group rail-toggle">
-                <IconButton label="Toggle workspace sidebar" side="right" className={sidebarToggleClass} aria-controls="workspace-sidebar"
-                  aria-expanded={navigationOpen && canShowNavigation} disabled={!canShowNavigation} onClick={actions.toggleNavigation}>
+                <IconButton id="studio-navigation-toggle" label="Toggle workspace sidebar" side="right" className={sidebarToggleClass} aria-controls="workspace-sidebar"
+                  aria-expanded={navigationVisible} disabled={!canShowNavigation} onClick={() => toggleSidebar('navigation')}>
                   <PanelLeft aria-hidden="true" />
                 </IconButton>
               </div>
@@ -185,14 +227,14 @@ function Studio() {
               </IconButton>
             </div>
           </div>
-          <aside id="workspace-sidebar" className="workspace-sidebar" aria-label="Workspace sidebar" hidden={!navigationOpen || !canShowNavigation}>
+          <aside id="workspace-sidebar" className="workspace-sidebar" aria-label="Workspace sidebar" hidden={!navigationVisible}>
           <h2 className="workspace-sidebar-title">{settingsOpen ? 'Settings' : tab === 'Flow' ? 'Scenes' : tab}</h2>
           <ScrollArea className="sidebar-scroll" horizontal={false} viewport={{ 'aria-label': settingsOpen ? 'Settings navigation' : 'Navigation records' }}>
           {settingsOpen && <nav className="sidebar-navigator" aria-label="Settings sections">
             <div aria-current="page" className="sidebar-row"><Palette aria-hidden="true" /><span className="sidebar-label">Appearance</span></div>
           </nav>}
           <Tabs.Panel value="Project">{game && <ProjectNavigator selected={projectSection}
-            onSelect={(section) => actions.showProjectSection(section, window.matchMedia('(max-width: 719px)').matches)} />}</Tabs.Panel>
+            onSelect={(section) => actions.showProjectSection(section, sidebarsOverlay)} />}</Tabs.Panel>
           {(['World', 'Story'] as const).map((view) => <Tabs.Panel value={view} key={view}>
             {navigationOpen && game && <ContentNavigator game={game} world={view === 'World'} kind={contentKind}
               selected={contentId} pickKind={(kind) => actions.showContentKind(game.id, kind)}
@@ -214,7 +256,9 @@ function Studio() {
           </ScrollArea>
           </aside>
         </Tabs.Root>
-      {navigationOpen && canShowNavigation && <NavigationResizer />}
+      {navigationVisible && !sidebarsOverlay && <NavigationResizer />}
+      {sidebarOverlayOpen && <button type="button" className="studio-sidebar-backdrop" aria-label="Close sidebar"
+        tabIndex={-1} onClick={dismissSidebarOverlay} />}
 
       <div className="workspace-center">
         <header className="workspace-bar">
@@ -228,13 +272,15 @@ function Studio() {
               </li>)}
             </ol>
           </nav>
-          {game && !settingsOpen && <IconButton label="Toggle Inspector and Codex panel" className={sidebarToggleClass} aria-controls="studio-tools"
-            side="bottom" aria-expanded={toolsOpen} onClick={actions.toggleTools}><PanelRight aria-hidden="true" /></IconButton>}
+          {game && !settingsOpen && <IconButton id="studio-tools-toggle" label="Toggle Inspector and Codex panel" className={sidebarToggleClass} aria-controls="studio-tools"
+            side="bottom" aria-expanded={toolsVisible} onClick={() => toggleSidebar('tools')}><PanelRight aria-hidden="true" /></IconButton>}
         </header>
-      {settingsOpen && <section className="workspace settings-workspace" aria-label="Settings">
+      {settingsOpen && <section className="workspace settings-workspace" aria-label="Settings" inert={sidebarOverlayOpen}>
         <AppearanceSettings />
       </section>}
-      <section ref={workspaceElement} className="workspace" aria-label="Workspace" data-view={tab} data-asset-canvas={assetOnCanvas} hidden={settingsOpen}>
+      <section ref={workspaceElement} className="workspace" aria-label="Workspace" data-view={tab} data-asset-canvas={assetOnCanvas}
+        tabIndex={pickingPoint ? -1 : undefined} hidden={settingsOpen} inert={sidebarOverlayOpen}>
+        {pickingPoint && <p className="drawing-status" role="status">Click a spot on the scene canvas to add a point reference. Press Escape to cancel.</p>}
         {(error || playError) && <div className="grid gap-2 px-2 pt-2">
           {error && <ErrorAlert><div className="flex flex-wrap items-center justify-between gap-2">
             <span>{error}</span>
@@ -272,9 +318,10 @@ function Studio() {
                         pointMode={chatPointMode} onPoint={(point) => {
                           setChatPointMode(false);
                           setChatPoint({ sceneId: scene.id, ...(sceneVariant ? { variantId: sceneVariant.id } : {}), ...point });
+                          if (sidebarsOverlay) document.getElementById('studio-tools-toggle')?.focus();
                         }}
                         inspectorTarget={inspectorTarget} showInspector={() => actions.showTool('inspector')}
-                        prepareDrawing={() => actions.prepareDrawing(!window.matchMedia('(max-width: 1049px)').matches)}
+                        prepareDrawing={() => actions.prepareDrawing(!sidebarsOverlay)}
                         choose={(hotspot) => actions.chooseScene(game.id, scene.id, { hotspot, inspect: !!hotspot })}
                         onSave={(scenes) => actions.acceptScenes(game.id, scenes)} />
                         : <p className="notice">Add a scene to open its canvas.</p>}
@@ -295,7 +342,7 @@ function Studio() {
         )}
       </section>
       </div>
-      {game && <aside id="studio-tools" className="tools-sidebar" aria-label="Inspector and Codex" hidden={!toolsOpen || settingsOpen}>
+      {game && <aside id="studio-tools" className="tools-sidebar" aria-label="Inspector and Codex" hidden={!toolsVisible}>
         <Tabs.Root className="tools-layout" value={toolTab}
           onValueChange={(value) => {
             if (value === 'inspector' || value === 'codex') actions.showTool(value);

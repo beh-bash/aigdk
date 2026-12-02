@@ -173,7 +173,7 @@ export const useStudio = create<StudioState & { actions: StudioActions }>()((set
     settingsOpen: false,
     toolTab: 'inspector',
     toolsOpen: window.innerWidth >= 1050,
-    navigationOpen: window.innerWidth >= 720,
+    navigationOpen: window.innerWidth >= 1050,
     navigationWidth: readNavigationWidth(),
     projectsOpen: false,
     recentProjects: readRecentProjects(),

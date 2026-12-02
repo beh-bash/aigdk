@@ -709,6 +709,14 @@ button.polygon-vertex { cursor: move; }
 .context-chip { justify-self: start; max-width: 100%; height: auto; min-height: 2rem; text-align: left; white-space: normal; }
 @media (max-width: 1049px) {
   .studio-layout[data-has-tools="true"][data-tools-open="true"] { --tools-width: 0px; --tools-gutter: 0px; }
+  .studio-layout { --nav-width: 0px; --nav-gutter: 0px; }
+  .workspace-center { position: relative; isolation: isolate; }
+  .studio-sidebar-backdrop {
+    position: absolute;
+    z-index: 2;
+    inset: calc(var(--workspace-bar-height) + 2 * var(--workspace-gutter)) 0 0 calc(var(--rail-width) + 2 * var(--workspace-gutter));
+    background: color-mix(in srgb, var(--canvas) 45%, transparent);
+  }
   .tools-sidebar:not([hidden]) {
     position: absolute;
     z-index: 4;
@@ -717,10 +725,6 @@ button.polygon-vertex { cursor: move; }
     width: min(23rem, calc(100% - 3rem - 3 * var(--workspace-gutter)));
     box-shadow: -.35rem 0 1rem #0002;
   }
-}
-@media (max-width: 719px) {
-  .studio-layout { --nav-width: 0px; --nav-gutter: 0px; }
-  .navigation-resizer { display: none; }
   .workspace-sidebar:not([hidden]) {
     position: absolute;
     z-index: 3;
@@ -728,6 +732,9 @@ button.polygon-vertex { cursor: move; }
     inset: calc(var(--workspace-bar-height) + 2 * var(--workspace-gutter)) auto var(--workspace-gutter) calc(var(--rail-width) + 2 * var(--workspace-gutter));
     width: min(var(--navigation-width), calc(100% - var(--rail-width) - 2rem - 3 * var(--workspace-gutter)));
     box-shadow: .35rem 0 1rem #0002;
+  }
+  .studio-layout:has(.workspace[data-capturing-workspace]) :is(.studio-sidebar-backdrop, .workspace-sidebar, .tools-sidebar) {
+    visibility: hidden;
   }
 }
 @media (max-width: 560px) {
