@@ -46,6 +46,14 @@ export interface ChatReferenceOption {
   reference: ChatReference;
 }
 
+export interface NumberedScenePoint {
+  sceneId: string;
+  variantId?: string;
+  x: number;
+  y: number;
+  number: number;
+}
+
 export interface ChatAttachmentContext {
   kind: ChatReferenceKind;
   id: string;

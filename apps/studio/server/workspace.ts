@@ -373,6 +373,7 @@ export function studioWorkspace(repository: string): Plugin {
       }))];
       const resolved: ChatAttachmentContext[] = [];
       const images: string[] = [];
+      let pointNumber = 0;
       for (const reference of attachments) {
         let title = reference.id;
         let record: unknown;
@@ -403,8 +404,9 @@ export function studioWorkspace(repository: string): Plugin {
             json(response, 409, { error: 'An attached scene point is no longer available. Refresh and try again.' }); return;
           }
           const { x, y } = reference.point;
-          title = `${scene.title} · ${Math.round(x * 100)}%, ${Math.round(y * 100)}%`;
-          record = { sceneId: scene.id, sceneTitle: scene.title, variant: variant ?? null,
+          pointNumber += 1;
+          title = `Point ${pointNumber} · ${scene.title}${variant ? ' / ' + variant.label : ''} · ${Math.round(x * 100)}%, ${Math.round(y * 100)}%`;
+          record = { number: pointNumber, sceneId: scene.id, sceneTitle: scene.title, variant: variant ?? null,
             point: { x, y, xPercent: Math.round(x * 100), yPercent: Math.round(y * 100) } };
           files = [`games/${id.data}/content/scenes.json`, ...assetFiles([variant?.assetId, scene.backgroundAssetId,
             ...scene.references.map(({ assetId }) => assetId)])];

@@ -8,7 +8,7 @@ import { Toggle } from '@base-ui/react/toggle';
 import { ToggleGroup } from '@base-ui/react/toggle-group';
 import { BookOpen, Box, ChevronRight, ExternalLink, FolderOpen, GitFork, Globe, LayoutPanelLeft, MediaLibrary, MessageSquare, Palette, PanelLeft, PanelRight, Play, Plus, Settings, SlidersHorizontal, Sparkles, Square } from './studio-icons.tsx';
 import { IconPicker } from './icon-picker.tsx';
-import type { GameInspection, StudioWorkspace } from './contracts.ts';
+import type { GameInspection, NumberedScenePoint, StudioWorkspace } from './contracts.ts';
 import { AppearanceEffects, AppearanceSettings } from './appearance.tsx';
 import { AssetNavigator, assetTitle, type AssetSelection } from './asset-navigator.tsx';
 import { assetCategory } from './asset-category.ts';
@@ -16,7 +16,7 @@ import { Button, buttonVariants } from './button.tsx';
 import { CanvasViewport, useCanvasZoom } from './canvas-viewport.tsx';
 import { SelectField } from './select.tsx';
 import { ContentNavigator, ContentWorkspace, sceneRecordLinks } from './content-workspace.tsx';
-import { HotspotEditor } from './hotspot-editor.tsx';
+import { HotspotEditor, sceneArtwork } from './hotspot-editor.tsx';
 import { IconButton } from './icon-button.tsx';
 import { NavigationResizer } from './navigation-resizer.tsx';
 import type { FlowCamera, SceneGraphHandle } from './scene-graph.tsx';
@@ -56,9 +56,11 @@ function Studio() {
     sidebarsOverlay: state.sidebarsOverlay, actions: state.actions,
   })));
   const [inspectorTarget, setInspectorTarget] = useState<HTMLDivElement | null>(null);
+  const studioElement = useRef<HTMLElement>(null);
   const workspaceElement = useRef<HTMLElement>(null);
   const [chatPointMode, setChatPointMode] = useState(false);
   const [chatPoint, setChatPoint] = useState<{ sceneId: string; variantId?: string; x: number; y: number } | null>(null);
+  const [chatScenePoints, setChatScenePoints] = useState<NumberedScenePoint[]>([]);
   const [flowCameras] = useState(() => new Map<string, FlowCamera>());
   const sceneGraph = useRef<SceneGraphHandle>(null);
 
@@ -104,7 +106,8 @@ function Studio() {
   const navigationVisible = navigationOpen && canShowNavigation && !(sidebarsOverlay && (toolsVisible || pickingPoint));
   const sidebarOverlayOpen = sidebarsOverlay && (navigationVisible || toolsVisible);
   useEffect(() => { if (pickingPoint) workspaceElement.current?.focus(); }, [pickingPoint]);
-  useEffect(() => { setChatPointMode(false); setChatPoint(null); }, [game?.id]);
+  const chatActive = toolTab === 'codex' && toolsOpen && !settingsOpen;
+  useEffect(() => { if (!chatActive) setChatPointMode(false); }, [chatActive]);
   const hasScenes = !!game?.scenes;
   useEffect(() => {
     // Start loading once a project can open Flow. Lazy still owns rendering and errors.
@@ -119,8 +122,11 @@ function Studio() {
   const assetPath = chosenAssetPath && (asset?.runtime === chosenAssetPath || asset?.sourceFiles.includes(chosenAssetPath))
     ? chosenAssetPath : undefined;
   const scene = game?.scenes?.find(({ id }) => id === target?.sceneId) ?? game?.scenes?.[0];
-  useEffect(() => { setChatPointMode(false); }, [tab, scene?.id]);
   const sceneVariant = scene?.id === target?.sceneId ? scene?.variants?.find(({ id }) => id === variantId) : undefined;
+  useEffect(() => { setChatPointMode(false); setChatPoint(null); }, [game?.id, tab, scene?.id, sceneVariant?.id]);
+  const canMarkPoint = tab === 'Scenes' && !!game && !!scene && !!sceneArtwork(game, scene, sceneVariant);
+  const scenePoints = chatActive && tab === 'Scenes'
+    ? chatScenePoints.filter((point) => point.sceneId === scene?.id && point.variantId === sceneVariant?.id) : [];
   const hotspotId = target?.kind === 'hotspot' && scene?.id === target.sceneId ? target.hotspotId : undefined;
   const hotspotLabel = scene?.hotspots.find(({ id }) => id === hotspotId)?.label;
   const projectTitle = game?.title ?? snapshot?.games.find(({ id }) => id === pickerValue)?.title;
@@ -153,10 +159,14 @@ function Studio() {
     }} />;
 
   function dismissSidebarOverlay() {
-    if (pickingPoint) setChatPointMode(false);
     if (toolsVisible && sidebarsOverlay) actions.toggleTools();
     if (navigationOpen && sidebarsOverlay) actions.toggleNavigation();
-    document.getElementById(toolsVisible || pickingPoint ? 'studio-tools-toggle' : 'studio-navigation-toggle')?.focus();
+    document.getElementById(toolsVisible ? 'studio-tools-toggle' : 'studio-navigation-toggle')?.focus();
+  }
+
+  function finishMarkingPoints() {
+    setChatPointMode(false);
+    if (pickingPoint) document.getElementById('studio-tools-toggle')?.focus();
   }
 
   function toggleSidebar(side: 'navigation' | 'tools') {
@@ -176,12 +186,13 @@ function Studio() {
   }
 
   return (
-    <main className="studio studio-layout" onDragStart={(event) => event.preventDefault()}
+    <main ref={studioElement} aria-label="Studio" className="studio studio-layout" onDragStart={(event) => event.preventDefault()}
       onKeyDown={(event) => {
-        if (event.key !== 'Escape' || event.defaultPrevented || (!sidebarOverlayOpen && !pickingPoint) ||
+        if (event.key !== 'Escape' || event.defaultPrevented || (!sidebarOverlayOpen && !chatPointMode) ||
           !(event.target instanceof Node && event.currentTarget.contains(event.target))) return;
         event.preventDefault();
-        dismissSidebarOverlay();
+        if (chatPointMode) finishMarkingPoints();
+        else dismissSidebarOverlay();
       }}
       data-has-tools={!!game} data-tools-open={toolsVisible} data-navigation-open={navigationVisible}
       style={{ '--navigation-width': `${navigationWidth}px` } as CSSProperties}>
@@ -287,7 +298,6 @@ function Studio() {
       </section>}
       <section ref={workspaceElement} className="workspace" aria-label="Workspace" data-view={tab} data-asset-canvas={assetOnCanvas}
         tabIndex={pickingPoint ? -1 : undefined} hidden={settingsOpen} inert={sidebarOverlayOpen}>
-        {pickingPoint && <p className="drawing-status" role="status">Click a spot on the scene canvas to add a point reference. Press Escape to cancel.</p>}
         {(error || playError) && <div className="grid gap-2 px-2 pt-2">
           {error && <ErrorAlert><div className="flex flex-wrap items-center justify-between gap-2">
             <span>{error}</span>
@@ -322,10 +332,8 @@ function Studio() {
                     <div hidden={tab !== 'Scenes'}>
                       {scene ? <HotspotEditor key={`${scene.id}:${scene.references.map(({ assetId }) => assetId).join(',')}`}
                         game={game} scene={scene} variant={sceneVariant} selected={hotspotId}
-                        pointMode={chatPointMode} onPoint={(point) => {
-                          setChatPointMode(false);
+                        pointMode={chatPointMode} scenePoints={scenePoints} onPointModeDone={finishMarkingPoints} onPoint={(point) => {
                           setChatPoint({ sceneId: scene.id, ...(sceneVariant ? { variantId: sceneVariant.id } : {}), ...point });
-                          if (sidebarsOverlay) document.getElementById('studio-tools-toggle')?.focus();
                         }}
                         inspectorTarget={inspectorTarget} showInspector={() => actions.showTool('inspector')}
                         prepareDrawing={() => actions.prepareDrawing(!sidebarsOverlay)}
@@ -407,12 +415,12 @@ function Studio() {
             </ScrollArea>
           </Tabs.Panel>
           <Tabs.Panel value="codex" className="tool-body tools-chat" keepMounted>
-            <StudioChat key={game.id} game={game} workspaceElement={workspaceElement}
-              active={toolTab === 'codex' && toolsOpen && !settingsOpen} draft={chatDraft}
+            <StudioChat key={game.id} game={game} studioElement={studioElement}
+              active={chatActive} draft={chatDraft}
               selection={sceneTools && scene ? { sceneId: scene.id, ...(hotspotId ? { hotspotId } : {}), ...(sceneVariant ? { variantId: sceneVariant.id } : {}) }
                 : catalogView && content ? { contentId: content.id }
                   : tab === 'Assets' && asset ? { assetId: asset.id } : {}}
-              canMarkPoint={tab === 'Scenes' && !!scene} pointMode={chatPointMode} pointAnnotation={chatPoint}
+              canMarkPoint={canMarkPoint} pointMode={chatPointMode} pointAnnotation={chatPoint} onScenePointsChange={setChatScenePoints}
               onPointModeChange={setChatPointMode} onPointAnnotationHandled={() => setChatPoint(null)}
               onChange={actions.refreshWorkspace} />
           </Tabs.Panel>
