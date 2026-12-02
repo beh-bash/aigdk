@@ -5,7 +5,7 @@ import { startGameDev, stopGameDev } from '@aigdk/devkit/game-dev';
 import { deliveryFile } from '@aigdk/devkit/media';
 import { extname } from 'node:path';
 import { pipeline } from 'node:stream/promises';
-import { addAsset, addScene, archiveGame, assetPreviewFile, attachAssetFile, connectScenes, createGame, gameDirectory, inspectGame, listGames, readAsset, readProjectVisualDirection, resolveAssetFile, saveContentRecord, saveGameVisualDirection, saveHotspot, saveSceneDetails, setAssetDelivery } from '@aigdk/devkit/project';
+import { addAsset, addScene, archiveGame, assetPreviewFile, attachAssetFile, connectScenes, createGame, gameDirectory, inspectGame, listGames, organizeScene, readAsset, readProjectVisualDirection, resolveAssetFile, saveContentRecord, saveGameVisualDirection, saveHotspot, saveSceneDetails, setAssetDelivery } from '@aigdk/devkit/project';
 import { getVisualLook, listVisualLooks, saveVisualLook, visualDirection } from '@aigdk/devkit/visual-look';
 import { assetRecord, contentRecord, gameId, gameManifest, hotspotRecord, sceneDetails, sceneRecord } from '@aigdk/schemas';
 import type { Connect, Plugin } from 'vite';
@@ -105,7 +105,7 @@ export function studioWorkspace(repository: string): Plugin {
         } finally { pendingSaves.delete(game.data); }
         return;
       }
-      if (!['/hotspot', '/scene-details', '/content-record', '/chat', '/chat-history', '/playtest', '/stop-playtest', '/add-scene', '/add-asset', '/import-icon', '/asset-delivery', '/connect-scenes', '/create-project', '/archive-project', '/visual-direction', '/visual-template'].includes(url.pathname)) {
+      if (!['/hotspot', '/scene-details', '/organize-scene', '/content-record', '/chat', '/chat-history', '/playtest', '/stop-playtest', '/add-scene', '/add-asset', '/import-icon', '/asset-delivery', '/connect-scenes', '/create-project', '/archive-project', '/visual-direction', '/visual-template'].includes(url.pathname)) {
         json(response, 404, { error: 'Studio route not found.' });
         return;
       }
@@ -288,7 +288,7 @@ export function studioWorkspace(repository: string): Plugin {
         }
         return;
       }
-      if (url.pathname === '/hotspot' || url.pathname === '/scene-details') {
+      if (url.pathname === '/hotspot' || url.pathname === '/scene-details' || url.pathname === '/organize-scene') {
         if (!sceneId.data) { json(response, 400, { error: 'Select a scene to edit.' }); return; }
         if (pendingSaves.has(id.data)) {
           json(response, 409, { error: 'Another scene save is in progress. Try again.' });
@@ -305,6 +305,20 @@ export function studioWorkspace(repository: string): Plugin {
               return;
             }
             scenes = await saveHotspot(repository, id.data, sceneId.data, hotspot.data, previous.data);
+          } else if (url.pathname === '/organize-scene') {
+            const previous = sceneDetails.shape.group.nullable().safeParse(body.previousGroup);
+            const group = sceneDetails.shape.group.nullable().safeParse(body.group);
+            const sibling = gameId.optional().safeParse(body.siblingId);
+            const direction = body.direction;
+            if (!previous.success || previous.data === undefined || !group.success || !sibling.success ||
+                (group.data === undefined) === (sibling.data === undefined) ||
+                (sibling.data ? direction !== 'up' && direction !== 'down' : direction !== undefined)) {
+              json(response, 400, { error: 'Choose a destination group or an adjacent scene.' });
+              return;
+            }
+            scenes = await organizeScene(repository, id.data, sceneId.data, previous.data ?? undefined,
+              sibling.data && (direction === 'up' || direction === 'down')
+                ? { siblingId: sibling.data, direction } : { group: group.data ?? undefined });
           } else {
             const details = sceneDetails.safeParse(body.details);
             const previous = sceneDetails.safeParse(body.previous);
@@ -315,7 +329,7 @@ export function studioWorkspace(repository: string): Plugin {
             scenes = await saveSceneDetails(repository, id.data, sceneId.data, details.data, previous.data);
           }
           if (scenes) json(response, 200, { scenes });
-          else json(response, 409, { error: 'The hotspot or scene changed on disk. Reload the draft before retrying.' });
+          else json(response, 409, { error: 'The hotspot or scene changed on disk. Refresh the workspace before retrying.' });
         } finally {
           pendingSaves.delete(id.data);
         }

@@ -89,9 +89,11 @@ export function SceneGraph({ ref, gameId, cameras, scenes, selected, choose, ope
     centerScene: (id) => centerScene(flow.current, id),
   }), []);
 
-  const nodes: SceneNode[] = scenes.map((scene, index) => ({
+  // Explorer order is editable. Use scene IDs to keep the graph layout independent.
+  const rowHeight = 220 + Math.max(0, ...scenes.map(({ hotspots }) => hotspots.length)) * 30;
+  const nodes: SceneNode[] = [...scenes].sort((a, b) => a.id.localeCompare(b.id, 'en')).map((scene, index) => ({
     id: scene.id,
-    position: { x: (index % 3) * 310, y: Math.floor(index / 3) * (220 + Math.max(...scenes.map((record) => record.hotspots.length)) * 30) },
+    position: { x: (index % 3) * 310, y: Math.floor(index / 3) * rowHeight },
     data: { scene, choose },
     type: 'scene',
     ...(measurements[scene.id] && { measured: measurements[scene.id] }),

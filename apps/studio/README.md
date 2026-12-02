@@ -28,6 +28,8 @@ Use **Inspector** to edit the selected scene’s title, summary, group, and asse
 
 **Scenes** and **Flow** share one sidebar. Expanded groups and the selected scene or variant carry across both views. In **Flow**, choosing a scene or variant in the sidebar centers its scene node and keeps the graph open. Click a node to inspect it, or double-click it to open its canvas. Use the **Add scene** button in the sidebar header or on the Flow canvas to create a scene. Click the zoom percentage to reset to 100%, or use **Fit flow** to frame the graph. Drag a scene or hotspot’s connector to the destination scene to save a link. Game code decides when the player can follow the links. **Project → Validation** includes links to affected records.
 
+Ungrouped scenes appear at the root of the sidebar. Open a scene's **Actions** menu to **Move to…** the root, an existing group, or a new group. Use **Move up** and **Move down** to reorder siblings. **Scene group** in Inspector and Add scene uses the same destinations. Groups organize scenes in the sidebar and are created when a scene joins them. Links and the Flow layout are independent of sidebar order.
+
 Flow remembers each project's pan and zoom while Studio is open. If you choose a different scene in another view, Flow centers that scene when you return and keeps your zoom. Switching variants within the same scene keeps the camera position.
 
 In **Assets**, use **Images**, **Audio**, and **Icons** to browse one entry per asset, or **Files** to see the registered paths. Selecting an image opens its canvas. Use **Inspector** to switch between original and game-ready versions, compare file sizes, or change the delivery policy.

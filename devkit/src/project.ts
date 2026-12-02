@@ -344,9 +344,48 @@ export async function connectScenes(repository: string, id: string, sourceId: st
   });
 }
 
+type SceneOrganization = { group: string | undefined } | { siblingId: string; direction: 'up' | 'down' };
+
+function moveSceneToGroup(scenes: SceneManifest, scene: SceneManifest[number], group: string | undefined) {
+  if (scene.group === group) return;
+  const lastSibling = scenes.filter((entry) => entry.group === group).at(-1);
+  scene.group = group;
+  if (!lastSibling) return;
+  scenes.splice(scenes.indexOf(scene), 1);
+  scenes.splice(scenes.indexOf(lastSibling) + 1, 0, scene);
+}
+
+export async function organizeScene(repository: string, id: string, sceneId: string,
+  previousGroup: string | undefined, change: SceneOrganization): Promise<SceneManifest | null> {
+  return updateScenes(repository, id, (scenes) => {
+    const scene = scenes.find((entry) => entry.id === sceneId);
+    if (!scene) return false;
+    if ('group' in change) {
+      if (scene.group === change.group) return true;
+      if (scene.group !== previousGroup) return false;
+      moveSceneToGroup(scenes, scene, change.group);
+      return true;
+    }
+    if (scene.group !== previousGroup) return false;
+    const siblings = scenes.filter((entry) => entry.group === scene.group);
+    const index = siblings.indexOf(scene);
+    const offset = change.direction === 'up' ? -1 : 1;
+    if (siblings[index - offset]?.id === change.siblingId) return true;
+    const sibling = siblings[index + offset];
+    if (sibling?.id !== change.siblingId) return false;
+    const sourceIndex = scenes.indexOf(scene);
+    const siblingIndex = scenes.indexOf(sibling);
+    scenes[sourceIndex] = sibling;
+    scenes[siblingIndex] = scene;
+    return true;
+  });
+}
+
 export async function saveSceneDetails(repository: string, id: string, sceneId: string,
   details: SceneDetails, previous: SceneDetails): Promise<SceneManifest | null> {
-  return editScene(repository, id, sceneId, async (scene, directory) => {
+  return updateScenes(repository, id, async (scenes, directory) => {
+    const scene = scenes.find((entry) => entry.id === sceneId);
+    if (!scene) return false;
     const { title, summary, group, references, locationId, backgroundAssetId, actors, onEnter, variants } = scene;
     const current = sceneDetails.parse({ title, summary, group, references, locationId, backgroundAssetId, actors, onEnter, variants,
       props: previous.props === undefined && details.props === undefined ? undefined : scene.props });
@@ -357,10 +396,11 @@ export async function saveSceneDetails(repository: string, id: string, sceneId: 
         throw new Error('Choose references from the game’s asset registry.');
       }
     }
-    const { props, ...settings } = details;
+    const { props, group: nextGroup, ...settings } = details;
+    moveSceneToGroup(scenes, scene, nextGroup);
     Object.assign(scene, settings);
     if (props !== undefined) scene.props = props;
-    for (const key of ['group', 'locationId', 'backgroundAssetId', 'actors', 'onEnter', 'variants'] as const) {
+    for (const key of ['locationId', 'backgroundAssetId', 'actors', 'onEnter', 'variants'] as const) {
       if (details[key] === undefined) delete scene[key];
     }
     return true;

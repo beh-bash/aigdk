@@ -196,7 +196,7 @@ function Studio() {
       data-marking-points={chatPointMode || undefined}
       style={{ '--navigation-width': `${navigationWidth}px` } as CSSProperties}>
       <AppearanceEffects />
-      {game && creation && <CreateRecord kind={creation} gameId={game.id} assetKind={assetView === 'audio' ? 'audio' : 'image'}
+      {game && creation && <CreateRecord kind={creation} gameId={game.id} scenes={game.scenes ?? undefined} assetKind={assetView === 'audio' ? 'audio' : 'image'}
         close={() => actions.setCreation(undefined)} created={completeCreation} />}
 
         <Tabs.Root className="workspace-navigation" value={settingsOpen ? 'Settings' : tab} orientation="vertical" inert={chatPointMode}
@@ -259,7 +259,8 @@ function Studio() {
               view={assetView} selectView={(view) => actions.showAssetView(game.id, view)} />
           </>}</Tabs.Panel>
           {sceneTools && <Tabs.Panel value={tab}>{game?.scenes && <>
-            <SceneNavigator key={game.id} scenes={game.scenes} selected={scene?.id}
+            <SceneNavigator key={game.id} gameId={game.id} scenes={game.scenes} selected={scene?.id}
+              onSave={(scenes) => actions.acceptScenes(game.id, scenes)}
               selectedVariant={sceneVariant?.id} onSelect={(id, variant) => {
                 actions.chooseScene(game.id, id, { ...(variant !== undefined && { variant }), hotspot: scene?.id === id ? hotspotId : undefined });
                 if (tab === 'Flow') sceneGraph.current?.centerScene(id);

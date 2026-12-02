@@ -5,6 +5,7 @@ import { Button } from './button.tsx';
 import { Input, Textarea } from './form-controls.tsx';
 import { IconButton } from './icon-button.tsx';
 import { SelectField } from './select.tsx';
+import { SceneGroupField } from './scene-group-field.tsx';
 import { ErrorAlert, Spinner } from './studio-feedback.tsx';
 import { VariantsEditor } from './content-fields.tsx';
 import type { GameInspection } from './contracts.ts';
@@ -18,6 +19,7 @@ export function SceneInspector({ game, scene, referenceIndex, onSave }: {
 }) {
   const [draft, setDraft] = useState<{ previous: SceneDetails; next: SceneDetails }>();
   const [saving, setSaving] = useState(false);
+  const [resetCount, setResetCount] = useState(0);
   const [notice, setNotice] = useState<{ text: string; error?: boolean }>();
   const focusedReference = useRef<HTMLDivElement>(null);
   const { title, summary, group, references, locationId, backgroundAssetId, actors, props, onEnter, variants } = scene;
@@ -74,8 +76,8 @@ export function SceneInspector({ game, scene, referenceIndex, onSave }: {
       <label>Title<Input required value={details.title} onChange={(event) => change({ ...details, title: event.target.value })} /></label>
       <label>Summary<Textarea required rows={3} value={details.summary}
         onChange={(event) => change({ ...details, summary: event.target.value })} /></label>
-      <label>Group<Input maxLength={80} placeholder="Ungrouped" value={details.group ?? ''}
-        onChange={(event) => change({ ...details, group: event.target.value })} /></label>
+      <SceneGroupField key={JSON.stringify([group, resetCount])} scenes={game.scenes ?? []} value={details.group} disabled={saving}
+        onChange={(value) => change({ ...details, group: value })} />
       <SelectField label="Location" value={details.locationId ?? ''}
         onValueChange={(value) => change({ ...details, locationId: value || undefined })}
         options={[{ value: '', label: 'None' },
@@ -116,7 +118,8 @@ export function SceneInspector({ game, scene, referenceIndex, onSave }: {
       {notice && (notice.error ? <ErrorAlert>{notice.text}</ErrorAlert> : <p className="notice" role="status">{notice.text}</p>)}
       <div className="hotspot-list">
         <Button type="submit" disabled={saving}>{saving ? <Spinner /> : <Save aria-hidden="true" />}{saving ? 'Saving…' : 'Save scene'}</Button>
-        {draft && <Button variant="ghost" size="sm" disabled={saving} onClick={() => { setDraft(undefined); setNotice(undefined); }}><RotateCcw aria-hidden="true" />Reset scene draft</Button>}
+        {draft && <Button variant="ghost" size="sm" disabled={saving}
+          onClick={() => { setDraft(undefined); setNotice(undefined); setResetCount((count) => count + 1); }}><RotateCcw aria-hidden="true" />Reset scene draft</Button>}
       </div>
     </form>
   );

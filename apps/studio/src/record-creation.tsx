@@ -5,6 +5,7 @@ import { mediaTypes, uploadSizeError } from './asset-upload-formats.ts';
 import { Button } from './button.tsx';
 import { Input, Textarea } from './form-controls.tsx';
 import { SelectField } from './select.tsx';
+import { SceneGroupField } from './scene-group-field.tsx';
 import { ErrorAlert, Spinner } from './studio-feedback.tsx';
 import { studioPost, studioUpload } from './studio-api.ts';
 import { StudioDialog } from './studio-dialog.tsx';
@@ -13,15 +14,17 @@ export type Creation =
   | { kind: 'scene'; id: string; scenes: SceneManifest }
   | { kind: 'asset'; id: string; assets: AssetManifest };
 
-export function CreateRecord({ kind, gameId, close, created, assetKind }: {
+export function CreateRecord({ kind, gameId, close, created, assetKind, scenes }: {
   kind: Creation['kind'];
   gameId: string;
   assetKind: AssetManifest[number]['kind'];
+  scenes: SceneManifest | undefined;
   close: () => void;
   created: (record: Creation, askCodex: boolean) => void;
 }) {
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
+  const [group, setGroup] = useState<string>();
   return <StudioDialog open onOpenChange={(open) => { if (!open && !pending) close(); }}
     title={kind === 'scene' ? 'New scene' : 'New asset'}>
     <form className="scene-inspector" onSubmit={async (event) => {
@@ -37,7 +40,7 @@ export function CreateRecord({ kind, gameId, close, created, assetKind }: {
       try {
         const response = await studioPost(kind === 'scene' ? 'add-scene' : 'add-asset', {
           gameId, id, title,
-          ...(kind === 'scene' ? { summary: notes, group: String(fields.get('group') ?? '').trim() || undefined }
+          ...(kind === 'scene' ? { summary: notes, group: group?.trim() || undefined }
             : { kind: fields.get('type'), description: notes || undefined }),
         });
         const ask = fields.get('next') !== 'blank';
@@ -56,7 +59,7 @@ export function CreateRecord({ kind, gameId, close, created, assetKind }: {
       <label>{kind === 'scene' ? 'Scene ID' : 'Asset ID'}
         <Input name="id" required maxLength={64} placeholder="kebab-case" pattern="[a-z][a-z0-9]*(?:-[a-z0-9]+)*" />
       </label>
-      {kind === 'scene' ? <label>Group<Input name="group" maxLength={80} /></label>
+      {kind === 'scene' ? <SceneGroupField scenes={scenes ?? []} value={group} onChange={setGroup} disabled={pending} />
         : <SelectField label="Asset type" name="type" defaultValue={assetKind}
           options={[{ value: 'image', label: 'Image' }, { value: 'audio', label: 'Audio' }]} />}
       <label>{kind === 'scene' ? 'Summary' : 'Description'}<Textarea name="notes" rows={3} maxLength={2000} required={kind === 'scene'} /></label>
