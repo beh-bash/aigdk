@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { AlertDialog } from '@base-ui/react/alert-dialog';
 import { useShallow } from 'zustand/react/shallow';
 import { CaseSensitive, ChevronRight, Code, Image, Monitor, Moon, Plus, Sun, Type } from './studio-icons.tsx';
@@ -185,16 +185,25 @@ function FontPreference({ label, value, onChange, allowInherit }: {
   label: string;
 } & ({ allowInherit?: false; value: StudioFont; onChange: (font: StudioFont) => void }
   | { allowInherit: true; value: Appearance['fontHeading']; onChange: (font: Appearance['fontHeading']) => void })) {
+  const viewport = useRef<HTMLDivElement>(null);
+  const pointerOpen = useRef(false);
   return <div className="grid min-w-0 gap-1.5">
     <Select<Appearance['fontHeading']> items={allowInherit ? [{ value: 'inherit', label: 'Inherit' }, ...fontItems] : fontItems} value={value}
-      onOpenChange={(open) => { if (open) fontOptions.forEach(loadStudioFont); }}
+      onOpenChange={(open, { event }) => {
+        if (!open) return;
+        pointerOpen.current = event instanceof MouseEvent && event.detail > 0;
+        fontOptions.forEach(loadStudioFont);
+      }}
+      onOpenChangeComplete={(open) => {
+        if (open && allowInherit && pointerOpen.current && viewport.current) viewport.current.scrollTop = 0;
+      }}
       onValueChange={(font) => {
         if (font === 'inherit') { if (allowInherit) onChange(font); }
         else if (font) onChange(font);
       }}>
       <SelectLabel className="text-sm leading-none font-medium">{label}</SelectLabel>
       <SelectTrigger className="w-full min-w-0"><SelectValue className="truncate" /></SelectTrigger>
-      <SelectContent>
+      <SelectContent viewportRef={viewport}>
         {allowInherit && <SelectItem value="inherit">Inherit</SelectItem>}
         {fontGroups.map(({ id, label, Icon, items }) => <SelectGroup key={id}>
           <SelectGroupLabel className="px-2 py-1 text-xs text-muted-foreground">{label}</SelectGroupLabel>

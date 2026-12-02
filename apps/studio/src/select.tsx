@@ -1,5 +1,6 @@
 import { Select as SelectPrimitive } from '@base-ui/react/select';
 import { clsx } from 'clsx';
+import type { Ref } from 'react';
 import { twMerge } from 'tailwind-merge';
 import { ScrollArea } from './scroll-area.tsx';
 import { Check, ChevronDown } from './studio-icons.tsx';
@@ -21,13 +22,13 @@ export function SelectTrigger({ children, className, ...props }: Omit<SelectPrim
   </SelectPrimitive.Trigger>;
 }
 
-export function SelectContent({ children, ...props }: SelectPrimitive.Popup.Props) {
+export function SelectContent({ children, viewportRef, ...props }: SelectPrimitive.Popup.Props & { viewportRef?: Ref<HTMLDivElement> }) {
   return <SelectPrimitive.Portal>
     <SelectPrimitive.Positioner side="bottom" sideOffset={4} alignItemWithTrigger={false} className="isolate z-50">
       <SelectPrimitive.Popup data-slot="select-content"
         className="relative w-(--anchor-width) min-w-36 overflow-hidden rounded-(--radius-ui) bg-popover text-popover-foreground shadow-md ring-1 ring-foreground/10"
         {...props}>
-        <ScrollArea className="min-w-0" horizontal={false} viewport={{
+        <ScrollArea className="min-w-0" horizontal={false} {...(viewportRef && { viewportRef })} viewport={{
           className: 'max-h-(--available-height) overflow-x-hidden',
           render: <SelectPrimitive.List />,
         }}>
