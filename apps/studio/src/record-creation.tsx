@@ -82,7 +82,7 @@ export function AttachFile({ gameId, target, kind, label, uploaded }: {
   const [error, setError] = useState('');
   return <>
     <input ref={input} type="file" hidden
-      accept={kind === 'image' ? 'image/png,image/jpeg,image/webp,image/gif,image/avif' : '.mp3,.m4a,.ogg,.opus,.wav,.webm'}
+      accept={kind === 'image' ? 'image/png,image/jpeg,image/webp,image/gif,image/avif,image/svg+xml' : '.mp3,.m4a,.ogg,.opus,.wav,.webm'}
       onChange={async (event) => {
         const file = event.currentTarget.files?.[0];
         event.currentTarget.value = '';

@@ -74,7 +74,7 @@ export function studioWorkspace(repository: string): Plugin {
         const extension = extname(url.searchParams.get('name') ?? '').toLowerCase();
         const kind = mediaTypes.image.has(extension) ? 'image' : mediaTypes.audio.has(extension) ? 'audio' : null;
         if (!game.success || !asset.success || !scene.success || !!asset.data === !!scene.data || !kind ||
-            extension === '.svg' || (scene.data && kind !== 'image')) {
+            (scene.data && kind !== 'image')) {
           json(response, 400, { error: 'Choose a supported file for an existing asset or scene.' });
           return;
         }
@@ -208,7 +208,7 @@ export function studioWorkspace(repository: string): Plugin {
         const icon = typeof pack === 'string' && typeof name === 'string' ? catalogIcon(pack, name) : undefined;
         const source = icon ? `${icon.library}: ${icon.title} (${icon.source})` : body.source;
         const rights = icon ? [icon.license, icon.licenseUrl, credit].filter(Boolean).join(' · ') : body.rights;
-        const asset = assetRecord.safeParse({ id: body.id, title: body.title, kind: 'image',
+        const asset = assetRecord.safeParse({ id: body.id, title: body.title, kind: 'image', purpose: 'icon',
           sourceFiles: [], provenance: { source, rights } });
         const svgSource = icon?.svg ?? (pack === undefined && typeof svg === 'string' ? svg : undefined);
         if (!asset.success || !asset.data.title || !svgSource || (icon?.needsCredit && !credit)) {

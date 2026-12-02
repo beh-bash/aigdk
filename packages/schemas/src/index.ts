@@ -20,6 +20,7 @@ const portablePath = z.string().refine(
 export const assetRecord = z.strictObject({
   id: gameId,
   kind: z.enum(['image', 'audio']),
+  purpose: z.literal('icon').optional(),
   title: z.string().trim().min(1).max(120).optional(),
   description: z.string().trim().min(1).max(2000).optional(),
   provenance: z.strictObject({
@@ -32,6 +33,9 @@ export const assetRecord = z.strictObject({
     (path) => path.startsWith('assets/masters/') || path.startsWith('assets/references/'),
   )),
 }).superRefine((asset, context) => {
+  if (asset.purpose === 'icon' && asset.kind !== 'image') {
+    context.addIssue({ code: 'custom', path: ['purpose'], message: 'An icon must be an image asset.' });
+  }
   if (asset.delivery && (asset.runtime || !asset.sourceFiles[0]?.startsWith('assets/masters/'))) {
     context.addIssue({ code: 'custom', path: ['delivery'], message: 'Managed delivery needs a primary master and no manual runtime file.' });
   }

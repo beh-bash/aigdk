@@ -13,14 +13,14 @@ A component, its visuals, and the screen that uses it can be shared independentl
 ## Store and review
 
 - Keep drafts and temporary inputs in ignored workspace storage. Verify that approved files are accessible at their real paths before recording them. Save revisions as new files when published scenes or other assets refer to an existing version.
-- Keep approved originals byte-for-byte under `assets/masters/` and supporting references under `assets/references/`. A downloaded MP3 can stay MP3. Studio's attachment action saves the original under `assets/masters/` and enables automatic delivery.
+- Keep approved originals byte-for-byte under `assets/masters/` and supporting references under `assets/references/`. Put new masters under `images/`, `audio/`, or `icons/` inside the masters directory. A downloaded MP3 can stay MP3. Studio saves new attachments in the matching folder and enables automatic delivery. Existing registered paths remain valid.
 - Register one record per asset in `content/assets.json`. Set its media kind, provenance, and usage rights. With managed delivery, put the primary master first in `sourceFiles`. Scene, prop, and sound uses refer to the same stable asset ID.
 - Use the same canonical file for several references within a project when the file is genuinely the same. Preserve ID links and provenance if an approved asset moves. Older records can keep their manual `runtime` path under `src/assets/`.
 - Run the existing game validator after changing its manifest. Ask the creative director to review changes to established designs and decisions that make an asset part of a shared library.
 
 ## Game icons
 
-Use **Import icon** in Studio’s Assets sidebar to search React Icons, filter by pack, or choose a local SVG. Start with Game Icons for inventory, abilities, and status effects. Use the original author's SVG when the catalog snapshot is missing an icon. Use the same import for original SVGs you draw or author with Codex. The import creates a normal image asset with a stable ID.
+Use **Import icon** in Studio’s Assets sidebar to search React Icons, filter by pack, or choose a local SVG. Start with Game Icons for inventory, abilities, and status effects. Use the original author's SVG when the catalog snapshot is missing an icon. Use the same import for original SVGs you draw or author with Codex. The import creates an image asset with `purpose: "icon"` and a stable ID. Register SVG illustrations through the regular image attachment workflow.
 
 - Set the icon grid, fill or stroke treatment, and palette in the game’s visual direction. Use a square `viewBox` for families of small UI glyphs and leave consistent optical padding. Match the rest of the set. Lucide-style glyphs use a 24×24 grid and a 2-unit stroke.
 - Keep the background transparent unless a badge or tile is deliberately part of the asset. Use simple vector paths. For inline React icons that follow theme colors use `currentColor`. For standalone SVG images set the intended colors in the SVG itself, since external images do not inherit the surrounding text color. Check the icon at its smallest in-game size and on the actual backgrounds.

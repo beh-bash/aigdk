@@ -11,6 +11,7 @@ import { IconPicker } from './icon-picker.tsx';
 import type { GameInspection, StudioWorkspace } from './contracts.ts';
 import { AppearanceEffects, AppearanceSettings } from './appearance.tsx';
 import { AssetNavigator, assetTitle, type AssetSelection } from './asset-navigator.tsx';
+import { assetCategory } from './asset-category.ts';
 import { Button, buttonVariants } from './button.tsx';
 import { CanvasViewport, useCanvasZoom } from './canvas-viewport.tsx';
 import { SelectField } from './select.tsx';
@@ -113,7 +114,7 @@ function Studio() {
   const catalogView = tab === 'World' || tab === 'Story';
   const sceneTools = tab === 'Scenes' || tab === 'Flow';
   const asset = (assetSelection && game?.assets?.find(({ id }) => id === assetSelection.id))
-    ?? game?.assets?.find(({ kind }) => assetView === 'files' || kind === assetView);
+    ?? game?.assets?.find((asset) => assetView === 'files' || assetCategory(asset) === assetView);
   const chosenAssetPath = assetSelection?.path;
   const assetPath = chosenAssetPath && (asset?.runtime === chosenAssetPath || asset?.sourceFiles.includes(chosenAssetPath))
     ? chosenAssetPath : undefined;

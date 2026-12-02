@@ -1,6 +1,6 @@
 @import "tailwindcss";
 @import "./appearance.css";
-@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *):not(:where(.appearance-preview-controls[data-theme="light"], .appearance-preview-controls[data-theme="light"] *)));
 
 @theme inline {
   --color-background: var(--canvas);
@@ -26,7 +26,7 @@
   --color-chart-5: var(--chart-5);
 }
 
-:root {
+:is(:root, .appearance-preview-controls) {
   color-scheme: light dark;
   --canvas: light-dark(#fff, #151515);
   --text: light-dark(#171717, #f5f5f5);
@@ -41,6 +41,8 @@
   --accent: light-dark(#171717, #f0f0f0);
   --accent-text: light-dark(#fff, #171717);
   --panel: light-dark(#f8f8f8, #1a1a1a);
+  --workspace-island-outline: none;
+  --island-gutter: .5rem;
   --scroll-thumb: color-mix(in oklab, var(--muted) 55%, transparent);
   --scroll-thumb-active: color-mix(in oklab, var(--text) 66%, transparent);
   --radius-ui: 0px;
@@ -59,8 +61,8 @@
   --chart-5: color-mix(in oklab, var(--accent) 52%, var(--canvas));
 }
 
-:root[data-theme="light"] { color-scheme: light; }
-:root[data-theme="dark"] { color-scheme: dark; }
+:is(:root, .appearance-preview-controls)[data-theme="light"] { color-scheme: light; }
+:is(:root, .appearance-preview-controls)[data-theme="dark"] { color-scheme: dark; }
 
 body {
   background: var(--canvas);
@@ -245,7 +247,7 @@ code { font-family: ui-monospace, Consolas, monospace; font-size: .86em; }
 }
 .studio-layout[data-navigation-open="false"] { --nav-width: 0px; --nav-gutter: 0px; }
 :root[data-workspace-layout="islands"] .studio-layout {
-  --workspace-gutter: .5rem;
+  --workspace-gutter: var(--island-gutter);
   background: var(--canvas);
 }
 :root[data-workspace-layout="islands"] .studio-layout :is(.workspace-rail, .workspace-sidebar, .workspace-center, .tools-sidebar) {
@@ -371,7 +373,8 @@ code { font-family: ui-monospace, Consolas, monospace; font-size: .86em; }
 .scene-variant-heading { display: flex; align-items: center; gap: .15rem; }
 .scene-variant-heading > button:first-child { flex: 1; min-width: 0; }
 .workspace-sidebar .scene-variant-toggle { flex: none; width: 2rem; justify-content: center; padding-inline: 0; }
-.asset-views button { gap: .25rem; justify-content: center; padding-inline: .2rem; }
+.asset-views { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.asset-views button { flex-direction: column; gap: .15rem; justify-content: center; padding-inline: .15rem; }
 .content-workspace .game-heading { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
 .content-form { max-width: 60rem; }
 .content-form .content-checkbox { display: flex; align-items: center; gap: .5rem; }
@@ -500,7 +503,16 @@ button.polygon-vertex { cursor: move; }
 .studio-dialog-body { padding: .15rem 1rem 1rem; }
 .studio-dialog-footer { display: flex; justify-content: flex-end; gap: .5rem; padding: .5rem 1rem 1rem; }
 .projects-dialog { width: min(36rem, calc(100% - 2rem)); }
-.icon-picker-dialog { width: min(44rem, calc(100% - 2rem)); }
+.icon-picker-dialog { width: min(52rem, calc(100% - 2rem)); height: min(42rem, 85dvh); }
+.icon-picker-dialog .studio-dialog-scroll { flex: 1; }
+.icon-picker-dialog .studio-dialog-scroll > [data-slot="scroll-area-viewport"] { overflow: hidden; }
+.icon-picker-dialog .studio-dialog-scroll > [data-slot="scroll-area-viewport"] > div { height: 100%; }
+.icon-picker-dialog .studio-dialog-body { height: 100%; }
+.icon-picker-body { display: grid; grid-template-rows: auto minmax(0, 1fr); gap: .75rem; height: 100%; }
+.icon-picker-columns { display: grid; grid-template-columns: minmax(0, 1fr) minmax(12rem, 34%); gap: .75rem; min-height: 0; }
+.icon-picker-columns > :first-child [data-slot="scroll-area-viewport"] { overflow-anchor: none; }
+.icon-picker-details { border-inline-start: 1px solid var(--line); padding-inline-start: .75rem; }
+.icon-picker-dialog .studio-dialog-footer { justify-content: space-between; }
 :root[data-theme="dark"] .icon-picker-image { filter: invert(1); }
 .settings-workspace { padding: 0; }
 .appearance-settings { max-width: 64rem; margin-inline: auto; }
@@ -515,19 +527,29 @@ button.polygon-vertex { cursor: move; }
 .appearance-group { display: grid; min-width: 0; gap: .75rem; }
 .appearance-group > legend { width: 100%; margin-bottom: .75rem; padding-bottom: .4rem; border-bottom: 1px solid var(--line); font-weight: 600; }
 .appearance-preview-controls {
+  --elevated-surface: var(--panel);
   display: grid;
-  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  grid-template-columns: 2rem minmax(0, 2fr) minmax(0, 3fr);
+  min-height: 23rem;
   overflow: hidden;
   border: 1px solid var(--line);
   border-radius: var(--radius-surface);
   background: var(--canvas);
+  color: var(--text);
+  font-family: var(--font-body);
 }
 .appearance-preview-controls[data-layout="islands"] {
-  gap: var(--workspace-gutter);
-  padding: var(--workspace-gutter);
+  gap: var(--island-gutter);
+  padding: var(--island-gutter);
 }
 .appearance-preview-pane { min-width: 0; background: var(--panel); overflow: hidden; }
-.appearance-preview-controls[data-layout="islands"] > .appearance-preview-pane { border-radius: var(--radius-surface); }
+.appearance-preview-controls[data-layout="islands"] > .appearance-preview-pane {
+  border-radius: var(--radius-surface);
+  outline: var(--workspace-island-outline);
+  outline-offset: -1px;
+}
+.appearance-preview-rail { display: flex; flex-direction: column; align-items: center; gap: .75rem; padding-block: .65rem; color: var(--muted); }
+.appearance-preview-stage { position: relative; min-height: 7rem; border: 1px solid var(--line); border-radius: var(--radius-surface); background: var(--canvas); }
 .appearance-preview-controls[data-layout="docked"] > .appearance-preview-pane + .appearance-preview-pane { border-inline-start: 1px solid var(--line); }
 .appearance-preview-bar {
   display: flex;
@@ -763,6 +785,10 @@ button.polygon-vertex { cursor: move; }
   }
 }
 @media (max-width: 560px) {
+  .icon-picker-columns { grid-template-columns: 1fr; grid-template-rows: minmax(0, 3fr) minmax(0, 2fr); }
+  .icon-picker-details { border-inline-start: 0; padding-inline-start: 0; border-top: 1px solid var(--line); padding-top: .5rem; }
+  .appearance-preview-controls { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); }
+  .appearance-preview-rail { display: none; }
   .drawing-status { bottom: 3rem; }
   .view, .empty { padding: .6rem; }
 }

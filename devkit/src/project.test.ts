@@ -69,7 +69,7 @@ test('keeps one source record and caches lossless browser media at its original 
     sceneId: 'room', kind: 'image', extension: 'png', data: png,
   });
   expect(assets).toEqual([asset]);
-  expect(asset).toMatchObject({ id: 'room-plate', delivery: 'auto', sourceFiles: ['assets/masters/room-plate.png'] });
+  expect(asset).toMatchObject({ id: 'room-plate', delivery: 'auto', sourceFiles: ['assets/masters/images/room-plate.png'] });
   expect(asset.runtime).toBeUndefined();
   expect(scenes?.[0]?.references[0]?.assetId).toBe(asset.id);
   const master = join(directory, ...asset.sourceFiles[0]!.split('/'));
@@ -98,18 +98,26 @@ test('rejects a missing game, unsafe ID, or mismatched metadata', async () => {
 
 test('registers a static SVG with its original bytes and credits', async () => {
   const directory = await createGame(repository, id, 'Icon Fixture');
-  const newAsset = { id: 'icon-key', title: 'Key', provenance: { source: 'Example artist', rights: 'Example license' } };
+  const newAsset = { id: 'icon-key', title: 'Key', purpose: 'icon' as const,
+    provenance: { source: 'Example artist', rights: 'Example license' } };
   const data = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/></svg>');
   const options = { newAsset, data, kind: 'image' as const, extension: 'svg' };
   const { asset } = await attachAssetFile(repository, id, options);
-  expect(asset).toMatchObject({ ...newAsset, sourceFiles: ['assets/masters/icon-key.svg'] });
-  const master = join(directory, 'assets/masters/icon-key.svg');
+  expect(asset).toMatchObject({ ...newAsset, sourceFiles: ['assets/masters/icons/icon-key.svg'] });
+  const master = join(directory, 'assets/masters/icons/icon-key.svg');
   expect(await readFile(master)).toEqual(data);
   await expect(deliveryFile(directory, asset)).resolves.toBe(master);
   await expect(attachAssetFile(repository, id, options)).rejects.toThrow('already in use');
   await expect(attachAssetFile(repository, id, { ...options, newAsset: { ...newAsset, id: 'icon-invalid' },
     data: Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"></svg>') })).rejects.toThrow('viewBox');
-  await expect(readFile(join(directory, 'assets/masters/icon-invalid.svg'))).rejects.toMatchObject({ code: 'ENOENT' });
+  await expect(readFile(join(directory, 'assets/masters/icons/icon-invalid.svg'))).rejects.toMatchObject({ code: 'ENOENT' });
+  const illustration = await attachAssetFile(repository, id, { ...options,
+    newAsset: { id: 'vector-cover', title: 'Vector cover', provenance: newAsset.provenance } });
+  expect(illustration.asset.purpose).toBeUndefined();
+  expect(illustration.asset.sourceFiles).toEqual(['assets/masters/images/vector-cover.svg']);
+  const audio = await attachAssetFile(repository, id, { kind: 'audio', extension: 'wav', data: Buffer.from('audio bytes'),
+    newAsset: { id: 'room-tone', title: 'Room tone', provenance: newAsset.provenance } });
+  expect(audio.asset.sourceFiles).toEqual(['assets/masters/audio/room-tone.wav']);
 });
 
 test('checks asset references and detects an unretrieved LFS object', async () => {

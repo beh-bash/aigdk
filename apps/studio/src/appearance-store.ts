@@ -20,7 +20,7 @@ export type Appearance = {
   fontHeading: 'inherit' | StudioFont;
 };
 
-const defaults: Appearance = {
+export const defaultAppearance: Readonly<Appearance> = {
   mode: 'system', baseColor: 'neutral', theme: 'neutral', style: 'nova', layout: 'islands',
   font: 'inter', fontHeading: 'inherit',
 };
@@ -29,35 +29,27 @@ function readAppearance(): Appearance {
   try {
     const saved = JSON.parse(localStorage.getItem(storageKey) ?? 'null') as (Partial<Appearance> & { palette?: string }) | null;
     return {
-      mode: modes.find((mode) => mode === saved?.mode) ?? defaults.mode,
-      style: styles.find((style) => style === saved?.style) ?? (String(saved?.style) === 'soft' ? 'maia' : defaults.style),
-      layout: layouts.find((layout) => layout === saved?.layout) ?? defaults.layout,
-      baseColor: baseColors.find((baseColor) => baseColor === saved?.baseColor) ?? defaults.baseColor,
-      theme: themes.find((theme) => theme === (saved?.theme ?? saved?.palette)) ?? defaults.theme,
-      font: (Object.keys(fonts) as StudioFont[]).find((font) => font === saved?.font) ?? defaults.font,
+      mode: modes.find((mode) => mode === saved?.mode) ?? defaultAppearance.mode,
+      style: styles.find((style) => style === saved?.style) ?? (String(saved?.style) === 'soft' ? 'maia' : defaultAppearance.style),
+      layout: layouts.find((layout) => layout === saved?.layout) ?? defaultAppearance.layout,
+      baseColor: baseColors.find((baseColor) => baseColor === saved?.baseColor) ?? defaultAppearance.baseColor,
+      theme: themes.find((theme) => theme === (saved?.theme ?? saved?.palette)) ?? defaultAppearance.theme,
+      font: (Object.keys(fonts) as StudioFont[]).find((font) => font === saved?.font) ?? defaultAppearance.font,
       fontHeading: saved?.fontHeading === 'inherit' ? 'inherit'
-        : (Object.keys(fonts) as StudioFont[]).find((font) => font === saved?.fontHeading) ?? defaults.fontHeading,
+        : (Object.keys(fonts) as StudioFont[]).find((font) => font === saved?.fontHeading) ?? defaultAppearance.fontHeading,
     };
-  } catch { return defaults; }
+  } catch { return defaultAppearance; }
 }
 
 export const useAppearance = create<{
   appearance: Appearance;
-  preview?: Partial<Appearance> | undefined;
-  previewAppearance: (preview?: Partial<Appearance>) => void;
-  updateAppearance: (change: Partial<Appearance>) => void;
-  resetAppearance: () => void;
-}>()((set, get) => ({
+  updateAppearance: (appearance: Appearance) => void;
+}>()((set) => ({
   appearance: readAppearance(),
-  previewAppearance: (preview) => set({ preview }),
-  updateAppearance(change) {
-    const appearance = { ...get().appearance, ...change };
-    set({ appearance, preview: undefined });
+  updateAppearance(appearance) {
+    set({ appearance });
     try { localStorage.setItem(storageKey, JSON.stringify(appearance)); } catch {
       // Appearance still applies for this visit when storage is unavailable.
     }
-  },
-  resetAppearance() {
-    get().updateAppearance(defaults);
   },
 }));

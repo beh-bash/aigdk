@@ -228,7 +228,7 @@ async function editableAssets(directory: string) {
 export async function attachAssetFile(repository: string, game: string, options: {
   assetId?: string;
   sceneId?: string;
-  newAsset?: Pick<Asset, 'id' | 'title' | 'provenance'>;
+  newAsset?: Pick<Asset, 'id' | 'title' | 'provenance' | 'purpose'>;
   kind: Asset['kind'];
   extension: string;
   data: Uint8Array;
@@ -257,8 +257,9 @@ export async function attachAssetFile(repository: string, game: string, options:
     if (existing.runtime || existing.delivery) throw new Error('This asset already has media.');
     asset = existing;
   }
-  const master = `assets/masters/${asset.id}.${extension}`;
-  for (const path of ['assets', 'assets/masters']) {
+  const category = asset.purpose === 'icon' ? 'icons' : kind === 'audio' ? 'audio' : 'images';
+  const master = `assets/masters/${category}/${asset.id}.${extension}`;
+  for (const path of ['assets', 'assets/masters', `assets/masters/${category}`]) {
     const folder = join(directory, path);
     await mkdir(folder).catch((error: NodeJS.ErrnoException) => { if (error.code !== 'EEXIST') throw error; });
     if (!(await lstat(folder)).isDirectory()) throw new Error('Expected a game asset folder.');

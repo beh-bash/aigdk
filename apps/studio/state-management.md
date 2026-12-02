@@ -5,7 +5,7 @@ Studio uses Zustand for client state shared across views and for the state of a 
 | Owner | State |
 | --- | --- |
 | [Workspace store](src/studio-store.ts) | Active project, selected scene, variant and hotspot, asset and reference selection, panels, creation and playtest state, the latest workspace snapshot, and handoffs to chat. |
-| [Appearance store](src/appearance-store.ts) | Style, workspace layout, base color, accent, mode, and fonts. |
+| [Appearance store](src/appearance-store.ts) | Applied style, workspace layout, base color, accent, mode, and fonts. |
 | [Chat store](src/chat-store.ts) | Selected thread, current transcript view, composer draft, and turn and history status. Studio creates a fresh store for each mounted game chat. |
 | Components and browser APIs | Form drafts before save, pointer gestures, pan and zoom, popover visibility, DOM refs, and request cancellation. |
 
@@ -29,5 +29,6 @@ chooseScene(gameId, sceneId, { hotspot: hotspotId, inspect: true });
 
 - The URL carries the selected game and any linked scene, scene variant, hotspot, World or Story record, or asset file. Preserve deep links when adding new navigation.
 - Appearance uses the existing `aigdk-studio-appearance` browser key. The navigation pane width uses `aigdk-studio-navigation-width`. The selected Codex thread uses `aigdk-chat:<game-id>`. Codex owns the saved conversation. Studio reloads it through the App Server.
+- Appearance changes and hover previews live in the settings view. Only Apply appearance updates the store and browser storage.
 - Switching projects clears the previous record selection, creation dialog, and chat handoff. Reloading restores the URL and the persisted preferences and chat ID. Unsaved form and composer text live for the current session.
 - JSON holds structured game records and visual direction. Markdown holds prose guidance. Media stays in files. A shared asset library can start with versioned, Git-tracked metadata and approved media. Evaluate SQLite as a rebuildable Studio index when cross-game search or usage queries justify it. Exports continue to package the game’s browser build and its runtime media.
