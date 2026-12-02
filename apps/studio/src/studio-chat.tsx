@@ -474,13 +474,14 @@ export function StudioChat({ game, workspaceElement, selection, onChange, active
             <ArrowDown className={attachmentsExpanded ? 'chat-attachments-chevron is-open' : 'chat-attachments-chevron'} aria-hidden="true" />
           </Button>
         </div>}
-        {attachmentsExpanded && attachments.length > 0 && <ScrollArea className="chat-attached-list" horizontal={false} viewport={{ 'aria-label': 'Attached Studio references' }}>
+        {attachmentsExpanded && attachments.length > 0 && <ScrollArea className="chat-attached-list" horizontal={false}
+          viewport={{ 'aria-label': 'Attached Studio references', className: 'h-auto max-h-32' }}>
           <div className="chat-attached-items">
             {attachments.map((reference, index) => <div className={reference.kind === 'screenshot' ? 'chat-attachment-token is-screenshot' : 'chat-attachment-token'} key={referenceIdentity(reference)}>
-              {reference.kind === 'screenshot' && <button type="button" className="chat-screenshot-preview" disabled={running || !screenshotImages[reference.id]}
+              {reference.kind === 'screenshot' && <Button type="button" variant="outline" className="chat-screenshot-preview" disabled={running || !screenshotImages[reference.id]}
                 aria-label="Open screenshot to add or remove point markers" onClick={() => setScreenshotEditorId(reference.id)}>
                 {screenshotImages[reference.id] ? <img src={screenshotImages[reference.id]} alt="Captured Studio workspace" /> : <Image aria-hidden="true" />}
-              </button>}
+              </Button>}
               <span className="chat-attachment-tag" data-color={referenceColor(reference)} data-kind={reference.kind} title={attachmentLabel(reference)}>
                 {reference.kind === 'screenshot' && <Image aria-hidden="true" />}
                 <span>{attachmentLabel(reference)}{reference.kind === 'screenshot' && (reference.markers?.length ?? 0) > 0
