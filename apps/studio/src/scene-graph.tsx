@@ -16,12 +16,13 @@ type SceneNode = Node<{
   scene: SceneManifest[number];
   start: boolean;
   muted: boolean;
+  routeEndpoint: boolean;
   preview?: string;
 }, 'scene'>;
 
-function SceneCard({ data: { scene, start, muted, preview }, selected }: NodeProps<SceneNode>) {
+function SceneCard({ data: { scene, start, muted, routeEndpoint, preview }, selected }: NodeProps<SceneNode>) {
   const [failedPreview, setFailedPreview] = useState<string>();
-  return <article className="flow-scene-card" data-selected={selected} data-muted={muted}
+  return <article className="flow-scene-card" data-selected={selected} data-route-endpoint={routeEndpoint} data-muted={muted}
     title={scene.title} style={{ width: sceneCardWidth, height: sceneCardHeight }}>
     <Handle type="target" position={Position.Left} id="entrance" />
     <div className="flow-card-art">
@@ -143,24 +144,28 @@ export function SceneGraph({ ref, gameId, cameras, scenes, catalog, preview, sta
     centerScene: (id) => centerScene(flow.current, id),
   }), []);
 
-  const neighbors = new Set(routes.flatMap(({ source, target }) =>
-    source === selected ? [target] : target === selected ? [source] : []));
+  const inspectedRoute = routes.find(({ id }) => id === selectedRoute);
+  const hasFocus = focus && (inspectedRoute !== undefined || selected !== undefined);
+  const focusedRoutes = new Set(hasFocus ? routes.filter(({ id, source, target }) =>
+    inspectedRoute ? id === inspectedRoute.id : source === selected || target === selected) : []);
+  const focusedScenes = new Set([...focusedRoutes].flatMap(({ source, target }) => [source, target]));
+  if (selected && !inspectedRoute) focusedScenes.add(selected);
   const nodes: SceneNode[] = [...scenes].sort((a, b) => a.id.localeCompare(b.id, 'en')).map((scene, index) => {
     const artwork = preview(scene);
+    const routeEndpoint = inspectedRoute?.source === scene.id || inspectedRoute?.target === scene.id;
     return {
       id: scene.id,
       position: layout?.nodes[scene.id] ?? { x: (index % 3) * 330, y: Math.floor(index / 3) * 215 },
-      data: { scene, start: scene.id === startSceneId, muted: focus && !!selected && scene.id !== selected && !neighbors.has(scene.id),
+      data: { scene, start: scene.id === startSceneId, routeEndpoint, muted: hasFocus && !focusedScenes.has(scene.id),
         ...(artwork && { preview: artwork }) },
       type: 'scene',
       width: sceneCardWidth, height: sceneCardHeight,
-      selected: scene.id === selected,
+      selected: !inspectedRoute && scene.id === selected,
     };
   });
   const edges: RouteEdge[] = routes.map((route) => {
-    const related = route.source === selected || route.target === selected;
-    const inspected = selectedRoute === route.id;
-    const active = inspected || (focus && related);
+    const inspected = inspectedRoute === route;
+    const active = inspected || focusedRoutes.has(route);
     return { id: route.id, source: route.source, target: route.target, sourceHandle: 'scene', targetHandle: 'entrance',
       type: 'route', zIndex: active ? 1 : 0, selected: inspected, ariaLabel: route.label,
       domAttributes: { onKeyDownCapture: (event) => {
@@ -170,8 +175,8 @@ export function SceneGraph({ ref, gameId, cameras, scenes, catalog, preview, sta
         void showRoute(route);
       } },
       markerEnd: { type: MarkerType.ArrowClosed, width: 15, height: 15, color: active ? 'var(--accent)' : 'var(--muted)' },
-      data: { route, geometry: layout?.edges[route.id], active, muted: focus && !!selected && !active,
-        showLabel: inspected, inspect: (route) => void showRoute(route) } };
+      data: { route, geometry: layout?.edges[route.id], active, muted: hasFocus && !active,
+        showLabel: active, inspect: (route) => void showRoute(route) } };
   });
 
   if (connection) {

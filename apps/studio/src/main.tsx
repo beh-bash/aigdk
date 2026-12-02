@@ -19,7 +19,7 @@ import { HotspotEditor, sceneArtwork } from './hotspot-editor.tsx';
 import { IconButton } from './icon-button.tsx';
 import { SidebarResizer } from './sidebar-resizer.tsx';
 import type { FlowCamera, SceneGraphHandle } from './scene-graph.tsx';
-import type { SceneRoute } from './scene-flow-layout.ts';
+import { readSceneRoutes } from './scene-flow-layout.ts';
 import { SceneRouteInspection } from './scene-route-inspection.tsx';
 import { SceneConnectionDraft, type SceneConnection } from './scene-connection-draft.tsx';
 import { SceneInspector } from './scene-inspector.tsx';
@@ -66,7 +66,7 @@ function Studio() {
   const [chatPoint, setChatPoint] = useState<{ sceneId: string; variantId?: string; x: number; y: number } | null>(null);
   const [chatScenePoints, setChatScenePoints] = useState<NumberedScenePoint[]>([]);
   const [flowCameras] = useState(() => new Map<string, FlowCamera>());
-  const [flowRoute, setFlowRoute] = useState<{ gameId: string; route: SceneRoute }>();
+  const [flowRoute, setFlowRoute] = useState<{ gameId: string; routeId: string; sceneId: string | undefined }>();
   const [flowConnection, setFlowConnection] = useState<{ gameId: string; connection: SceneConnection }>();
   const [removal, setRemoval] = useState<{ gameId: string; request: RemovalRequest }>();
   const [entranceFocus, setEntranceFocus] = useState<{ gameId: string; sceneId: string; entranceId: string }>();
@@ -136,8 +136,8 @@ function Studio() {
     ? chatScenePoints.filter((point) => point.sceneId === scene?.id && point.variantId === sceneVariant?.id) : [];
   const hotspotId = target?.kind === 'hotspot' && scene?.id === target.sceneId ? target.hotspotId : undefined;
   const hotspotLabel = scene?.hotspots.find(({ id }) => id === hotspotId)?.label;
-  const currentFlowRoute = tab === 'Flow' && flowRoute?.gameId === game?.id && flowRoute?.route.source === scene?.id
-    ? flowRoute?.route : undefined;
+  const currentFlowRoute = tab === 'Flow' && flowRoute && flowRoute.gameId === game?.id && flowRoute.sceneId === scene?.id && game.scenes
+    ? readSceneRoutes(game.scenes, game.catalog).find(({ id }) => id === flowRoute.routeId) : undefined;
   const currentConnection = tab === 'Flow' && flowConnection?.gameId === game?.id &&
     game?.scenes?.some(({ id }) => id === flowConnection?.connection.source) &&
     game.scenes.some(({ id }) => id === flowConnection?.connection.target) ? flowConnection?.connection : undefined;
@@ -145,7 +145,8 @@ function Studio() {
   const projectTitle = game?.title ?? snapshot?.games.find(({ id }) => id === pickerValue)?.title;
   const breadcrumbs = settingsOpen ? ['Settings', 'Appearance'] : projectTitle ? [projectTitle, tab] : ['AIGDK Studio'];
   if (!settingsOpen && projectTitle && tab === 'Project') breadcrumbs.push(projectSections[projectSection]);
-  if (!settingsOpen && sceneTools && scene) {
+  if (!settingsOpen && currentFlowRoute) breadcrumbs.push(currentFlowRoute.label);
+  else if (!settingsOpen && sceneTools && scene) {
     breadcrumbs.push(scene.title);
     if (sceneVariant) breadcrumbs.push(sceneVariant.label);
     if (hotspotLabel) breadcrumbs.push(hotspotLabel);
@@ -411,8 +412,8 @@ function Studio() {
                           inspectRoute={(route) => {
                             setFlowConnection(undefined);
                             setEntranceFocus(undefined);
-                            setFlowRoute({ gameId: game.id, route });
-                            actions.chooseScene(game.id, route.source, { ...(route.kind === 'hotspot' && { hotspot: route.recordId }), inspect: true });
+                            setFlowRoute({ gameId: game.id, routeId: route.id, sceneId: scene?.id });
+                            actions.showTool('inspector');
                           }}
                           connection={currentConnection}
                           proposeConnection={(connection) => {
@@ -462,6 +463,7 @@ function Studio() {
               edit={() => {
                 setFlowRoute(undefined);
                 if (currentFlowRoute.kind === 'entrance') {
+                  actions.chooseScene(game.id, currentFlowRoute.source, { inspect: true });
                   setEntranceFocus({ gameId: game.id, sceneId: currentFlowRoute.source, entranceId: currentFlowRoute.recordId });
                 } else actions.chooseScene(game.id, currentFlowRoute.source, { hotspot: currentFlowRoute.recordId, openCanvas: true, inspect: true });
               }}
