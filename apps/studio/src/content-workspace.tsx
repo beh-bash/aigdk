@@ -4,7 +4,7 @@ import { contentRecord } from '@aigdk/schemas';
 import type { ContentCatalog, ContentRecord, RecordLink, SceneManifest } from '@aigdk/schemas';
 import { Button } from './button.tsx';
 import { Checkbox, Input, Textarea } from './form-controls.tsx';
-import { ErrorAlert, Spinner } from './studio-feedback.tsx';
+import { Badge, ErrorAlert, Spinner } from './studio-feedback.tsx';
 import { contentLabels, storyKinds, worldKinds } from './content-kinds.ts';
 import { DialogueEditor, VariantsEditor } from './content-fields.tsx';
 import type { GameInspection } from './contracts.ts';
@@ -24,7 +24,7 @@ export function ContentNavigator({ game, world, kind, selected, pickKind, pick }
         <Button variant="ghost" size="sm" className="sidebar-row sidebar-group" aria-expanded={category === kind} onClick={() => pickKind(category)}>
           <ChevronRight aria-hidden="true" className="sidebar-chevron" /><Folder aria-hidden="true" />
           <span className="sidebar-label" title={contentLabels[category]}>{contentLabels[category]}</span>
-          <span className="sidebar-count">{entries.length}</span>
+          <Badge variant="ghost" className="sidebar-count">{entries.length}</Badge>
         </Button>
         {kind === category && entries.length > 0 && <ul className="sidebar-branch">{entries.map((record) => <li key={record.id}>
           <Button variant="ghost" size="sm" className="sidebar-row" title={record.title} aria-current={selected === record.id ? 'true' : undefined}

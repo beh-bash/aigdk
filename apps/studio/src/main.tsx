@@ -27,7 +27,7 @@ import { AttachFile, CreateRecord, type Creation, type UploadResult } from './re
 import { StudioChat } from './studio-chat.tsx';
 import { ProjectNavigator, ProjectWorkspace } from './project-workspace.tsx';
 import { ProjectsDialog } from './projects-dialog.tsx';
-import { ErrorAlert, FlowLoading, Spinner } from './studio-feedback.tsx';
+import { Badge, ErrorAlert, FlowLoading, Spinner } from './studio-feedback.tsx';
 import { studioPost } from './studio-api.ts';
 import { projectSections, recordHref, sidebarOverlayQuery, useStudio, workspaceTabs } from './studio-store.ts';
 import { ViewportControls } from './viewport-controls.tsx';
@@ -615,7 +615,7 @@ function AssetVersions({ url, asset, path, choose }: {
         <span className="truncate">{label}</span>
       </Toggle>)}
     </ToggleGroup> : <span className="text-xs font-medium">{active.label}</span>}
-    {active.info && <p className="text-xs text-muted-foreground" aria-live="polite">{active.info}</p>}
+    {active.info && <Badge variant="outline" aria-live="polite">{active.info}</Badge>}
     {active.file && <code className="break-all text-muted-foreground">{active.file}</code>}
     {active.id === 'runtime' && runtime && !runtime.generated && asset.delivery &&
       <p className="text-xs text-muted-foreground">Uses the original file</p>}

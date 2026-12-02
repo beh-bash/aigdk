@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import { useStore } from 'zustand';
 import { Popover } from '@base-ui/react/popover';
-import { ArrowDown, ArrowUp, Copy, ExternalLink, History, Image, LocateFixed, Monitor, Plus, RotateCcw, Search, Square, X } from './studio-icons.tsx';
+import { ArrowDown, ArrowUp, BookOpen, Copy, ExternalLink, History, Image, LocateFixed, MediaLibrary, Monitor, MousePointer, Plus, RotateCcw, Search, Square, X } from './studio-icons.tsx';
 import { IconButton } from './icon-button.tsx';
 import { InputGroup, InputGroupAddon, InputGroupTextarea } from './input-group.tsx';
 import { Input } from './form-controls.tsx';
@@ -12,9 +12,19 @@ import { DictationButton } from './dictation-button.tsx';
 import { ScrollArea } from './scroll-area.tsx';
 import { chatScreenshotDataUrl, deleteChatScreenshot, loadChatScreenshot, saveChatScreenshot } from './chat-screenshot-storage.ts';
 import { StudioDialog } from './studio-dialog.tsx';
-import type { ChatEvent, ChatExchange, ChatHistory, ChatReference, ChatReferenceOption, ChatSelection, ChatThread, GameInspection } from './contracts.ts';
+import type { ChatEvent, ChatExchange, ChatHistory, ChatReference, ChatReferenceKind, ChatReferenceOption, ChatSelection, ChatThread, GameInspection } from './contracts.ts';
 import { studioPost } from './studio-api.ts';
 import { canCaptureWorkspace, captureWorkspace } from './workspace-screenshot.ts';
+
+const referenceAppearance = {
+  scene: { Icon: Image, color: 'blue' },
+  variant: { Icon: Copy, color: 'violet' },
+  hotspot: { Icon: MousePointer, color: 'amber' },
+  point: { Icon: LocateFixed, color: 'teal' },
+  content: { Icon: BookOpen, color: 'emerald' },
+  asset: { Icon: MediaLibrary, color: 'indigo' },
+  screenshot: { Icon: Monitor, color: 'rose' },
+} satisfies Record<ChatReferenceKind, { Icon: typeof Image; color: string }>;
 
 export function StudioChat({ game, workspaceElement, selection, onChange, active, draft, canMarkPoint, pointMode, pointAnnotation, onPointModeChange, onPointAnnotationHandled }: {
   game: GameInspection;
@@ -35,7 +45,6 @@ export function StudioChat({ game, workspaceElement, selection, onChange, active
   const [recentOpen, setRecentOpen] = useState(false);
   const [attachmentOpen, setAttachmentOpen] = useState(false);
   const [attachmentSearch, setAttachmentSearch] = useState('');
-  const [attachmentsExpanded, setAttachmentsExpanded] = useState(false);
   const [screenshotImages, setScreenshotImages] = useState<Record<string, string>>({});
   const [screenshotEditorId, setScreenshotEditorId] = useState<string | null>(null);
   const [screenshotError, setScreenshotError] = useState('');
@@ -112,9 +121,6 @@ export function StudioChat({ game, workspaceElement, selection, onChange, active
     return () => { cancelled = true; };
   }, [screenshotIdsKey, attachmentKey]);
   useEffect(() => {
-    if (attachments.length === 0) setAttachmentsExpanded(false);
-  }, [attachments.length]);
-  useEffect(() => {
     try { localStorage.setItem('aigdk-chat-attachments:' + game.id, JSON.stringify(attachmentsByThread)); }
     catch { /* Keep the attachments in memory if browser storage is unavailable. */ }
   }, [attachmentsByThread, game.id]);
@@ -148,6 +154,21 @@ export function StudioChat({ game, workspaceElement, selection, onChange, active
     setAttachmentOpen(false);
     setAttachmentSearch('');
   }
+
+  function removeReference(reference: ChatReference) {
+    updateAttachments((current) => current.filter((entry) => referenceIdentity(entry) !== referenceIdentity(reference)));
+    setScreenshotError('');
+    if (reference.kind === 'screenshot') {
+      const usedElsewhere = Object.entries(attachmentsByThread).some(([key, references]) =>
+        key !== attachmentKey && references.some((entry) => entry.kind === 'screenshot' && entry.id === reference.id));
+      if (!usedElsewhere) {
+        setScreenshotImages((current) => { const next = { ...current }; delete next[reference.id]; return next; });
+        void deleteChatScreenshot(reference.id).catch(() => undefined);
+      }
+      if (screenshotEditorId === reference.id) setScreenshotEditorId(null);
+    }
+    composer.current?.focus({ preventScroll: true });
+  }
   useEffect(() => {
     if (active) return () => captureRequest.current?.abort();
   }, [active]);
@@ -174,7 +195,6 @@ export function StudioChat({ game, workspaceElement, selection, onChange, active
       }
       setScreenshotImages((current) => ({ ...current, [reference.id]: imageDataUrl }));
       updateAttachments((current) => [...current, reference]);
-      setAttachmentsExpanded(true);
       setScreenshotEditorId(reference.id);
     } catch (error) {
       if (controller.signal.aborted || (error instanceof DOMException && error.name === 'NotAllowedError')) return;
@@ -480,49 +500,34 @@ export function StudioChat({ game, workspaceElement, selection, onChange, active
           }}><Copy aria-hidden="true" />Copy prompt for Desktop</Button>
           {copyStatus && <span className="notice" role="status">{copyStatus}</span>}
         </div>}
-        {attachments.length > 0 && <div className="chat-attachments-summary">
-          <Button type="button" variant="ghost" size="xs" aria-expanded={attachmentsExpanded}
-            aria-label={attachmentsExpanded ? 'Hide attached references' : 'Show ' + attachments.length + ' attached references'}
-            onClick={() => setAttachmentsExpanded((expanded) => !expanded)}>
-            <span className="chat-attachment-count">{attachments.length}</span>
-            {attachments.length === 1 ? 'reference attached' : 'references attached'}
-            <ArrowDown className={attachmentsExpanded ? 'chat-attachments-chevron is-open' : 'chat-attachments-chevron'} aria-hidden="true" />
-          </Button>
-        </div>}
-        {attachmentsExpanded && attachments.length > 0 && <ScrollArea className="chat-attached-list" horizontal={false}
-          viewport={{ 'aria-label': 'Attached Studio references', className: 'h-auto max-h-32' }}>
-          <div className="chat-attached-items">
-            {attachments.map((reference, index) => <div className={reference.kind === 'screenshot' ? 'chat-attachment-token is-screenshot' : 'chat-attachment-token'} key={referenceIdentity(reference)}>
-              {reference.kind === 'screenshot' && <Button type="button" variant="outline" className="chat-screenshot-preview" disabled={running || !screenshotImages[reference.id]}
-                aria-label="Open screenshot to add or remove point markers" onClick={() => setScreenshotEditorId(reference.id)}>
-                {screenshotImages[reference.id] ? <img src={screenshotImages[reference.id]} alt="Captured Studio workspace" /> : <Image aria-hidden="true" />}
-              </Button>}
-              <span className="chat-attachment-tag" data-color={referenceColor(reference)} data-kind={reference.kind} title={attachmentLabel(reference)}>
-                {reference.kind === 'screenshot' && <Image aria-hidden="true" />}
-                <span>{attachmentLabel(reference)}{reference.kind === 'screenshot' && (reference.markers?.length ?? 0) > 0
-                  ? ` · ${reference.markers!.length} point${reference.markers!.length === 1 ? '' : 's'}` : ''}</span>
-                <IconButton label={'Remove ' + attachmentLabel(reference)} size="icon-sm" variant="ghost" disabled={running}
-                  onClick={() => {
-                    updateAttachments((current) => current.filter((_, position) => position !== index));
-                    setScreenshotError('');
-                    if (reference.kind === 'screenshot') {
-                      const usedElsewhere = Object.entries(attachmentsByThread).some(([key, references]) =>
-                        key !== attachmentKey && references.some((entry) => entry.kind === 'screenshot' && entry.id === reference.id));
-                      if (!usedElsewhere) {
-                        setScreenshotImages((current) => { const next = { ...current }; delete next[reference.id]; return next; });
-                        void deleteChatScreenshot(reference.id).catch(() => undefined);
-                      }
-                      if (screenshotEditorId === reference.id) setScreenshotEditorId(null);
-                    }
-                  }}><X aria-hidden="true" /></IconButton>
-              </span>
-            </div>)}
-          </div>
-        </ScrollArea>}
         {attachments.length >= 12 && <small className="notice chat-reference-limit">Remove a reference to attach another.</small>}
         {screenshotError && <small className="notice chat-reference-limit" role="alert">{screenshotError}</small>}
         {pointMode && <small className="notice chat-point-status" role="status">Click a spot on the scene canvas to add a point reference.</small>}
         <InputGroup aria-label="Codex prompt">
+        {!!attachments.length && <InputGroupAddon align="block-start" className="chat-attachments">
+          <ScrollArea className="w-full min-w-0" horizontal={false}
+            viewport={{ className: 'h-auto max-h-[min(7rem,20dvh)] pr-2' }}>
+            <ul className="chat-attachment-list" aria-label="Attached Studio references">
+              {attachments.map((reference) => {
+                const { Icon, color } = referenceAppearance[reference.kind];
+                const title = attachmentLabel(reference);
+                const markerCount = reference.kind === 'screenshot' ? reference.markers?.length ?? 0 : 0;
+                const label = markerCount ? `${title} · ${markerCount} point${markerCount === 1 ? '' : 's'}` : title;
+                return <li className="chat-attachment" data-accent-swatch={color} key={referenceIdentity(reference)}>
+                  {reference.kind === 'screenshot'
+                    ? <Button type="button" variant="link" className="chat-attachment-open" disabled={running || !screenshotImages[reference.id]}
+                      aria-label={label + '. Open screenshot to edit point markers'} title="Open screenshot to edit point markers"
+                      onClick={() => setScreenshotEditorId(reference.id)}>
+                      <Icon aria-hidden="true" /><span>{label}</span>
+                    </Button>
+                    : <span className="chat-attachment-label"><Icon aria-hidden="true" /><span>{label}</span></span>}
+                  <IconButton label={'Remove ' + label} size="icon-xs" variant="ghost" disabled={running}
+                    className="chat-attachment-remove" onClick={() => removeReference(reference)}><X aria-hidden="true" /></IconButton>
+                </li>;
+              })}
+            </ul>
+          </ScrollArea>
+        </InputGroupAddon>}
         <InputGroupTextarea ref={composer} aria-label="Message Codex" placeholder="Ask Codex…" maxLength={4000}
           className="chat-prompt-textarea"
           value={prompt} onChange={(event) => {
@@ -648,12 +653,4 @@ function ReferenceChoice({ reference, label, disabled, onChoose }: {
 }) {
   return <Button type="button" variant="ghost" className="chat-reference-option" disabled={disabled}
     onClick={() => onChoose(reference)}>{label}</Button>;
-}
-
-function referenceColor(reference: ChatReference) {
-  const colors = ['violet', 'blue', 'teal', 'amber', 'rose', 'lime'];
-  const value = [reference.kind, reference.sceneId ?? '', reference.id, reference.point?.x ?? '', reference.point?.y ?? ''].join(':');
-  let hash = 0;
-  for (const character of value) hash = (hash * 31 + character.charCodeAt(0)) >>> 0;
-  return colors[hash % colors.length];
 }

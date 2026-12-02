@@ -12,10 +12,17 @@ export function ErrorAlert({ className, children, ...props }: ComponentProps<'di
   </div>;
 }
 
-export function Badge({ className, variant = 'secondary', ...props }: ComponentProps<'span'> & { variant?: 'secondary' | 'destructive' }) {
+const badgeVariants = {
+  secondary: 'bg-secondary text-secondary-foreground',
+  destructive: 'bg-destructive/10 text-destructive',
+  outline: 'border border-border text-muted-foreground',
+  ghost: 'text-muted-foreground',
+};
+
+export function Badge({ className, variant = 'secondary', ...props }: ComponentProps<'span'> & { variant?: keyof typeof badgeVariants }) {
   return <span data-slot="badge" className={clsx(
     'inline-flex w-fit items-center gap-1 rounded-(--radius-ui) px-2 py-0.5 text-xs font-medium [&>svg]:size-3',
-    variant === 'destructive' ? 'bg-destructive/10 text-destructive' : 'bg-secondary text-secondary-foreground', className,
+    badgeVariants[variant], className,
   )} {...props} />;
 }
 

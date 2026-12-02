@@ -54,6 +54,7 @@ Studio uses Codex workspace sandboxing for turns. The chat supports edits and co
 - Use `--canvas` for work surfaces and `--panel` for panel surfaces. Use `--text`, `--muted`, `--line`, `--control-line`, `--hover`, `--selected`, `--focus`, and the scrollbar tokens for the rest of the interface. Avoid hard-coded black and white surfaces; honor the selected color scheme and theme.
 - Use `--font-body` for content and `--font-chrome` for compact controls and navigation. Use the Lucide exports in `studio-icons.tsx` for Studio controls. If Lucide has no suitable symbol, add an individual fallback from React Icons that matches the surrounding controls.
 - Search fields should use the shared Search icon and a themed input wrapper. Keep menus and popovers on an intentional panel surface, with keyboard-accessible search, focus states, and labels.
+- Use the shared `Badge` for compact statuses, counts, and metadata. Use wrapping icon and text labels inside the Codex composer for attachments, with separately labeled remove controls.
 - Use a Base UI `AlertDialog` with the shared Studio dialog styles when users must confirm an action that discards saved settings or moves a project to trash. Describe the effect, put Cancel first, and use the shared destructive button variant for the confirmation.
 - At narrow widths, both sidebars start closed and can open over the workspace one at a time. Click outside a panel or press Escape to close it. Returning to a wide window restores the previously docked panels. Workspace capture briefly hides the floating panels.
 

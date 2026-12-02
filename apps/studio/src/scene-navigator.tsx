@@ -2,6 +2,7 @@ import { Collapsible } from '@base-ui/react/collapsible';
 import type { SceneManifest } from '@aigdk/schemas';
 import { ChevronRight, Copy, Folder, Image } from './studio-icons.tsx';
 import { Button } from './button.tsx';
+import { Badge } from './studio-feedback.tsx';
 
 export function SceneNavigator({ scenes, selected, selectedVariant, onSelect }: {
   scenes: SceneManifest;
@@ -24,7 +25,7 @@ export function SceneNavigator({ scenes, selected, selectedVariant, onSelect }: 
             <ChevronRight className="sidebar-chevron" aria-hidden="true" />
             <Folder aria-hidden="true" />
             <span className="sidebar-label" title={name}>{name ?? (groups.size === 1 ? 'All scenes' : 'Ungrouped')}</span>
-            <span className="sidebar-count">{records.length}</span>
+            <Badge variant="ghost" className="sidebar-count">{records.length}</Badge>
           </Collapsible.Trigger>
           <Collapsible.Panel data-slot="collapsible-content">
             <ul className="sidebar-branch">
