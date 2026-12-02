@@ -8,6 +8,7 @@ import type { ZodType } from 'zod';
 import { getVisualLook, visualDirection } from './visual-look.ts';
 import type { VisualDirection } from './visual-look.ts';
 import { contentDiagnostics } from './content-diagnostics.ts';
+import { validateIconSvg } from './icon-svg.ts';
 
 const template = fileURLToPath(new URL('../templates/game/', import.meta.url));
 const visualDirectionPath = 'design/visual-direction.json';
@@ -227,16 +228,21 @@ async function editableAssets(directory: string) {
 export async function attachAssetFile(repository: string, game: string, options: {
   assetId?: string;
   sceneId?: string;
+  newAsset?: Pick<Asset, 'id' | 'title' | 'provenance'>;
   kind: Asset['kind'];
   extension: string;
   data: Uint8Array;
 }): Promise<{ assets: AssetManifest; asset: Asset; scenes?: SceneManifest }> {
   const directory = await existingGameDirectory(repository, game);
   const { file, original, assets } = await editableAssets(directory);
-  const { sceneId, assetId, kind, extension, data } = options;
+  const { sceneId, assetId, newAsset, kind, extension, data } = options;
   if (!/^[a-z0-9]{1,5}$/.test(extension) || !data.byteLength) throw new Error('Choose a supported, non-empty media file.');
+  if (extension === 'svg') validateIconSvg(data);
   let asset: Asset;
-  if (sceneId) {
+  if (newAsset) {
+    if (assets.some(({ id }) => id === newAsset.id)) throw new Error('The asset ID is already in use.');
+    asset = { ...newAsset, id: gameId.parse(newAsset.id), kind, sourceFiles: [] };
+  } else if (sceneId) {
     const scene = (await readScenes(directory)).find(({ id }) => id === sceneId);
     if (!scene || kind !== 'image') throw new Error('Choose an image for an existing scene.');
     const base = scene.id.slice(0, 54).replace(/-$/, '') + '-plate';
@@ -260,7 +266,7 @@ export async function attachAssetFile(repository: string, game: string, options:
   const destination = join(directory, master);
   asset = { ...asset, delivery: 'auto', sourceFiles: [master, ...asset.sourceFiles], provenance: asset.provenance.source === 'Pending creation'
     ? { ...asset.provenance, source: 'Uploaded in Studio' } : asset.provenance };
-  const next = assetManifest.parse(sceneId ? [...assets, asset] : assets.map((entry) => entry.id === asset.id ? asset : entry));
+  const next = assetManifest.parse(sceneId || newAsset ? [...assets, asset] : assets.map((entry) => entry.id === asset.id ? asset : entry));
   const handle = await open(destination, 'wx');
   let committed = false;
   try {

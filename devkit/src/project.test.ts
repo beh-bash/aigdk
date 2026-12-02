@@ -96,6 +96,22 @@ test('rejects a missing game, unsafe ID, or mismatched metadata', async () => {
   await expect(validateGame(repository, id)).rejects.toThrow('must match directory');
 });
 
+test('registers a static SVG with its original bytes and credits', async () => {
+  const directory = await createGame(repository, id, 'Icon Fixture');
+  const newAsset = { id: 'icon-key', title: 'Key', provenance: { source: 'Example artist', rights: 'Example license' } };
+  const data = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/></svg>');
+  const options = { newAsset, data, kind: 'image' as const, extension: 'svg' };
+  const { asset } = await attachAssetFile(repository, id, options);
+  expect(asset).toMatchObject({ ...newAsset, sourceFiles: ['assets/masters/icon-key.svg'] });
+  const master = join(directory, 'assets/masters/icon-key.svg');
+  expect(await readFile(master)).toEqual(data);
+  await expect(deliveryFile(directory, asset)).resolves.toBe(master);
+  await expect(attachAssetFile(repository, id, options)).rejects.toThrow('already in use');
+  await expect(attachAssetFile(repository, id, { ...options, newAsset: { ...newAsset, id: 'icon-invalid' },
+    data: Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"></svg>') })).rejects.toThrow('viewBox');
+  await expect(readFile(join(directory, 'assets/masters/icon-invalid.svg'))).rejects.toMatchObject({ code: 'ENOENT' });
+});
+
 test('checks asset references and detects an unretrieved LFS object', async () => {
   const project = await createGame(repository, id, 'Empty Fixture');
   const file = 'assets/masters/fixture.png';

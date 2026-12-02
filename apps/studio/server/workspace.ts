@@ -11,11 +11,12 @@ import { assetRecord, contentRecord, gameId, gameManifest, hotspotRecord, sceneD
 import type { Connect, Plugin } from 'vite';
 import type { ChatAttachmentContext, ChatReferenceKind, ChatRequestAttachment, StudioWorkspace } from '../src/contracts.ts';
 import { StudioChat } from './chat.ts';
+import { catalogIcon, searchIcons } from './icon-catalog.ts';
 
 const mediaTypes = {
   image: new Map([
     ['.avif', 'image/avif'], ['.gif', 'image/gif'], ['.jpeg', 'image/jpeg'],
-    ['.jpg', 'image/jpeg'], ['.png', 'image/png'], ['.webp', 'image/webp'],
+    ['.jpg', 'image/jpeg'], ['.png', 'image/png'], ['.svg', 'image/svg+xml'], ['.webp', 'image/webp'],
   ]),
   audio: new Map([
     ['.m4a', 'audio/mp4'], ['.mp3', 'audio/mpeg'], ['.ogg', 'audio/ogg'],
@@ -72,7 +73,8 @@ export function studioWorkspace(repository: string): Plugin {
         const scene = gameId.optional().safeParse(url.searchParams.get('scene') ?? undefined);
         const extension = extname(url.searchParams.get('name') ?? '').toLowerCase();
         const kind = mediaTypes.image.has(extension) ? 'image' : mediaTypes.audio.has(extension) ? 'audio' : null;
-        if (!game.success || !asset.success || !scene.success || !!asset.data === !!scene.data || !kind || (scene.data && kind !== 'image')) {
+        if (!game.success || !asset.success || !scene.success || !!asset.data === !!scene.data || !kind ||
+            extension === '.svg' || (scene.data && kind !== 'image')) {
           json(response, 400, { error: 'Choose a supported file for an existing asset or scene.' });
           return;
         }
@@ -96,13 +98,13 @@ export function studioWorkspace(repository: string): Plugin {
         } finally { pendingSaves.delete(game.data); }
         return;
       }
-      if (!['/hotspot', '/scene-details', '/content-record', '/chat', '/chat-history', '/playtest', '/stop-playtest', '/add-scene', '/add-asset', '/asset-delivery', '/connect-scenes', '/create-project', '/archive-project', '/visual-direction', '/visual-template'].includes(url.pathname)) {
+      if (!['/hotspot', '/scene-details', '/content-record', '/chat', '/chat-history', '/playtest', '/stop-playtest', '/add-scene', '/add-asset', '/import-icon', '/asset-delivery', '/connect-scenes', '/create-project', '/archive-project', '/visual-direction', '/visual-template'].includes(url.pathname)) {
         json(response, 404, { error: 'Studio route not found.' });
         return;
       }
       const chunks: Buffer[] = [];
       let size = 0;
-      const maxBody = ['/content-record', '/visual-direction', '/visual-template'].includes(url.pathname) ? 512 * 1024
+      const maxBody = ['/content-record', '/visual-direction', '/visual-template', '/import-icon'].includes(url.pathname) ? 512 * 1024
         : url.pathname === '/chat' ? 10 * 1024 * 1024 : 24_576;
       for await (const chunk of request.iterator({ destroyOnReturn: false })) {
         size += chunk.length;
@@ -197,6 +199,29 @@ export function studioWorkspace(repository: string): Plugin {
           const catalog = await saveContentRecord(repository, id.data, record.data, previous.data);
           if (catalog) json(response, 200, { catalog });
           else json(response, 409, { error: 'This record changed on disk or its ID is already in use.' });
+        } finally { pendingSaves.delete(id.data); }
+        return;
+      }
+      if (url.pathname === '/import-icon') {
+        const { pack, name, svg } = body;
+        const credit = typeof body.credit === 'string' ? body.credit.trim().slice(0, 1000) : '';
+        const icon = typeof pack === 'string' && typeof name === 'string' ? catalogIcon(pack, name) : undefined;
+        const source = icon ? `${icon.library}: ${icon.title} (${icon.source})` : body.source;
+        const rights = icon ? [icon.license, icon.licenseUrl, credit].filter(Boolean).join(' · ') : body.rights;
+        const asset = assetRecord.safeParse({ id: body.id, title: body.title, kind: 'image',
+          sourceFiles: [], provenance: { source, rights } });
+        const svgSource = icon?.svg ?? (pack === undefined && typeof svg === 'string' ? svg : undefined);
+        if (!asset.success || !asset.data.title || !svgSource || (icon?.needsCredit && !credit)) {
+          json(response, 400, { error: 'Choose an icon or SVG and provide a title, unique kebab-case ID, and any required credits.' });
+          return;
+        }
+        if (pendingSaves.has(id.data)) { json(response, 409, { error: 'Another project save is in progress.' }); return; }
+        pendingSaves.add(id.data);
+        try {
+          const imported = await attachAssetFile(repository, id.data, {
+            newAsset: asset.data, kind: 'image', extension: 'svg', data: Buffer.from(svgSource),
+          });
+          json(response, 200, imported);
         } finally { pendingSaves.delete(id.data); }
         return;
       }
@@ -431,6 +456,22 @@ export function studioWorkspace(repository: string): Plugin {
       json(response, 200, snapshot);
       return;
     }
+    if (url.pathname === '/icons') {
+      const page = Number(url.searchParams.get('page') ?? '0');
+      if (!Number.isSafeInteger(page) || page < 0) { json(response, 400, { error: 'Choose a valid icon results page.' }); return; }
+      json(response, 200, searchIcons((url.searchParams.get('query') ?? '').slice(0, 100), url.searchParams.get('pack') ?? 'gi', page));
+      return;
+    }
+    if (url.pathname === '/icon-preview') {
+      const icon = catalogIcon(url.searchParams.get('pack') ?? '', url.searchParams.get('name') ?? '');
+      if (!icon) { json(response, 404, { error: 'Icon not found.' }); return; }
+      response.writeHead(200, {
+        'Content-Type': 'image/svg+xml', 'Content-Security-Policy': "sandbox; default-src 'none'",
+        'Cache-Control': 'private, max-age=3600',
+      });
+      response.end(icon.svg);
+      return;
+    }
     if (url.pathname === '/visual-direction') {
       const id = gameId.safeParse(url.searchParams.get('game'));
       if (!id.success) { json(response, 400, { error: 'Choose a valid project.' }); return; }
@@ -480,6 +521,7 @@ export function studioWorkspace(repository: string): Plugin {
       return;
     }
     const info = await stat(file.path);
+    if (type === 'image/svg+xml') response.setHeader('Content-Security-Policy', "sandbox; default-src 'none'");
     response.writeHead(200, { 'Content-Type': type, 'Content-Length': info.size });
     await pipeline(createReadStream(file.path), response);
   }

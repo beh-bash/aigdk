@@ -11,4 +11,4 @@
 
 - Before changing Studio UI, follow the [Studio UI patterns](apps/studio/README.md#ui-patterns). Reuse its shared controls, popover and scroll-area components, theme tokens, typography, and icon wrappers.
 - Use `--canvas` for work surfaces and `--panel` for panels and their menus, including Studio chat popovers. Use shared text, line, hover, selected, focus, and scrollbar tokens. Do not hard-code black or white for interface surfaces.
-- Use Studio's `ScrollArea` for scrollable menus and panels. Pair search fields with the shared Search icon and input treatment. Preserve keyboard focus, accessible labels, and the configured icon library.
+- Use Studio's `ScrollArea` for scrollable menus and panels. Pair search fields with the shared Search icon and input treatment. Preserve keyboard focus and accessible labels. Use Lucide through Studio's shared icon exports, with individual fallbacks when needed.

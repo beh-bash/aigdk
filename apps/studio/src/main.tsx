@@ -6,7 +6,8 @@ import { Collapsible } from '@base-ui/react/collapsible';
 import { Tooltip } from '@base-ui/react/tooltip';
 import { Toggle } from '@base-ui/react/toggle';
 import { ToggleGroup } from '@base-ui/react/toggle-group';
-import { BookOpen, Box, ChevronRight, ExternalLink, FolderOpen, GitFork, Globe, LayoutPanelLeft, MediaLibrary, MessageSquare, Palette, PanelLeft, PanelRight, Play, Plus, Settings, SlidersHorizontal, Sparkles, Square, StudioIconProvider } from './studio-icons.tsx';
+import { BookOpen, Box, ChevronRight, ExternalLink, FolderOpen, GitFork, Globe, LayoutPanelLeft, MediaLibrary, MessageSquare, Palette, PanelLeft, PanelRight, Play, Plus, Settings, SlidersHorizontal, Sparkles, Square } from './studio-icons.tsx';
+import { IconPicker } from './icon-picker.tsx';
 import type { GameInspection, StudioWorkspace } from './contracts.ts';
 import { AppearanceEffects, AppearanceSettings } from './appearance.tsx';
 import { AssetNavigator, assetTitle, type AssetSelection } from './asset-navigator.tsx';
@@ -242,7 +243,11 @@ function Studio() {
               pick={(record) => actions.chooseContent(game.id, record)} />}
           </Tabs.Panel>)}
           <Tabs.Panel value="Assets">{navigationOpen && game?.assets && <>
-            <div className="navigator-actions"><Button variant="outline" onClick={() => actions.setCreation('asset')}><Plus aria-hidden="true" />New asset</Button></div>
+            <div className="navigator-actions grid gap-1.5">
+              <Button variant="outline" onClick={() => actions.setCreation('asset')}><Plus aria-hidden="true" />New asset</Button>
+              <IconPicker key={game.id} gameId={game.id}
+                imported={({ asset, assets }) => completeCreation({ kind: 'asset', id: asset.id, assets }, false)} />
+            </div>
             <AssetNavigator key={game.id} assets={game.assets} selected={asset && { id: asset.id, path: assetPath }} choose={chooseAsset}
               view={assetView} selectView={(view) => actions.showAssetView(game.id, view)} />
           </>}</Tabs.Panel>
@@ -651,4 +656,4 @@ function AudioPreview({ url, id }: { url: string; id: string }) {
 
 const root = document.getElementById('root');
 if (!root) throw new Error('Missing Studio root.');
-createRoot(root).render(<StudioIconProvider><Tooltip.Provider delay={350}><Studio /></Tooltip.Provider></StudioIconProvider>);
+createRoot(root).render(<Tooltip.Provider delay={350}><Studio /></Tooltip.Provider>);

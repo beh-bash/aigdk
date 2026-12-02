@@ -500,6 +500,8 @@ button.polygon-vertex { cursor: move; }
 .studio-dialog-body { padding: .15rem 1rem 1rem; }
 .studio-dialog-footer { display: flex; justify-content: flex-end; gap: .5rem; padding: .5rem 1rem 1rem; }
 .projects-dialog { width: min(36rem, calc(100% - 2rem)); }
+.icon-picker-dialog { width: min(44rem, calc(100% - 2rem)); }
+:root[data-theme="dark"] .icon-picker-image { filter: invert(1); }
 .settings-workspace { padding: 0; }
 .appearance-settings { max-width: 64rem; margin-inline: auto; }
 .appearance-settings-body {

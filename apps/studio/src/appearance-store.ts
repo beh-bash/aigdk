@@ -8,26 +8,20 @@ export const layouts = ['docked', 'islands'] as const;
 export const baseColors = ['neutral', 'stone', 'zinc', 'mauve', 'olive', 'mist', 'taupe', 'neutral-oled', 'high-contrast'] as const;
 export const themes = ['neutral', 'amber', 'blue', 'cyan', 'emerald', 'fuchsia', 'green', 'indigo', 'lime',
   'orange', 'pink', 'purple', 'red', 'rose', 'sky', 'teal', 'violet', 'yellow'] as const;
-export const iconLibraries = {
-  lucide: 'Lucide', hugeicons: 'Hugeicons', tabler: 'Tabler Icons', phosphor: 'Phosphor Icons', remixicon: 'Remix Icon',
-} as const;
-
 const storageKey = 'aigdk-studio-appearance';
 
-export type IconLibrary = keyof typeof iconLibraries;
 export type Appearance = {
   mode: (typeof modes)[number];
   baseColor: (typeof baseColors)[number];
   theme: (typeof themes)[number];
   style: (typeof styles)[number];
   layout: (typeof layouts)[number];
-  iconLibrary: IconLibrary;
   font: StudioFont;
   fontHeading: 'inherit' | StudioFont;
 };
 
 const defaults: Appearance = {
-  mode: 'system', baseColor: 'neutral', theme: 'neutral', style: 'nova', layout: 'islands', iconLibrary: 'lucide',
+  mode: 'system', baseColor: 'neutral', theme: 'neutral', style: 'nova', layout: 'islands',
   font: 'inter', fontHeading: 'inherit',
 };
 
@@ -40,7 +34,6 @@ function readAppearance(): Appearance {
       layout: layouts.find((layout) => layout === saved?.layout) ?? defaults.layout,
       baseColor: baseColors.find((baseColor) => baseColor === saved?.baseColor) ?? defaults.baseColor,
       theme: themes.find((theme) => theme === (saved?.theme ?? saved?.palette)) ?? defaults.theme,
-      iconLibrary: (Object.keys(iconLibraries) as IconLibrary[]).find((library) => library === saved?.iconLibrary) ?? defaults.iconLibrary,
       font: (Object.keys(fonts) as StudioFont[]).find((font) => font === saved?.font) ?? defaults.font,
       fontHeading: saved?.fontHeading === 'inherit' ? 'inherit'
         : (Object.keys(fonts) as StudioFont[]).find((font) => font === saved?.fontHeading) ?? defaults.fontHeading,

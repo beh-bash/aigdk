@@ -1,9 +1,8 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { AlertDialog } from '@base-ui/react/alert-dialog';
 import { useShallow } from 'zustand/react/shallow';
-import { CaseSensitive, Code, Type } from 'lucide-react';
-import { ChevronRight, Image, Monitor, Moon, Plus, Sun } from './studio-icons.tsx';
-import { baseColors, iconLibraries, layouts, modes, styles, themes, useAppearance, type Appearance, type IconLibrary } from './appearance-store.ts';
+import { CaseSensitive, ChevronRight, Code, Image, Monitor, Moon, Plus, Sun, Type } from './studio-icons.tsx';
+import { baseColors, layouts, modes, styles, themes, useAppearance, type Appearance } from './appearance-store.ts';
 import { fonts, loadStudioFont, type StudioFont } from './studio-fonts.ts';
 import { Button } from './button.tsx';
 import { Input } from './form-controls.tsx';
@@ -92,8 +91,6 @@ export function AppearanceSettings() {
             <Preference label="Workspace layout" options={layouts} value={appearance.layout}
               onChange={(layout) => updateAppearance({ layout })} />
             <Preference label="Style" options={styles} {...field('style')} onPreview={setPreviewStyle} />
-            <Preference label="Icon library" options={Object.keys(iconLibraries) as IconLibrary[]}
-              labelFor={(iconLibrary) => iconLibraries[iconLibrary]} {...field('iconLibrary')} />
           </fieldset>
           <fieldset className="appearance-group">
             <legend>Typography</legend>
