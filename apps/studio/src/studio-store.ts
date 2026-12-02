@@ -14,6 +14,7 @@ export const projectSections = {
 } as const;
 export type ProjectSection = keyof typeof projectSections;
 const navigationWidthKey = 'aigdk-studio-navigation-width';
+const toolsWidthKey = 'aigdk-studio-tools-width';
 const recentProjectsKey = 'aigdk-studio-recent-projects';
 export const minNavigationWidth = 176;
 export const maxNavigationWidth = 360;
@@ -30,6 +31,14 @@ function readNavigationWidth() {
     return width > 0 && Number.isFinite(width) ? clampNavigationWidth(width) : defaultNavigationWidth;
   } catch {
     return defaultNavigationWidth;
+  }
+}
+function readToolsWidth() {
+  try {
+    const width = Number(localStorage.getItem(toolsWidthKey));
+    if (width > 0 && Number.isFinite(width)) return width;
+  } catch {
+    // Use the responsive default when browser storage is unavailable.
   }
 }
 function readRecentProjects(): string[] {
@@ -67,6 +76,7 @@ type StudioState = {
   toolsOpen: boolean;
   navigationOpen: boolean;
   navigationWidth: number;
+  toolsWidth: number | undefined;
   toolTab: ToolTab;
   projectsOpen: boolean;
   recentProjects: string[];
@@ -105,6 +115,7 @@ type StudioActions = {
   setSidebarLayout: (overlay: boolean) => void;
   toggleNavigation: () => void;
   resizeNavigation: (width: number) => void;
+  resizeTools: (width: number) => void;
   toggleTools: () => void;
   setProjectsOpen: (open: boolean) => void;
   setCreation: (kind: Creation['kind'] | undefined) => void;
@@ -181,6 +192,7 @@ export const useStudio = create<StudioState & { actions: StudioActions }>()((set
     toolsOpen: !startsWithOverlays,
     navigationOpen: !startsWithOverlays,
     navigationWidth: readNavigationWidth(),
+    toolsWidth: readToolsWidth(),
     projectsOpen: false,
     recentProjects: readRecentProjects(),
     error: '',
@@ -299,6 +311,12 @@ export const useStudio = create<StudioState & { actions: StudioActions }>()((set
         const navigationWidth = clampNavigationWidth(width);
         set({ navigationWidth });
         try { localStorage.setItem(navigationWidthKey, String(navigationWidth)); } catch {
+          // The width stays available while Studio is open.
+        }
+      },
+      resizeTools(width) {
+        set({ toolsWidth: width });
+        try { localStorage.setItem(toolsWidthKey, String(width)); } catch {
           // The width stays available while Studio is open.
         }
       },

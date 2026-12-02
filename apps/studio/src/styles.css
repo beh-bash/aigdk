@@ -229,12 +229,14 @@ code { font-family: ui-monospace, Consolas, monospace; font-size: .86em; }
   --nav-gutter: var(--workspace-gutter);
   --tools-width: 0px;
   --tools-gutter: 0px;
+  --tools-min-width: clamp(17rem, 23vw, 25rem);
+  --tools-max-width: max(var(--tools-min-width), min(42rem, calc(100vw - var(--rail-width) - var(--nav-width) - 24rem - 5 * var(--workspace-gutter))));
   display: grid;
   position: relative;
   grid-template-columns:
     [rail] var(--rail-width) var(--workspace-gutter)
     [navigation] var(--nav-width) [navigation-divider] var(--nav-gutter)
-    [center] minmax(0, 1fr) var(--tools-gutter)
+    [center] minmax(0, 1fr) [tools-divider] var(--tools-gutter)
     [tools] var(--tools-width);
   grid-template-rows: minmax(0, 1fr);
   min-height: 0;
@@ -242,7 +244,7 @@ code { font-family: ui-monospace, Consolas, monospace; font-size: .86em; }
   overflow: hidden;
 }
 .studio-layout[data-has-tools="true"][data-tools-open="true"] {
-  --tools-width: clamp(17rem, 23vw, 25rem);
+  --tools-width: clamp(var(--tools-min-width), var(--tools-drag-width, var(--tools-preferred-width, var(--tools-min-width))), var(--tools-max-width));
   --tools-gutter: var(--workspace-gutter);
 }
 .studio-layout[data-navigation-open="false"] { --nav-width: 0px; --nav-gutter: 0px; }
@@ -315,17 +317,17 @@ code { font-family: ui-monospace, Consolas, monospace; font-size: .86em; }
   border-bottom: 1px solid var(--line);
   font: 500 .75rem/1.4 var(--font-chrome);
 }
-.navigation-resizer {
+.sidebar-resizer {
   position: absolute;
   z-index: 3;
-  grid-column: navigation-divider / span 1;
   grid-row: 1 / span 1;
-  inset: 0 auto 0 calc((var(--nav-gutter) - 6px) / 2);
   width: 6px;
   cursor: ew-resize;
   touch-action: none;
 }
-.navigation-resizer:is(:hover, :focus-visible, [data-resizing="true"]) { background: color-mix(in oklab, var(--accent) 45%, transparent); }
+.sidebar-resizer[data-side="navigation"] { grid-column: navigation-divider / span 1; inset: 0 auto 0 calc((var(--nav-gutter) - 6px) / 2); }
+.sidebar-resizer[data-side="tools"] { grid-column: tools-divider / span 1; inset: 0 auto 0 calc((var(--tools-gutter) - 6px) / 2); }
+.sidebar-resizer:is(:hover, :focus-visible, [data-resizing="true"]) { background: color-mix(in oklab, var(--accent) 45%, transparent); }
 .workspace-views { display: flex; padding: .15rem .3rem 0; border-bottom: 1px solid var(--line); }
 .workspace-sidebar .sidebar-row, .workspace-views button {
   display: flex;
@@ -711,7 +713,8 @@ button.polygon-vertex { cursor: move; }
 .tools-sidebar {
   grid-column: tools / span 1;
   grid-row: 1;
-  min-width: 0;
+  min-width: var(--tools-min-width);
+  max-width: var(--tools-max-width);
   min-height: 0;
   border-left: 1px solid var(--line);
   background: var(--panel);
@@ -819,6 +822,8 @@ button.polygon-vertex { cursor: move; }
     position: absolute;
     z-index: 4;
     grid-area: auto;
+    min-width: 0;
+    max-width: none;
     inset: calc(var(--workspace-bar-height) + 2 * var(--workspace-gutter)) var(--workspace-gutter) var(--workspace-gutter) auto;
     width: min(23rem, calc(100% - 3rem - 3 * var(--workspace-gutter)));
     box-shadow: -.35rem 0 1rem #0002;

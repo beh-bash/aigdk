@@ -18,7 +18,7 @@ import { SelectField } from './select.tsx';
 import { ContentNavigator, ContentWorkspace, sceneRecordLinks } from './content-workspace.tsx';
 import { HotspotEditor, sceneArtwork } from './hotspot-editor.tsx';
 import { IconButton } from './icon-button.tsx';
-import { NavigationResizer } from './navigation-resizer.tsx';
+import { SidebarResizer } from './sidebar-resizer.tsx';
 import type { FlowCamera, SceneGraphHandle } from './scene-graph.tsx';
 import { SceneInspector } from './scene-inspector.tsx';
 import { SceneNavigator } from './scene-navigator.tsx';
@@ -45,7 +45,7 @@ type Asset = NonNullable<GameInspection['assets']>[number];
 function Studio() {
   const {
     requested, snapshot, error, target, variantId, contentId, contentKind, assetSelection, assetView, tab, settingsOpen, toolsOpen, navigationOpen, navigationWidth,
-    toolTab, creation, chatDraft, reference, playError, refresh, projectSection, sidebarsOverlay, actions,
+    toolTab, creation, chatDraft, reference, playError, refresh, projectSection, sidebarsOverlay, toolsWidth, actions,
   } = useStudio(useShallow((state) => ({
     requested: state.requested, snapshot: state.snapshot, error: state.error,
     target: state.target, variantId: state.variantId, contentId: state.contentId, contentKind: state.contentKind,
@@ -54,6 +54,7 @@ function Studio() {
     creation: state.creation, chatDraft: state.chatDraft,
     reference: state.reference, playError: state.playError, refresh: state.refresh, projectSection: state.projectSection,
     sidebarsOverlay: state.sidebarsOverlay, actions: state.actions,
+    toolsWidth: state.toolsWidth,
   })));
   const [inspectorTarget, setInspectorTarget] = useState<HTMLDivElement | null>(null);
   const studioElement = useRef<HTMLElement>(null);
@@ -196,7 +197,7 @@ function Studio() {
       }}
       data-has-tools={!!game} data-tools-open={toolsVisible} data-navigation-open={navigationVisible}
       data-marking-points={chatPointMode || undefined}
-      style={{ '--navigation-width': `${navigationWidth}px` } as CSSProperties}>
+      style={{ '--navigation-width': `${navigationWidth}px`, '--tools-preferred-width': toolsWidth === undefined ? undefined : `${toolsWidth}px` } as CSSProperties}>
       <AppearanceEffects />
       {game && creation && <CreateRecord kind={creation} gameId={game.id} scenes={game.scenes ?? undefined} assetKind={assetView === 'audio' ? 'audio' : 'image'}
         close={() => actions.setCreation(undefined)} created={completeCreation} />}
@@ -271,7 +272,8 @@ function Studio() {
           </ScrollArea>
           </aside>
         </Tabs.Root>
-      {navigationVisible && !sidebarsOverlay && !chatPointMode && <NavigationResizer />}
+      {navigationVisible && !sidebarsOverlay && !chatPointMode && <SidebarResizer side="navigation" />}
+      {toolsVisible && !sidebarsOverlay && !chatPointMode && <SidebarResizer side="tools" />}
       {sidebarOverlayOpen && <button type="button" className="studio-sidebar-backdrop" aria-label="Close sidebar"
         tabIndex={-1} onClick={dismissSidebarOverlay} />}
 
