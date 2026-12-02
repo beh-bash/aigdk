@@ -233,6 +233,8 @@ function Studio() {
           <aside id="workspace-sidebar" className="workspace-sidebar" aria-label="Workspace sidebar" hidden={!navigationVisible}>
           <header className="workspace-sidebar-header">
             <h2>{settingsOpen ? 'Settings' : tab === 'Flow' ? 'Scenes' : tab}</h2>
+            {!settingsOpen && sceneTools && game?.scenes && <IconButton label="Add scene" side="bottom" size="icon-sm"
+              onClick={() => actions.setCreation('scene')}><Plus aria-hidden="true" /></IconButton>}
             {!settingsOpen && tab === 'Assets' && game?.assets && <div className="flex shrink-0 items-center gap-1">
               <AssetImport key={game.id} projectId={game.id} assets={game.assets}
                 accepted={(result) => actions.acceptAssets(game.id, result)} select={(id) => chooseAsset({ id })} />
@@ -257,7 +259,6 @@ function Studio() {
               view={assetView} selectView={(view) => actions.showAssetView(game.id, view)} />
           </>}</Tabs.Panel>
           {sceneTools && <Tabs.Panel value={tab}>{game?.scenes && <>
-            <div className="navigator-actions"><Button variant="outline" onClick={() => actions.setCreation('scene')}><Plus aria-hidden="true" />Add scene</Button></div>
             <SceneNavigator key={game.id} scenes={game.scenes} selected={scene?.id}
               selectedVariant={sceneVariant?.id} onSelect={(id, variant) => {
                 actions.chooseScene(game.id, id, { ...(variant !== undefined && { variant }), hotspot: scene?.id === id ? hotspotId : undefined });

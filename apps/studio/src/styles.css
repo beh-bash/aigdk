@@ -373,8 +373,6 @@ code { font-family: ui-monospace, Consolas, monospace; font-size: .86em; }
   font-size: .69rem;
 }
 .workspace-views button[data-active] { border-color: var(--accent); color: var(--text); background: var(--selected); }
-.navigator-actions { padding: .65rem .5rem 0; }
-.navigator-actions button { width: 100%; justify-content: start; }
 .sidebar-navigator { padding: .7rem .5rem; }
 .rail-empty {
   margin: .3rem .5rem .65rem;
