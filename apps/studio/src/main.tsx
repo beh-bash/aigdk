@@ -459,7 +459,7 @@ function Studio() {
             {currentFlowRoute && <SceneRouteInspection route={currentFlowRoute} game={game}
               remove={() => requestRemoval({ kind: 'route', id: currentFlowRoute.recordId, sceneId: currentFlowRoute.source,
                 targetId: currentFlowRoute.target, routeKind: currentFlowRoute.kind }, currentFlowRoute.label)}
-              back={() => { setFlowRoute(undefined); setEntranceFocus(undefined); actions.chooseScene(game.id, currentFlowRoute.source); }}
+              back={() => setFlowRoute(undefined)}
               edit={() => {
                 setFlowRoute(undefined);
                 if (currentFlowRoute.kind === 'entrance') {

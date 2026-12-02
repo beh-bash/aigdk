@@ -24,21 +24,25 @@ export function SceneRouteInspection({ route, game, showScene, back, edit, remov
 }) {
   const panel = useRef<HTMLElement>(null);
   useLayoutEffect(() => { panel.current?.focus(); }, [route.id]);
+  const sceneTitle = (id: string) => game.scenes?.find((scene) => scene.id === id)?.title ?? id;
   const title = (id: string) => game.catalog?.find((record) => record.id === id)?.title
-    ?? game.scenes?.find((scene) => scene.id === id)?.title ?? id;
+    ?? sceneTitle(id);
 
   return <section ref={panel} tabIndex={-1} aria-label="Selected route" className="scene-inspection">
     <header className="scene-inspection-heading">
-      <Button variant="ghost" size="xs" onClick={back}><ArrowLeft aria-hidden="true" />{title(route.source)}</Button>
+      <Button variant="ghost" size="xs" onClick={back}><ArrowLeft aria-hidden="true" />Back to scene</Button>
       <p>{route.kind === 'entrance' ? 'Entrance route' : 'Hotspot route'}</p>
       <h2>{route.label}</h2>
     </header>
-    <section className="route-inspector-detail">
-      <h3>Destination</h3>
-      <Button variant="outline" className="inspector-record" onClick={() => showScene(route.target)}>
-        {game.scenes?.find(({ id }) => id === route.target)?.title ?? route.target}<ArrowRight aria-hidden="true" />
-      </Button>
-    </section>
+    {([['From', route.source], ['To', route.target]] as const).map(([label, sceneId]) => {
+      const name = sceneTitle(sceneId);
+      return <section key={label} className="route-inspector-detail">
+        <h3>{label}</h3>
+        <Button variant="outline" className="inspector-record" aria-label={label + ' ' + name} onClick={() => showScene(sceneId)}>
+          <span className="truncate">{name}</span><ArrowRight aria-hidden="true" />
+        </Button>
+      </section>;
+    })}
     {!!route.conditions?.length && <section className="route-inspector-detail">
       <h3>Requirements</h3>
       <ul aria-label="Requirements" className="list-disc pl-4">{route.conditions.map((condition, index) =>
