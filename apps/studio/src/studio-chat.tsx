@@ -573,6 +573,7 @@ export function StudioChat({ game, studioElement, selection, onChange, active, d
             }
           }} />
         <InputGroupAddon className="prompt-actions">
+          <div className="prompt-attachment-actions" role="group" aria-label="Attachment actions">
           <Popover.Root open={attachmentOpen} onOpenChange={setAttachmentOpen}>
             <Popover.Trigger aria-label="Attach a Studio reference" title="Attach a Studio reference"
               render={<IconButton label="Attach a Studio reference" size="icon-sm" disabled={running || capturingScreen || attachments.length >= 12}><Plus aria-hidden="true" /></IconButton>} />
@@ -613,12 +614,13 @@ export function StudioChat({ game, studioElement, selection, onChange, active, d
             disabled={running || capturingScreen || attachments.length >= 12} onClick={() => void captureStudio()}>
             <Monitor aria-hidden="true" />
           </IconButton>}
-          <IconButton label={pointMode ? 'Finish marking points' : 'Mark points on scene'} size="icon-sm"
+          <IconButton id="studio-mark-points" label="Mark points on scene" size="icon-sm"
             variant={pointMode ? 'secondary' : 'ghost'} aria-pressed={pointMode}
             disabled={!canMarkPoint || running || capturingScreen || attachments.length >= 12}
             onClick={() => { onPointModeChange(!pointMode); setAttachmentOpen(false); }}>
             <LocateFixed aria-hidden="true" />
           </IconButton>
+          </div>
           <span className="prompt-action-spacer" aria-hidden="true" />
           <DictationButton active={active} disabled={running || historyLoading} onListening={setDictating}
             onText={(text) => actions.setPrompt((value) => (value.trimEnd() + (value.trim() ? ' ' : '') + text).slice(0, 4000))} />

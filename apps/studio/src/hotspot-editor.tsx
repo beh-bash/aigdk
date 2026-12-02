@@ -1,4 +1,4 @@
-import { useRef, useState, type PointerEvent } from 'react';
+import { useLayoutEffect, useRef, useState, type PointerEvent } from 'react';
 import { createPortal } from 'react-dom';
 import type { SceneManifest } from '@aigdk/schemas';
 import { interactionRecord } from '@aigdk/schemas';
@@ -71,12 +71,17 @@ export function HotspotEditor({ game, scene, variant, selected, choose, onSave, 
   const start = useRef<{ point: Point; pointer: number } | null>(null);
   const vertexDrag = useRef<number | null>(null);
   const canvas = useRef<HTMLDivElement>(null);
+  const finishPoints = useRef<HTMLButtonElement>(null);
   const current = scene.hotspots.find(({ id }) => id === selected);
   const image = sceneArtwork(game, scene, variant);
   const imageLoaded = !!image && loadedImage?.id === image.id;
   const nativeWidth = 1080 * (imageLoaded ? loadedImage.aspect : 16 / 9);
   const { shell, zoom, ready, ...zoomActions } = useCanvasZoom(nativeWidth, 1080, !!image);
   const bounds = outline ?? draft?.next.bounds;
+
+  useLayoutEffect(() => {
+    if (pointMode) finishPoints.current?.focus({ preventScroll: true });
+  }, [pointMode]);
 
   function startDrawing(shape: 'rectangle' | 'polygon') {
     setDraw(shape);
@@ -145,14 +150,14 @@ export function HotspotEditor({ game, scene, variant, selected, choose, onSave, 
 
   return (
     <section className="hotspot-editor" aria-label="Hotspot editor">
-      {image ? <div ref={shell} className="scene-stage-shell" data-drawing={!!draw}>
+      {image ? <div ref={shell} className="scene-stage-shell" data-drawing={!!draw} data-marking-points={pointMode || undefined}>
           <h2 className="floating-scene-name">{scene.title}{variant && ` · ${variant.label}`}</h2>
           <ViewportControls label="Canvas" target={shell} zoom={zoom}
             canZoomOut={imageLoaded && zoom > .05} canZoomIn={imageLoaded && zoom < 4} canFit={imageLoaded}
             {...zoomActions} />
           {pointMode ? <div className="drawing-status">
             <span role="status">Click the scene to mark points.</span>
-            <Button size="sm" variant="outline" onClick={onPointModeDone}>Done</Button>
+            <Button ref={finishPoints} aria-label="Done marking points" size="sm" variant="outline" onClick={onPointModeDone}>Done</Button>
           </div> : draw && <div className="drawing-status" role="status">
             {draw === 'polygon' ? 'Click to add vertices.' : 'Drag to draw a rectangle.'}
             {draw === 'polygon' && <Button disabled={vertices.length < 3} onClick={finishPolygon}>Finish polygon</Button>}

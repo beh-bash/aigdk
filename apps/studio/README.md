@@ -56,7 +56,7 @@ Studio uses Codex workspace sandboxing for turns. The chat supports edits and co
 - Search fields should use the shared Search icon and a themed input wrapper. Keep menus and popovers on an intentional panel surface, with keyboard-accessible search, focus states, and labels.
 - Use the shared `Badge` for compact statuses, counts, and metadata. Use wrapping icon and text labels inside the Codex composer for attachments, with separately labeled remove controls.
 - Use a Base UI `AlertDialog` with the shared Studio dialog styles when users must confirm an action that discards saved settings or moves a project to trash. Describe the effect, put Cancel first, and use the shared destructive button variant for the confirmation.
-- At narrow widths, both sidebars start closed and can open over the workspace one at a time. Click outside a panel or press Escape to close it. Returning to a wide window restores the previously docked panels. Marking scene points temporarily moves the Codex panel out of the way.
+- At narrow widths, both sidebars start closed and can open over the workspace one at a time. Click outside a panel or press Escape to close it. Returning to a wide window restores the previously docked panels. Marking scene points dims the surrounding workspace and moves the Codex overlay out of the way. Choose **Done** or press Escape to return to the composer.
 
 ## Develop Studio
 

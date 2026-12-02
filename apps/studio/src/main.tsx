@@ -57,7 +57,6 @@ function Studio() {
   })));
   const [inspectorTarget, setInspectorTarget] = useState<HTMLDivElement | null>(null);
   const studioElement = useRef<HTMLElement>(null);
-  const workspaceElement = useRef<HTMLElement>(null);
   const [chatPointMode, setChatPointMode] = useState(false);
   const [chatPoint, setChatPoint] = useState<{ sceneId: string; variantId?: string; x: number; y: number } | null>(null);
   const [chatScenePoints, setChatScenePoints] = useState<NumberedScenePoint[]>([]);
@@ -105,7 +104,6 @@ function Studio() {
   const toolsVisible = !!game && toolsOpen && !settingsOpen && !pickingPoint;
   const navigationVisible = navigationOpen && canShowNavigation && !(sidebarsOverlay && (toolsVisible || pickingPoint));
   const sidebarOverlayOpen = sidebarsOverlay && (navigationVisible || toolsVisible);
-  useEffect(() => { if (pickingPoint) workspaceElement.current?.focus(); }, [pickingPoint]);
   const chatActive = toolTab === 'codex' && toolsOpen && !settingsOpen;
   useEffect(() => { if (!chatActive) setChatPointMode(false); }, [chatActive]);
   const hasScenes = !!game?.scenes;
@@ -166,7 +164,7 @@ function Studio() {
 
   function finishMarkingPoints() {
     setChatPointMode(false);
-    if (pickingPoint) document.getElementById('studio-tools-toggle')?.focus();
+    requestAnimationFrame(() => document.getElementById('studio-mark-points')?.focus({ preventScroll: true }));
   }
 
   function toggleSidebar(side: 'navigation' | 'tools') {
@@ -195,12 +193,13 @@ function Studio() {
         else dismissSidebarOverlay();
       }}
       data-has-tools={!!game} data-tools-open={toolsVisible} data-navigation-open={navigationVisible}
+      data-marking-points={chatPointMode || undefined}
       style={{ '--navigation-width': `${navigationWidth}px` } as CSSProperties}>
       <AppearanceEffects />
       {game && creation && <CreateRecord kind={creation} gameId={game.id} assetKind={assetView === 'audio' ? 'audio' : 'image'}
         close={() => actions.setCreation(undefined)} created={completeCreation} />}
 
-        <Tabs.Root className="workspace-navigation" value={settingsOpen ? 'Settings' : tab} orientation="vertical"
+        <Tabs.Root className="workspace-navigation" value={settingsOpen ? 'Settings' : tab} orientation="vertical" inert={chatPointMode}
           onValueChange={(value) => {
             const view = workspaceTabs.find((entry) => entry === value);
             if (view) actions.showView(view);
@@ -274,12 +273,12 @@ function Studio() {
           </ScrollArea>
           </aside>
         </Tabs.Root>
-      {navigationVisible && !sidebarsOverlay && <NavigationResizer />}
+      {navigationVisible && !sidebarsOverlay && !chatPointMode && <NavigationResizer />}
       {sidebarOverlayOpen && <button type="button" className="studio-sidebar-backdrop" aria-label="Close sidebar"
         tabIndex={-1} onClick={dismissSidebarOverlay} />}
 
       <div className="workspace-center">
-        <header className="workspace-bar">
+        <header className="workspace-bar" inert={chatPointMode}>
           <nav aria-label="Breadcrumb">
             <ol className="workspace-breadcrumb">
               {breadcrumbs.map((label, index) => <li key={index}>
@@ -296,9 +295,9 @@ function Studio() {
       {settingsOpen && <section className="workspace settings-workspace" aria-label="Settings" inert={sidebarOverlayOpen}>
         <AppearanceSettings />
       </section>}
-      <section ref={workspaceElement} className="workspace" aria-label="Workspace" data-view={tab} data-asset-canvas={assetOnCanvas}
-        tabIndex={pickingPoint ? -1 : undefined} hidden={settingsOpen} inert={sidebarOverlayOpen}>
-        {(error || playError) && <div className="grid gap-2 px-2 pt-2">
+      <section className="workspace" aria-label="Workspace" data-view={tab} data-asset-canvas={assetOnCanvas}
+        hidden={settingsOpen} inert={sidebarOverlayOpen}>
+        {(error || playError) && <div className="grid gap-2 px-2 pt-2" inert={chatPointMode}>
           {error && <ErrorAlert><div className="flex flex-wrap items-center justify-between gap-2">
             <span>{error}</span>
             <Button variant="outline" size="xs" onClick={actions.refreshWorkspace}>Retry</Button>
@@ -357,7 +356,7 @@ function Studio() {
         )}
       </section>
       </div>
-      {game && <aside id="studio-tools" className="tools-sidebar" aria-label="Inspector and Codex" hidden={!toolsVisible}>
+      {game && <aside id="studio-tools" className="tools-sidebar" aria-label="Inspector and Codex" hidden={!toolsVisible} inert={chatPointMode}>
         <Tabs.Root className="tools-layout" value={toolTab}
           onValueChange={(value) => {
             if (value === 'inspector' || value === 'codex') actions.showTool(value);
