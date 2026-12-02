@@ -510,10 +510,31 @@ button.polygon-vertex { cursor: move; }
   margin-top: 1rem;
 }
 .settings-fields, .appearance-preview { display: grid; min-width: 0; gap: 1rem; }
+.appearance-group { display: grid; min-width: 0; gap: .75rem; }
+.appearance-group > legend { width: 100%; margin-bottom: .75rem; padding-bottom: .4rem; border-bottom: 1px solid var(--line); font-weight: 600; }
 .appearance-preview-controls {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  overflow: hidden;
   border: 1px solid var(--line);
   border-radius: var(--radius-surface);
   background: var(--canvas);
+}
+.appearance-preview-controls[data-layout="islands"] {
+  gap: var(--workspace-gutter);
+  padding: var(--workspace-gutter);
+}
+.appearance-preview-pane { min-width: 0; background: var(--panel); overflow: hidden; }
+.appearance-preview-controls[data-layout="islands"] > .appearance-preview-pane { border-radius: var(--radius-surface); }
+.appearance-preview-controls[data-layout="docked"] > .appearance-preview-pane + .appearance-preview-pane { border-inline-start: 1px solid var(--line); }
+.appearance-preview-bar {
+  display: flex;
+  align-items: center;
+  gap: .35rem;
+  min-height: var(--workspace-bar-height);
+  padding-inline: .65rem;
+  border-bottom: 1px solid var(--line);
+  font: 500 .75rem var(--font-chrome);
 }
 .tools-inspector, .view-scroll, .message-scroller { height: 100%; min-height: 0; min-width: 0; }
 .view:has(> .view-scroll) { padding: 0; overflow: hidden; }

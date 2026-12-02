@@ -1,7 +1,8 @@
 import { useEffect, useState, type ReactNode } from 'react';
+import { AlertDialog } from '@base-ui/react/alert-dialog';
 import { useShallow } from 'zustand/react/shallow';
 import { CaseSensitive, Code, Type } from 'lucide-react';
-import { Monitor, Moon, Settings, Sun } from './studio-icons.tsx';
+import { ChevronRight, Image, Monitor, Moon, Plus, Sun } from './studio-icons.tsx';
 import { baseColors, iconLibraries, layouts, modes, styles, themes, useAppearance, type Appearance, type IconLibrary } from './appearance-store.ts';
 import { fonts, loadStudioFont, type StudioFont } from './studio-fonts.ts';
 import { Button } from './button.tsx';
@@ -55,6 +56,7 @@ export function AppearanceEffects() {
 export function AppearanceSettings() {
   const appearance = useAppearance((state) => state.appearance);
   const updateAppearance = useAppearance((state) => state.updateAppearance);
+  const resetAppearance = useAppearance((state) => state.resetAppearance);
   const previewAppearance = useAppearance((state) => state.previewAppearance);
   const [previewStyle, setPreviewStyle] = useState<Appearance['style']>();
   const sampleStyle = previewStyle ?? appearance.style;
@@ -74,38 +76,87 @@ export function AppearanceSettings() {
       <h1 className="text-lg font-semibold">Appearance</h1>
       <div className="appearance-settings-body">
         <div className="settings-fields">
-          <Preference label="Style" options={styles} {...field('style')} onPreview={setPreviewStyle} />
-          <Preference label="Workspace layout" options={layouts} value={appearance.layout}
-            onChange={(layout) => updateAppearance({ layout })} />
-          <Preference label="Base color" options={baseColors} {...field('baseColor')}
-            labelFor={(color) => color === 'neutral-oled' ? 'Neutral OLED' : capitalize(color)} />
-          <Preference label="Theme color" options={themes} {...field('theme')} marker={(value) =>
-            <span aria-hidden="true" className="size-3.5 shrink-0 border border-border bg-(--accent)" data-accent-swatch={value} />} />
-          <Preference label="Mode" options={modes} {...field('mode')} marker={(value) => {
-            const Icon = modeIcons[value];
-            return <Icon aria-hidden="true" />;
-          }} />
-          <FontPreference label="Font" value={appearance.font} onChange={(font) => updateAppearance({ font })} />
-          <FontPreference label="Heading font" value={appearance.fontHeading} allowInherit
-            onChange={(fontHeading) => updateAppearance({ fontHeading })} />
-          <Preference label="Icon library" options={Object.keys(iconLibraries) as IconLibrary[]}
-            labelFor={(iconLibrary) => iconLibraries[iconLibrary]} {...field('iconLibrary')} />
+          <fieldset className="appearance-group">
+            <legend>Theme</legend>
+            <Preference label="Mode" options={modes} {...field('mode')} marker={(value) => {
+              const Icon = modeIcons[value];
+              return <Icon aria-hidden="true" />;
+            }} />
+            <Preference label="Base color" options={baseColors} {...field('baseColor')}
+              labelFor={(color) => color === 'neutral-oled' ? 'Neutral OLED' : capitalize(color)} />
+            <Preference label="Theme color" options={themes} {...field('theme')} marker={(value) =>
+              <span aria-hidden="true" className="size-3.5 shrink-0 border border-border bg-(--accent)" data-accent-swatch={value} />} />
+          </fieldset>
+          <fieldset className="appearance-group">
+            <legend>Workspace</legend>
+            <Preference label="Workspace layout" options={layouts} value={appearance.layout}
+              onChange={(layout) => updateAppearance({ layout })} />
+            <Preference label="Style" options={styles} {...field('style')} onPreview={setPreviewStyle} />
+            <Preference label="Icon library" options={Object.keys(iconLibraries) as IconLibrary[]}
+              labelFor={(iconLibrary) => iconLibraries[iconLibrary]} {...field('iconLibrary')} />
+          </fieldset>
+          <fieldset className="appearance-group">
+            <legend>Typography</legend>
+            <FontPreference label="Font" value={appearance.font} onChange={(font) => updateAppearance({ font })} />
+            <FontPreference label="Heading font" value={appearance.fontHeading} allowInherit
+              onChange={(fontHeading) => updateAppearance({ fontHeading })} />
+          </fieldset>
         </div>
         <section className="appearance-preview" aria-label="Studio preview">
-          <div className="flex items-center justify-between gap-3">
-            <h2 className="font-medium">Preview</h2>
-            <span className="text-xs text-muted-foreground">{capitalize(sampleStyle)}</span>
-          </div>
-          <div inert data-studio-style={sampleStyle} className="appearance-preview-controls grid gap-3 p-3">
-            <span className="font-medium">New scene</span>
-            <Input value="Scene title" readOnly />
-            <div className="flex flex-wrap gap-2">
-              <Button><Settings aria-hidden="true" />Create scene</Button>
-              <Button variant="outline">Cancel</Button>
+          <h2 className="font-medium">Preview</h2>
+          <div inert data-studio-style={sampleStyle} data-layout={appearance.layout} className="appearance-preview-controls">
+            <div className="appearance-preview-pane">
+              <div className="appearance-preview-bar">Scenes</div>
+              <div className="grid gap-1 p-2 text-xs">
+                <div className="sidebar-row" aria-current="page"><Image aria-hidden="true" /><span className="sidebar-label">Relay station</span></div>
+                <div className="sidebar-row"><Image aria-hidden="true" /><span className="sidebar-label">Service landing</span></div>
+              </div>
+            </div>
+            <div className="appearance-preview-pane">
+              <div className="appearance-preview-bar">
+                <span>Scenes</span><ChevronRight aria-hidden="true" className="size-3" /><span>Relay station</span>
+              </div>
+              <div className="grid gap-4 p-3">
+                <div>
+                  <h3 className="font-semibold">Relay station</h3>
+                  <p className="text-xs text-muted-foreground">A lookout on the coast.</p>
+                </div>
+                <label className="grid gap-1.5 text-xs font-medium">
+                  Scene title
+                  <Input value="Relay station" readOnly />
+                </label>
+                <div className="flex flex-wrap gap-2">
+                  <Button><Plus aria-hidden="true" />New scene</Button>
+                  <Button variant="outline">Cancel</Button>
+                </div>
+              </div>
             </div>
           </div>
         </section>
       </div>
+      <footer className="mt-6 border-t border-border pt-4">
+        <AlertDialog.Root>
+          <AlertDialog.Trigger render={<Button variant="destructive" />}>Reset appearance</AlertDialog.Trigger>
+          <AlertDialog.Portal>
+            <AlertDialog.Backdrop className="studio-backdrop" />
+            <AlertDialog.Popup className="studio-dialog">
+              <header><AlertDialog.Title className="text-sm font-semibold">Reset appearance?</AlertDialog.Title></header>
+              <div className="studio-dialog-body">
+                <AlertDialog.Description className="text-xs text-muted-foreground">
+                  This replaces your saved Studio appearance settings with the defaults.
+                </AlertDialog.Description>
+              </div>
+              <footer className="studio-dialog-footer">
+                <AlertDialog.Close render={<Button variant="outline" />}>Cancel</AlertDialog.Close>
+                <AlertDialog.Close render={<Button variant="destructive" />} onClick={() => {
+                  setPreviewStyle(undefined);
+                  resetAppearance();
+                }}>Reset appearance</AlertDialog.Close>
+              </footer>
+            </AlertDialog.Popup>
+          </AlertDialog.Portal>
+        </AlertDialog.Root>
+      </footer>
     </div>
   </ScrollArea>;
 }

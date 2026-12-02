@@ -27,8 +27,8 @@ export type Appearance = {
 };
 
 const defaults: Appearance = {
-  mode: 'system', baseColor: 'neutral', theme: 'neutral', style: 'lyra', layout: 'docked', iconLibrary: 'lucide',
-  font: 'geist-mono', fontHeading: 'jetbrains-mono',
+  mode: 'system', baseColor: 'neutral', theme: 'neutral', style: 'nova', layout: 'islands', iconLibrary: 'lucide',
+  font: 'inter', fontHeading: 'inherit',
 };
 
 function readAppearance(): Appearance {
@@ -53,6 +53,7 @@ export const useAppearance = create<{
   preview?: Partial<Appearance> | undefined;
   previewAppearance: (preview?: Partial<Appearance>) => void;
   updateAppearance: (change: Partial<Appearance>) => void;
+  resetAppearance: () => void;
 }>()((set, get) => ({
   appearance: readAppearance(),
   previewAppearance: (preview) => set({ preview }),
@@ -62,5 +63,8 @@ export const useAppearance = create<{
     try { localStorage.setItem(storageKey, JSON.stringify(appearance)); } catch {
       // Appearance still applies for this visit when storage is unavailable.
     }
+  },
+  resetAppearance() {
+    get().updateAppearance(defaults);
   },
 }));
