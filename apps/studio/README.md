@@ -32,7 +32,7 @@ Flow remembers each project's pan and zoom while Studio is open. If you choose a
 
 In **Assets**, use **Images**, **Audio**, and **Icons** to browse one entry per asset, or **Files** to see the registered paths. Selecting an image opens its canvas. Use **Inspector** to switch between original and game-ready versions, compare file sizes, or change the delivery policy.
 
-Open **Import** in Assets to drop or browse for multiple image, audio, or SVG files. Review each title, ID, and any source and usage rights, then import the queue. Studio reports failures per file and keeps successful imports. Use the **Icon library** tab to search built-in packs and review their licenses before importing. Uploaded SVGs and library icons both appear in **Icons**.
+Use **Import assets** in the Assets header to drop or browse for multiple image, audio, or SVG files. Review each title, ID, and any source and usage rights, then import the queue. Studio reports failures per file and keeps successful imports. Use the **Icon library** tab to search built-in packs and review their licenses before importing. Uploaded SVGs and library icons both appear in **Icons**.
 
 Use **Generate with Codex** or **Add scene** to create a record before it has media. Attach the original from the asset view or scene Inspector, or choose **Create and draft in Codex** to prepare a request in the current conversation. DevKit prepares browser media from the same record for playtest and export.
 
@@ -70,4 +70,4 @@ Studio uses shadcn's Base UI component patterns, React Flow for the scene graph,
 
 - Reuse `sidebar-navigator`, `sidebar-row`, and `sidebar-label` from [Studio styles](src/styles.css) for sidebar sections, groups, and records. Rows share the Studio chrome font, 32 px minimum height at the default font scale, start alignment, and theme tokens for hover, focus, and selection. Keep name casing as authored. Truncate long labels visually and keep their full names available to keyboard and assistive technology users.
 - Use a ghost button for a selectable row and `aria-current` for the active entry. Use a disclosure with `aria-expanded` and the shared `sidebar-chevron` for expandable groups. Use `sidebar-branch` for nested rows and `sidebar-count` for counts at the end. Add icons where they identify a section, folder, or file type.
-- Keep creation actions above the list and use tabs for modes such as Images, Audio, and Files. Use the shared ScrollArea for the navigation pane. Extend these patterns in one place when a new view needs the same behavior.
+- Keep creation actions above the list. Use tooltip-labeled icon buttons in the header when the actions fit there. Use tabs for modes such as Images, Audio, and Files and the shared ScrollArea for the navigation pane.

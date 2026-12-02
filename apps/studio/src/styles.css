@@ -157,10 +157,10 @@ body :is(img, a) { -webkit-user-drag: none; }
   border-radius: var(--radius-surface);
   background: var(--canvas);
 }
-.workspace:is([data-view="Scenes"], [data-view="Flow"], [data-view="Project"], [data-view="World"], [data-view="Story"], [data-asset-canvas="true"]),
+.workspace:is([data-view="Scenes"], [data-view="Flow"], [data-view="Project"], [data-view="World"], [data-view="Story"], [data-view="Assets"]),
 .view:is([data-view="Scenes"], [data-view="Flow"], [data-view="Project"], [data-asset-canvas="true"]) { padding: 0; }
 .view:is([data-view="Scenes"], [data-view="Flow"], [data-asset-canvas="true"]) { border: 0; border-radius: 0; overflow: hidden; }
-.view:is([data-view="Project"], [data-view="World"], [data-view="Story"]) {
+.view:is([data-view="Project"], [data-view="World"], [data-view="Story"], [data-view="Assets"]) {
   border: 0;
   border-radius: 0;
   background: var(--panel);
@@ -304,10 +304,12 @@ code { font-family: ui-monospace, Consolas, monospace; font-size: .86em; }
 }
 .workspace-sidebar:not([hidden]) { display: flex; flex-direction: column; }
 .workspace-sidebar .sidebar-scroll { flex: 1; min-height: 0; }
-.workspace-sidebar-title {
+.workspace-sidebar-header {
   flex-shrink: 0;
   display: flex;
   align-items: center;
+  justify-content: space-between;
+  gap: .25rem;
   height: var(--workspace-bar-height);
   padding-inline: .75rem;
   border-bottom: 1px solid var(--line);

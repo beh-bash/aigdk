@@ -53,7 +53,7 @@ export function AssetImport({ projectId, assets, accepted, select }: {
     if (next) { setTab('upload'); setOpen(true); }
     else if (!busy) close();
   }} title="Import assets" className="asset-import-dialog"
-    trigger={<Button variant="outline"><Upload aria-hidden="true" />Import</Button>}>
+    trigger={<IconButton label="Import assets" side="bottom" size="icon-sm"><Upload aria-hidden="true" /></IconButton>}>
     {open && <Tabs.Root value={tab} onValueChange={setTab} className="asset-import-tabs">
       <Tabs.List aria-label="Import source" className="tool-tabs">
         <Tabs.Tab value="upload" disabled={busy}><Upload aria-hidden="true" />Upload files</Tabs.Tab>

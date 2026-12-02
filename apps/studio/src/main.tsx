@@ -231,7 +231,16 @@ function Studio() {
             </div>
           </div>
           <aside id="workspace-sidebar" className="workspace-sidebar" aria-label="Workspace sidebar" hidden={!navigationVisible}>
-          <h2 className="workspace-sidebar-title">{settingsOpen ? 'Settings' : tab === 'Flow' ? 'Scenes' : tab}</h2>
+          <header className="workspace-sidebar-header">
+            <h2>{settingsOpen ? 'Settings' : tab === 'Flow' ? 'Scenes' : tab}</h2>
+            {!settingsOpen && tab === 'Assets' && game?.assets && <div className="flex shrink-0 items-center gap-1">
+              <AssetImport key={game.id} projectId={game.id} assets={game.assets}
+                accepted={(result) => actions.acceptAssets(game.id, result)} select={(id) => chooseAsset({ id })} />
+              <IconButton label="Generate with Codex" side="bottom" size="icon-sm" onClick={() => actions.setCreation('asset')}>
+                <Sparkles aria-hidden="true" />
+              </IconButton>
+            </div>}
+          </header>
           <ScrollArea className="sidebar-scroll" horizontal={false} viewport={{ 'aria-label': settingsOpen ? 'Settings navigation' : 'Navigation records' }}>
           {settingsOpen && <nav className="sidebar-navigator" aria-label="Settings sections">
             <div aria-current="page" className="sidebar-row"><Palette aria-hidden="true" /><span className="sidebar-label">Appearance</span></div>
@@ -244,11 +253,6 @@ function Studio() {
               pick={(record) => actions.chooseContent(game.id, record)} />}
           </Tabs.Panel>)}
           <Tabs.Panel value="Assets">{navigationOpen && game?.assets && <>
-            <div className="navigator-actions grid gap-1.5">
-              <AssetImport key={game.id} projectId={game.id} assets={game.assets}
-                accepted={(result) => actions.acceptAssets(game.id, result)} select={(id) => chooseAsset({ id })} />
-              <Button variant="outline" onClick={() => actions.setCreation('asset')}><Sparkles aria-hidden="true" />Generate with Codex</Button>
-            </div>
             <AssetNavigator key={game.id} assets={game.assets} selected={asset && { id: asset.id, path: assetPath }} choose={chooseAsset}
               view={assetView} selectView={(view) => actions.showAssetView(game.id, view)} />
           </>}</Tabs.Panel>
@@ -300,7 +304,7 @@ function Studio() {
       {settingsOpen && <section className="workspace settings-workspace" aria-label="Settings" inert={sidebarOverlayOpen}>
         <AppearanceSettings />
       </section>}
-      <section className="workspace" aria-label="Workspace" data-view={tab} data-asset-canvas={assetOnCanvas}
+      <section className="workspace" aria-label="Workspace" data-view={tab}
         hidden={settingsOpen} inert={sidebarOverlayOpen}>
         {(error || playError) && <div className="grid gap-2 px-2 pt-2" inert={chatPointMode}>
           {error && <ErrorAlert><div className="flex flex-wrap items-center justify-between gap-2">
