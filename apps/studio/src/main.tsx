@@ -5,7 +5,7 @@ import { Tabs } from '@base-ui/react/tabs';
 import { Tooltip } from '@base-ui/react/tooltip';
 import { Toggle } from '@base-ui/react/toggle';
 import { ToggleGroup } from '@base-ui/react/toggle-group';
-import { ArrowLeft, BookOpen, Box, ChevronRight, ExternalLink, FolderOpen, GitFork, Globe, LayoutPanelLeft, MediaLibrary, MessageSquare, Palette, PanelLeft, PanelRight, Play, Plus, Settings, SlidersHorizontal, Sparkles, Square } from './studio-icons.tsx';
+import { ArrowLeft, BookOpen, Box, ChevronRight, ExternalLink, FolderOpen, GitFork, Globe, LayoutPanelLeft, MediaLibrary, MessageSquare, Palette, PanelLeft, PanelRight, Play, Plus, Settings, SlidersHorizontal, Sparkles, Square, Trash2 } from './studio-icons.tsx';
 import { AssetImport } from './asset-import.tsx';
 import type { GameInspection, NumberedScenePoint, StudioWorkspace } from './contracts.ts';
 import { AppearanceEffects, AppearanceSettings } from './appearance.tsx';
@@ -21,10 +21,13 @@ import { SidebarResizer } from './sidebar-resizer.tsx';
 import type { FlowCamera, SceneGraphHandle } from './scene-graph.tsx';
 import type { SceneRoute } from './scene-flow-layout.ts';
 import { SceneRouteInspection } from './scene-route-inspection.tsx';
+import { SceneConnectionDraft, type SceneConnection } from './scene-connection-draft.tsx';
 import { SceneInspector } from './scene-inspector.tsx';
 import { SceneNavigator } from './scene-navigator.tsx';
 import { ScrollArea } from './scroll-area.tsx';
 import { AttachFile, CreateRecord, type Creation, type UploadResult } from './record-creation.tsx';
+import { RecordRemovalDialog, type RemovalRequest } from './record-removal-dialog.tsx';
+import { RecordContextMenu } from './record-context-menu.tsx';
 import { StudioChat } from './studio-chat.tsx';
 import { ProjectNavigator, ProjectWorkspace } from './project-workspace.tsx';
 import { ProjectsDialog } from './projects-dialog.tsx';
@@ -64,6 +67,8 @@ function Studio() {
   const [chatScenePoints, setChatScenePoints] = useState<NumberedScenePoint[]>([]);
   const [flowCameras] = useState(() => new Map<string, FlowCamera>());
   const [flowRoute, setFlowRoute] = useState<{ gameId: string; route: SceneRoute }>();
+  const [flowConnection, setFlowConnection] = useState<{ gameId: string; connection: SceneConnection }>();
+  const [removal, setRemoval] = useState<{ gameId: string; request: RemovalRequest }>();
   const [entranceFocus, setEntranceFocus] = useState<{ gameId: string; sceneId: string; entranceId: string }>();
   const sceneGraph = useRef<SceneGraphHandle>(null);
 
@@ -133,6 +138,9 @@ function Studio() {
   const hotspotLabel = scene?.hotspots.find(({ id }) => id === hotspotId)?.label;
   const currentFlowRoute = tab === 'Flow' && flowRoute?.gameId === game?.id && flowRoute?.route.source === scene?.id
     ? flowRoute?.route : undefined;
+  const currentConnection = tab === 'Flow' && flowConnection?.gameId === game?.id &&
+    game?.scenes?.some(({ id }) => id === flowConnection?.connection.source) &&
+    game.scenes.some(({ id }) => id === flowConnection?.connection.target) ? flowConnection?.connection : undefined;
   const currentEntranceId = entranceFocus?.gameId === game?.id && entranceFocus?.sceneId === scene?.id ? entranceFocus?.entranceId : undefined;
   const projectTitle = game?.title ?? snapshot?.games.find(({ id }) => id === pickerValue)?.title;
   const breadcrumbs = settingsOpen ? ['Settings', 'Appearance'] : projectTitle ? [projectTitle, tab] : ['AIGDK Studio'];
@@ -155,8 +163,17 @@ function Studio() {
     if (game) actions.completeCreation(game.id, record, askCodex);
   }
 
+  function requestRemoval(record: RemovalRequest['record'], title: string) {
+    if (game) setRemoval({ gameId: game.id, request: { record, title } });
+  }
+
+  function removeAsset(id: string) {
+    const record = game?.assets?.find((asset) => asset.id === id);
+    if (record) requestRemoval({ kind: 'asset', id }, assetTitle(record));
+  }
+
   const assetDetails = game && tab === 'Assets' && <Assets game={game} refresh={refresh} asset={asset} path={assetPath}
-    choose={chooseAsset}
+    choose={chooseAsset} remove={removeAsset}
     deliverySaved={(assets) => actions.acceptAssets(game.id, { assets })}
     askCodex={(id) => actions.draftAuthoring(game.id, 'asset', id)} uploaded={(result) => {
       actions.acceptAssets(game.id, result);
@@ -208,6 +225,12 @@ function Studio() {
         '--tools-preferred-width': toolsWidth === undefined ? undefined : `${toolsWidth}px`,
       } as CSSProperties}>
       <AppearanceEffects />
+      {game && removal?.gameId === game.id && <RecordRemovalDialog gameId={game.id} request={removal.request}
+        close={() => setRemoval(undefined)} removed={(result) => {
+          actions.acceptRemoval(game.id, removal.request.record, result);
+          if (removal.request.record.kind === 'route' || removal.request.record.kind === 'scene') setFlowRoute(undefined);
+          setRemoval(undefined);
+        }} />}
       {game && creation && <CreateRecord kind={creation} gameId={game.id} scenes={game.scenes ?? undefined} assetKind={assetView === 'audio' ? 'audio' : 'image'}
         close={() => actions.setCreation(undefined)} created={completeCreation} />}
 
@@ -264,17 +287,23 @@ function Studio() {
           {(['World', 'Story'] as const).map((view) => <Tabs.Panel value={view} key={view}>
             {navigationOpen && game && <ContentNavigator game={game} world={view === 'World'} kind={contentKind}
               selected={contentId} pickKind={(kind) => actions.showContentKind(game.id, kind)}
-              pick={(record) => actions.chooseContent(game.id, record)} />}
+              pick={(record) => actions.chooseContent(game.id, record)}
+              remove={(record) => requestRemoval({ kind: 'content', id: record.id }, record.title)} />}
           </Tabs.Panel>)}
           <Tabs.Panel value="Assets">{navigationOpen && game?.assets && <>
             <AssetNavigator key={game.id} assets={game.assets} selected={asset && { id: asset.id, path: assetPath }} choose={chooseAsset}
+              remove={removeAsset}
               view={assetView} selectView={(view) => actions.showAssetView(game.id, view)} />
           </>}</Tabs.Panel>
           {sceneTools && <Tabs.Panel value={tab}>{game?.scenes && <>
             <SceneNavigator key={game.id} gameId={game.id} scenes={game.scenes} selected={scene?.id}
               onSave={(scenes) => actions.acceptScenes(game.id, scenes)}
+              remove={(record, variant) => variant
+                ? requestRemoval({ kind: 'variant', id: variant.id, sceneId: record.id }, variant.label)
+                : requestRemoval({ kind: 'scene', id: record.id }, record.title)}
               selectedVariant={sceneVariant?.id} onSelect={(id, variant) => {
                 setFlowRoute(undefined);
+                setFlowConnection(undefined);
                 setEntranceFocus(undefined);
                 actions.chooseScene(game.id, id, { ...(variant !== undefined && { variant }), hotspot: scene?.id === id ? hotspotId : undefined });
                 if (tab === 'Flow') sceneGraph.current?.centerScene(id);
@@ -349,6 +378,7 @@ function Studio() {
                       {catalogView ? <ContentWorkspace game={game} kind={contentKind} selected={content}
                         key={`${game.id}/${contentKind}/${contentId ?? ''}`}
                         recordUrl={(record) => recordHref(game.id, record)}
+                        remove={(record) => requestRemoval({ kind: 'content', id: record.id }, record.title)}
                         onSaved={(catalog, record) => actions.acceptCatalog(game.id, catalog, record)} /> : assetDetails}
                     </div>
                   </ScrollArea>)}
@@ -375,15 +405,24 @@ function Studio() {
                             return artwork ? assetPreviewUrl(game.id, artwork.id, refresh, undefined) : undefined;
                           }}
                           choose={(sceneId) => {
-                            setFlowRoute(undefined); setEntranceFocus(undefined); actions.chooseScene(game.id, sceneId, { inspect: true });
+                            setFlowRoute(undefined); setFlowConnection(undefined); setEntranceFocus(undefined);
+                            actions.chooseScene(game.id, sceneId, { inspect: true });
                           }}
                           inspectRoute={(route) => {
+                            setFlowConnection(undefined);
                             setEntranceFocus(undefined);
                             setFlowRoute({ gameId: game.id, route });
                             actions.chooseScene(game.id, route.source, { ...(route.kind === 'hotspot' && { hotspot: route.recordId }), inspect: true });
                           }}
+                          connection={currentConnection}
+                          proposeConnection={(connection) => {
+                            setFlowRoute(undefined);
+                            setEntranceFocus(undefined);
+                            setFlowConnection({ gameId: game.id, connection });
+                            actions.chooseScene(game.id, connection.source, { inspect: true });
+                          }}
                           openCanvas={(sceneId) => actions.chooseScene(game.id, sceneId, { openCanvas: true })}
-                          onSave={(scenes) => actions.acceptScenes(game.id, scenes)} addScene={() => actions.setCreation('scene')} />
+                          addScene={() => actions.setCreation('scene')} />
                       </Suspense>
                     )}
                   </> : <p className="notice">The scene manifest has errors. See Project → Validation for details.</p>}
@@ -410,7 +449,16 @@ function Studio() {
           <Tabs.Panel value="inspector" className="tool-body" keepMounted>
             <ScrollArea className="tools-inspector" horizontal={false} viewport={{ 'aria-label': 'Inspector content' }}>
             <div className="inspector-content">
+            {currentConnection && <SceneConnectionDraft key={currentConnection.source + '/' + currentConnection.target}
+              game={game} connection={currentConnection} close={() => setFlowConnection(undefined)}
+              askCodex={() => {
+                actions.draftConnection(game.id, currentConnection.source, currentConnection.target);
+                setFlowConnection(undefined);
+              }}
+              saved={(scenes) => { actions.acceptScenes(game.id, scenes); setFlowConnection(undefined); }} />}
             {currentFlowRoute && <SceneRouteInspection route={currentFlowRoute} game={game}
+              remove={() => requestRemoval({ kind: 'route', id: currentFlowRoute.recordId, sceneId: currentFlowRoute.source,
+                targetId: currentFlowRoute.target, routeKind: currentFlowRoute.kind }, currentFlowRoute.label)}
               back={() => { setFlowRoute(undefined); setEntranceFocus(undefined); actions.chooseScene(game.id, currentFlowRoute.source); }}
               edit={() => {
                 setFlowRoute(undefined);
@@ -425,13 +473,22 @@ function Studio() {
                 sceneGraph.current?.centerScene(sceneId);
               }} />}
             {sceneTools && scene ? <>
-              <div className="scene-inspection" hidden={!!currentFlowRoute}>
+              <div className="scene-inspection" hidden={!!currentFlowRoute || !!currentConnection}>
               <header className="scene-inspection-heading">
                 {hotspotLabel && <Button variant="ghost" size="xs" onClick={() => actions.chooseScene(game.id, scene.id)}>
                   <ArrowLeft aria-hidden="true" />{scene.title}
                 </Button>}
                 <p>{hotspotLabel ? 'Hotspot' : sceneVariant ? 'Scene variant' : 'Scene'}</p>
-                <h2>{hotspotLabel ?? (sceneVariant ? sceneVariant.label : scene.title)}</h2>
+                <div className="flex w-full min-w-0 items-center justify-between gap-2">
+                  <h2>{hotspotLabel ?? (sceneVariant ? sceneVariant.label : scene.title)}</h2>
+                  <IconButton label={hotspotLabel ? 'Delete hotspot' : sceneVariant ? 'Delete variant' : 'Delete scene'}
+                    variant="destructive" size="icon-sm"
+                    onClick={() => {
+                      if (hotspotLabel && hotspotId) requestRemoval({ kind: 'hotspot', id: hotspotId, sceneId: scene.id }, hotspotLabel);
+                      else if (sceneVariant) requestRemoval({ kind: 'variant', id: sceneVariant.id, sceneId: scene.id }, sceneVariant.label);
+                      else requestRemoval({ kind: 'scene', id: scene.id }, scene.title);
+                    }}><Trash2 aria-hidden="true" /></IconButton>
+                </div>
                 {sceneVariant && !hotspotLabel && <small>{scene.title}</small>}
               </header>
               <div className="hotspot-tools-slot" ref={setInspectorTarget} hidden={tab !== 'Scenes'} />
@@ -445,8 +502,12 @@ function Studio() {
                   {scene.hotspots.length > 0 && <section className="reference-editor" aria-label="Hotspots">
                     <header><h3>Hotspots</h3></header>
                     <ul>{scene.hotspots.map(({ id, label }) =>
-                      <li key={id}><Button type="button" variant="ghost" size="sm" className="inspector-record"
-                        onClick={() => actions.chooseScene(game.id, scene.id, { hotspot: id })}>{label}<ChevronRight aria-hidden="true" /></Button></li>)}</ul>
+                      <li key={id}>
+                        <RecordContextMenu label="Delete hotspot" remove={() => requestRemoval({ kind: 'hotspot', id, sceneId: scene.id }, label)}>
+                          <Button type="button" variant="ghost" size="sm" className="inspector-record"
+                            onClick={() => actions.chooseScene(game.id, scene.id, { hotspot: id })}>{label}<ChevronRight aria-hidden="true" /></Button>
+                        </RecordContextMenu>
+                      </li>)}</ul>
                   </section>}
                   {sceneRecordLinks(scene).length > 0 && <section className="reference-editor" aria-label="Linked content">
                     <header><h3>Linked content</h3></header>
@@ -581,11 +642,12 @@ function ImageAssetCanvas({ title, src }: { title: string; src: string }) {
   </div>;
 }
 
-function Assets({ game, refresh, asset, path, askCodex, uploaded, choose, deliverySaved }: {
+function Assets({ game, refresh, asset, path, askCodex, uploaded, choose, deliverySaved, remove }: {
   game: GameInspection; refresh: number; asset: Asset | undefined; path: string | undefined;
   askCodex: (id: string) => void; uploaded: (result: UploadResult) => void;
   choose: (selection: AssetSelection) => void;
   deliverySaved: (assets: UploadResult['assets']) => void;
+  remove: (id: string) => void;
 }) {
   if (!game.assets) return <p className="notice">The asset manifest has errors. See Project → Validation for details.</p>;
   if (!game.assets.length) return <p className="notice">No asset records in <code>content/assets.json</code>.</p>;
@@ -605,7 +667,12 @@ function Assets({ game, refresh, asset, path, askCodex, uploaded, choose, delive
     (record.kind === 'dialogue' && record.lines.some(({ voiceId }) => voiceId === asset.id)));
   return (
     <article className="asset-detail">
-      <header className="game-heading"><h2>{assetTitle(asset)}</h2></header>
+      <header className="game-heading flex items-center justify-between gap-2">
+        <h2>{assetTitle(asset)}</h2>
+        <IconButton label="Delete asset record" variant="destructive" size="icon-sm" onClick={() => remove(asset.id)}>
+          <Trash2 aria-hidden="true" />
+        </IconButton>
+      </header>
       {hasMedia ? <>
         <AssetVersions key={`${mediaUrl}:${refresh}`} url={mediaUrl} asset={asset} path={path} choose={choose} />
         {asset.kind === 'audio' && <AudioPreview url={preview} id={asset.id} key={preview} />}

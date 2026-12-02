@@ -674,7 +674,28 @@ button.polygon-vertex { cursor: move; }
 .flow-start { position: absolute; top: .45rem; left: .45rem; padding: .15rem .4rem; border-radius: var(--radius-ui);
   background: var(--panel); color: var(--text); font-size: .7rem; font-weight: 600; }
 .flow-route-label { position: absolute; pointer-events: all; max-width: 12.25rem; background: var(--panel); }
-.flow-link-source { width: min(13rem, 100%); background: var(--panel); border-radius: var(--radius-ui); padding: .25rem; }
+.studio-actions-menu {
+  min-width: 10rem;
+  padding: .25rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-ui);
+  background: var(--panel);
+  color: var(--text);
+  box-shadow: 0 .4rem 1.3rem #0002;
+}
+.studio-actions-menu > :is([role="menuitem"], [role="menuitemcheckbox"]) {
+  display: flex;
+  align-items: center;
+  gap: .45rem;
+  min-height: 2rem;
+  padding-inline: .5rem;
+  border-radius: var(--radius-ui);
+  font: .75rem var(--font-chrome);
+  outline: none;
+}
+.studio-actions-menu [data-highlighted] { background: var(--hover); }
+.studio-actions-menu svg { width: .875rem; height: .875rem; }
+.studio-actions-menu [data-slot="checkbox-item-indicator"], .studio-actions-menu [role="menuitemcheckbox"] > span:last-child { margin-inline-start: auto; }
 .hotspot-form, .scene-details, .hotspot-inspection {
   display: grid;
   gap: .75rem;

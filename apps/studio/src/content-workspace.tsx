@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ChevronRight, Folder, Plus, Save } from './studio-icons.tsx';
+import { ChevronRight, Folder, Plus, Save, Trash2 } from './studio-icons.tsx';
 import { contentRecord } from '@aigdk/schemas';
 import type { ContentCatalog, ContentRecord, RecordLink, SceneManifest } from '@aigdk/schemas';
 import { Button } from './button.tsx';
@@ -9,12 +9,15 @@ import { contentLabels, storyKinds, worldKinds } from './content-kinds.ts';
 import { DialogueEditor, VariantsEditor } from './content-fields.tsx';
 import type { GameInspection } from './contracts.ts';
 import { studioPost } from './studio-api.ts';
+import { IconButton } from './icon-button.tsx';
+import { RecordContextMenu } from './record-context-menu.tsx';
 
 type Kind = ContentRecord['kind'];
 
-export function ContentNavigator({ game, world, kind, selected, pickKind, pick }: {
+export function ContentNavigator({ game, world, kind, selected, pickKind, pick, remove }: {
   game: GameInspection; world: boolean; kind: Kind; selected: string | undefined;
   pickKind: (kind: Kind) => void; pick: (record: ContentRecord) => void;
+  remove: (record: ContentRecord) => void;
 }) {
   const categories = world ? worldKinds : storyKinds;
   return <nav className="sidebar-navigator" aria-label={world ? 'World records' : 'Story records'}>
@@ -27,8 +30,10 @@ export function ContentNavigator({ game, world, kind, selected, pickKind, pick }
           <Badge variant="ghost" className="sidebar-count">{entries.length}</Badge>
         </Button>
         {kind === category && entries.length > 0 && <ul className="sidebar-branch">{entries.map((record) => <li key={record.id}>
+          <RecordContextMenu label={'Delete ' + singular[record.kind]} remove={() => remove(record)}>
           <Button variant="ghost" size="sm" className="sidebar-row" title={record.title} aria-current={selected === record.id ? 'true' : undefined}
             onClick={() => pick(record)}><span className="sidebar-label">{record.title}</span></Button>
+          </RecordContextMenu>
         </li>)}</ul>}
       </li>;
     })}</ul>
@@ -48,9 +53,10 @@ const detailFields: Partial<Record<Kind, [string, string][]>> = {
   encounter: [['participants', 'Participants'], ['outcomes', 'Outcomes']],
 };
 
-export function ContentWorkspace({ game, kind, selected, recordUrl, onSaved }: {
+export function ContentWorkspace({ game, kind, selected, recordUrl, onSaved, remove }: {
   game: GameInspection; kind: Kind; selected: ContentRecord | undefined;
   recordUrl: (target: RecordLink) => string; onSaved: (catalog: ContentCatalog, record: ContentRecord) => void;
+  remove: (record: ContentRecord) => void;
 }) {
   const [creating, setCreating] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -62,9 +68,14 @@ export function ContentWorkspace({ game, kind, selected, recordUrl, onSaved }: {
     <header className="game-heading">
       <div><h2>{creating ? 'New ' + singular[kind] : selected?.title ?? contentLabels[kind]}</h2>
         {selected && !creating && <code>{selected.id}</code>}</div>
-      {!creating && <Button variant="outline" onClick={() => { setNotice(undefined); setCreating(true); }}>
-        <Plus aria-hidden="true" />New {singular[kind]}
-      </Button>}
+      {!creating && <div className="flex items-center gap-1">
+        <Button variant="outline" onClick={() => { setNotice(undefined); setCreating(true); }}>
+          <Plus aria-hidden="true" />New {singular[kind]}
+        </Button>
+        {selected && <IconButton label={'Delete ' + singular[kind]} variant="destructive" onClick={() => remove(selected)}>
+          <Trash2 aria-hidden="true" />
+        </IconButton>}
+      </div>}
     </header>
     {notice && (notice.error ? <ErrorAlert>{notice.text}</ErrorAlert> : <p className="notice" role="status">{notice.text}</p>)}
     {(creating || selected) && <form className="scene-inspector content-form" key={creating ? 'new' : edit?.id}

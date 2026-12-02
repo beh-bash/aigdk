@@ -3,6 +3,7 @@ import { Tabs } from '@base-ui/react/tabs';
 import { ChevronRight, FileAudio, FileImage, Folder, Sparkles } from './studio-icons.tsx';
 import { assetCategory, assetViews, type AssetView } from './asset-category.ts';
 import { Button } from './button.tsx';
+import { RecordContextMenu } from './record-context-menu.tsx';
 import type { GameInspection } from './contracts.ts';
 
 type Assets = NonNullable<GameInspection['assets']>;
@@ -50,11 +51,12 @@ function buildTree(assets: Assets, view: AssetView): Directory {
   return root;
 }
 
-function AssetEntries({ entries, parent, selected, choose }: {
+function AssetEntries({ entries, parent, selected, choose, remove }: {
   entries: Directory;
   parent: string;
   selected: AssetSelection | undefined;
   choose: (selection: AssetSelection) => void;
+  remove: (id: string) => void;
 }) {
   return <ul className={parent ? 'sidebar-branch' : undefined}>
     {[...entries.folders.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([name, folder]) => {
@@ -66,16 +68,18 @@ function AssetEntries({ entries, parent, selected, choose }: {
             <ChevronRight className="sidebar-chevron" aria-hidden="true" />
             <Folder aria-hidden="true" /><span className="sidebar-label">{name}</span>
           </Collapsible.Trigger>
-          <Collapsible.Panel><AssetEntries entries={folder} parent={path} selected={selected} choose={choose} /></Collapsible.Panel>
+          <Collapsible.Panel><AssetEntries entries={folder} parent={path} selected={selected} choose={choose} remove={remove} /></Collapsible.Panel>
         </Collapsible.Root>
       </li>;
     })}
     {[...entries.files].sort((a, b) => a.name.localeCompare(b.name)).map(({ id, name, path, category, activeByDefault }) => {
       const { Icon } = viewInfo[category];
       return <li key={`${id}/${path ?? ''}`}>
+        <RecordContextMenu label="Delete asset record" remove={() => remove(id)}>
         <Button variant="ghost" size="sm" className="sidebar-row" title={path ?? name}
           aria-current={selected?.id === id && (selected.path ? selected.path === path : activeByDefault) ? 'true' : undefined}
           onClick={() => choose({ id, path })}><Icon aria-hidden="true" /><span className="sidebar-label">{name}</span></Button>
+        </RecordContextMenu>
       </li>;
     })}
   </ul>;
@@ -85,12 +89,13 @@ export function assetTitle(asset: Assets[number]): string {
   return asset.title ?? asset.id.replaceAll('-', ' ').replace(/\b[a-z]/g, (letter) => letter.toUpperCase());
 }
 
-export function AssetNavigator({ assets, selected, choose, view, selectView }: {
+export function AssetNavigator({ assets, selected, choose, view, selectView, remove }: {
   assets: Assets;
   selected: AssetSelection | undefined;
   choose: (selection: AssetSelection) => void;
   view: AssetView;
   selectView: (view: AssetView) => void;
+  remove: (id: string) => void;
 }) {
   const tree = buildTree(assets, view);
   return <nav className="sidebar-navigator" aria-label="Asset browser">
@@ -103,7 +108,7 @@ export function AssetNavigator({ assets, selected, choose, view, selectView }: {
       </Tabs.List>
       <Tabs.Panel value={view} key={view}>
         {tree.files.length || tree.folders.size
-          ? <AssetEntries entries={tree} parent="" selected={selected} choose={choose} />
+          ? <AssetEntries entries={tree} parent="" selected={selected} choose={choose} remove={remove} />
           : <p className="rail-empty notice">{viewInfo[view].empty}</p>}
       </Tabs.Panel>
     </Tabs.Root>

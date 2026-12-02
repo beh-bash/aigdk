@@ -5,7 +5,7 @@ import { startGameDev, stopGameDev } from '@aigdk/devkit/game-dev';
 import { deliveryFile } from '@aigdk/devkit/media';
 import { extname } from 'node:path';
 import { pipeline } from 'node:stream/promises';
-import { addAsset, addScene, archiveGame, assetPreviewFile, attachAssetFile, connectScenes, createGame, gameDirectory, inspectGame, listGames, organizeScene, readAsset, readProjectVisualDirection, resolveAssetFile, saveContentRecord, saveGameVisualDirection, saveHotspot, saveSceneDetails, setAssetDelivery } from '@aigdk/devkit/project';
+import { addAsset, addScene, archiveGame, assetPreviewFile, attachAssetFile, connectScenes, createGame, gameDirectory, inspectGame, listGames, organizeScene, readAsset, readProjectVisualDirection, removeGameRecord, resolveAssetFile, saveContentRecord, saveGameVisualDirection, saveHotspot, saveSceneDetails, setAssetDelivery, type RecordRemoval } from '@aigdk/devkit/project';
 import { getVisualLook, listVisualLooks, saveVisualLook, visualDirection } from '@aigdk/devkit/visual-look';
 import { assetRecord, contentRecord, gameId, gameManifest, hotspotRecord, sceneDetails, sceneRecord } from '@aigdk/schemas';
 import type { Connect, Plugin } from 'vite';
@@ -105,7 +105,7 @@ export function studioWorkspace(repository: string): Plugin {
         } finally { pendingSaves.delete(game.data); }
         return;
       }
-      if (!['/hotspot', '/scene-details', '/organize-scene', '/content-record', '/chat', '/chat-history', '/playtest', '/stop-playtest', '/add-scene', '/add-asset', '/import-icon', '/asset-delivery', '/connect-scenes', '/create-project', '/archive-project', '/visual-direction', '/visual-template'].includes(url.pathname)) {
+      if (!['/hotspot', '/scene-details', '/organize-scene', '/content-record', '/remove-record', '/chat', '/chat-history', '/playtest', '/stop-playtest', '/add-scene', '/add-asset', '/import-icon', '/asset-delivery', '/connect-scenes', '/create-project', '/archive-project', '/visual-direction', '/visual-template'].includes(url.pathname)) {
         json(response, 404, { error: 'Studio route not found.' });
         return;
       }
@@ -206,6 +206,30 @@ export function studioWorkspace(repository: string): Plugin {
           const catalog = await saveContentRecord(repository, id.data, record.data, previous.data);
           if (catalog) json(response, 200, { catalog });
           else json(response, 409, { error: 'This record changed on disk or its ID is already in use.' });
+        } finally { pendingSaves.delete(id.data); }
+        return;
+      }
+      if (url.pathname === '/remove-record') {
+        const record = gameId.safeParse(body.id);
+        const target = gameId.safeParse(body.targetId);
+        const { kind, routeKind } = body;
+        let removal: RecordRemoval | undefined;
+        if (record.success) {
+          if (kind === 'scene' || kind === 'asset' || kind === 'content') removal = { kind, id: record.data };
+          if (sceneId.data && (kind === 'hotspot' || kind === 'variant' || kind === 'entrance')) {
+            removal = { kind, id: record.data, sceneId: sceneId.data };
+          }
+          if (sceneId.data && kind === 'route' && target.success && (routeKind === 'entrance' || routeKind === 'hotspot')) {
+            removal = { kind, id: record.data, sceneId: sceneId.data, targetId: target.data, routeKind };
+          }
+        }
+        if (!removal) { json(response, 400, { error: 'Select a valid record to delete.' }); return; }
+        if (pendingSaves.has(id.data)) { json(response, 409, { error: 'Another project save is in progress.' }); return; }
+        pendingSaves.add(id.data);
+        try {
+          const result = await removeGameRecord(repository, id.data, removal);
+          if (result) json(response, 200, result);
+          else json(response, 409, { error: 'The record changed on disk. Refresh the workspace before retrying.' });
         } finally { pendingSaves.delete(id.data); }
         return;
       }

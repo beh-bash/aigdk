@@ -38,6 +38,7 @@ export type SceneRoute = {
   label: string;
   conditions?: GameCondition[];
   viaGameCode?: true;
+  shared?: true;
 };
 
 export function readSceneRoutes(scenes: SceneManifest, catalog: ContentCatalog | null): SceneRoute[] {
@@ -65,6 +66,7 @@ export function readSceneRoutes(scenes: SceneManifest, catalog: ContentCatalog |
         routes.push({ id: `${scene.id}/hotspot/${hotspot.id}/${target}`, source: scene.id, target,
           recordId: hotspot.id, kind: 'hotspot', label: hotspot.label,
           ...(interaction && !explicitTargets.includes(target) ? { viaGameCode: true } : {}),
+          ...((step || beat) && explicitTargets.includes(target) ? { shared: true } : {}),
           ...(step?.conditions.length && explicitTargets.includes(target) ? { conditions: step.conditions } : {}) });
       }
     }

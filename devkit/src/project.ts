@@ -333,6 +333,10 @@ export async function connectScenes(repository: string, id: string, sourceId: st
     if (hotspotId) {
       const hotspot = source.hotspots.find(({ id }) => id === hotspotId);
       if (!hotspot) return false;
+      if (hotspot.interaction) throw new Error('This hotspot already runs an interaction. Edit that interaction or choose another hotspot.');
+      if (hotspot.destinationSceneId && hotspot.destinationSceneId !== targetId) {
+        throw new Error('This hotspot already has a destination. Edit that route or choose another hotspot.');
+      }
       hotspot.destinationSceneId = targetId;
     } else if (!source.entrances.some(({ destinationSceneId }) => destinationSceneId === targetId)) {
       const base = targetId.slice(0, 54).replace(/-$/, '');
@@ -342,6 +346,81 @@ export async function connectScenes(repository: string, id: string, sourceId: st
     }
     return true;
   });
+}
+
+export type RecordRemoval =
+  | { kind: 'scene' | 'asset' | 'content'; id: string }
+  | { kind: 'hotspot' | 'variant' | 'entrance'; id: string; sceneId: string }
+  | { kind: 'route'; id: string; sceneId: string; targetId: string; routeKind: 'entrance' | 'hotspot' };
+
+export type RemovalResult = { scenes?: SceneManifest; catalog?: ContentCatalog; assets?: AssetManifest };
+
+export async function removeGameRecord(repository: string, game: string, removal: RecordRemoval): Promise<RemovalResult | null> {
+  const { kind, id } = removal;
+  const directory = await existingGameDirectory(repository, game);
+  if (kind === 'asset' || kind === 'content') {
+    const scenes = await readScenes(directory);
+    if (kind === 'asset') {
+      const { file, original, assets } = await editableAssets(directory);
+      const next = assets.filter((entry) => entry.id !== id);
+      const catalog = await readCatalog(directory);
+      checkNewLinks(contentDiagnostics(catalog, scenes, assets), contentDiagnostics(catalog, scenes, next));
+      return next.length === assets.length || await replaceManifest(file, original, next) ? { assets: next } : null;
+    }
+    const file = await resolveGameFile(directory, catalogPath);
+    if (relative(join(directory, catalogPath), file) !== '' || (await lstat(file)).nlink !== 1) {
+      throw new Error('Expected a regular content catalog.');
+    }
+    const original = await readFile(file, 'utf8');
+    const catalog = contentCatalog.parse(JSON.parse(original));
+    const next = catalog.filter((entry) => entry.id !== id);
+    const assets = await readManifest(directory, 'content/assets.json', assetManifest);
+    checkNewLinks(contentDiagnostics(catalog, scenes, assets), contentDiagnostics(next, scenes, assets));
+    return next.length === catalog.length || await replaceManifest(file, original, next) ? { catalog: next } : null;
+  }
+  const scenes = await updateScenes(repository, game, async (records, directory) => {
+    if (kind === 'scene') {
+      if ((await readGame(directory, game)).startSceneId === id) throw new Error('Choose a different game start scene before deleting this one.');
+      const index = records.findIndex((scene) => scene.id === id);
+      if (index >= 0) records.splice(index, 1);
+      return true;
+    }
+    if (!('sceneId' in removal)) return false;
+    const scene = records.find(({ id }) => id === removal.sceneId);
+    if (!scene) return false;
+    if (kind === 'variant') {
+      if (scene.variants) scene.variants = scene.variants.filter((variant) => variant.id !== id);
+    } else if (kind === 'hotspot') {
+      scene.hotspots = scene.hotspots.filter((hotspot) => hotspot.id !== id);
+    } else if (kind === 'entrance') {
+      scene.entrances = scene.entrances.filter((entrance) => entrance.id !== id);
+    } else if (kind === 'route' && removal.routeKind === 'entrance') {
+      scene.entrances = scene.entrances.filter((entrance) => entrance.id !== id || entrance.destinationSceneId !== removal.targetId);
+    } else if (kind === 'route') {
+      const hotspot = scene.hotspots.find((entry) => entry.id === id);
+      if (!hotspot) return true;
+      const action = hotspot.interaction;
+      if (action?.type === 'puzzle' || action?.type === 'beat') {
+        const catalog = await readCatalog(directory);
+        const effects = catalog.flatMap((record) => {
+          if (action.type === 'beat' && record.kind === 'beat' && record.id === action.beatId) return record.effects;
+          if (action.type === 'puzzle' && record.kind === 'puzzle' && record.id === action.puzzleId) {
+            return record.steps.find(({ id }) => id === action.stepId)?.effects ?? [];
+          }
+          return [];
+        });
+        if (effects.some((effect) => effect.type === 'go-to-scene' && effect.sceneId === removal.targetId)) {
+          throw new Error('This route is defined by a shared puzzle or story beat. Edit the linked content to remove it.');
+        }
+      }
+      if (hotspot.destinationSceneId === removal.targetId) delete hotspot.destinationSceneId;
+      if (action?.type === 'effects') {
+        action.effects = action.effects.filter((effect) => effect.type !== 'go-to-scene' || effect.sceneId !== removal.targetId);
+      }
+    }
+    return true;
+  });
+  return scenes ? { scenes } : null;
 }
 
 type ScenePlacement = { anchorId: string; edge: 'before' | 'after' };
@@ -562,30 +641,11 @@ export async function inspectGame(repository: string, id: string) {
           target: { kind: 'scene', sceneId: scene.id } });
       }
     }
-    for (const { id, destinationSceneId } of scene.entrances) {
-      if (destinationSceneId && !scenes?.some((record) => record.id === destinationSceneId)) {
-        diagnostics.push({
-          message: `Entrance "${id}" references missing destination scene "${destinationSceneId}".`,
-          target: { kind: 'scene', sceneId: scene.id },
-        });
-      }
-    }
-    for (const { assetId } of scene.references) {
-      if (assets && !assets.some((asset) => asset.id === assetId)) {
-        diagnostics.push({
-          message: `Scene "${scene.id}" references missing asset "${assetId}".`,
-          target: { kind: 'scene', sceneId: scene.id },
-        });
-      }
-    }
     for (const hotspot of scene.hotspots) {
       const { x, y, width, height } = hotspot.bounds;
       const target = { kind: 'hotspot', sceneId: scene.id, hotspotId: hotspot.id } as const;
       if (!fitsScene(x, y, width, height)) {
         diagnostics.push({ message: `Hotspot "${hotspot.id}" must fit within the scene bounds.`, target });
-      }
-      if (hotspot.destinationSceneId && !scenes?.some(({ id }) => id === hotspot.destinationSceneId)) {
-        diagnostics.push({ message: `Hotspot "${hotspot.id}" links to a missing scene.`, target });
       }
     }
   }

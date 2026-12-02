@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import type { ContentCatalog, ContentRecord, RecordLink, SceneManifest } from '@aigdk/schemas';
+import type { RecordRemoval, RemovalResult } from '@aigdk/devkit/project';
 import type { AssetSelection } from './asset-navigator.tsx';
 import { assetCategory, type AssetView } from './asset-category.ts';
 import type { StudioWorkspace } from './contracts.ts';
@@ -111,6 +112,8 @@ type StudioActions = {
   setCreation: (kind: Creation['kind'] | undefined) => void;
   completeCreation: (gameId: string, record: Creation, askCodex: boolean) => void;
   draftAuthoring: (gameId: string, kind: Creation['kind'], id: string) => void;
+  draftConnection: (gameId: string, sourceId: string, targetId: string) => void;
+  acceptRemoval: (gameId: string, record: RecordRemoval, result: RemovalResult) => void;
   acceptScenes: (gameId: string, scenes: SceneManifest, clearReference?: boolean) => void;
   acceptAssets: (gameId: string, result: Pick<UploadResult, 'assets' | 'scenes'>) => void;
   startPlaytestRequest: () => void;
@@ -329,6 +332,30 @@ export const useStudio = create<StudioState & { actions: StudioActions }>()((set
       draftAuthoring(gameId, kind, id) {
         if (!acceptsGame(gameId)) return;
         set(authoringDraft(gameId, kind, id));
+      },
+      draftConnection(gameId, sourceId, targetId) {
+        if (!acceptsGame(gameId)) return;
+        const text = `Help connect scene "${sourceId}" to "${targetId}" in games/${gameId}. Review the existing hotspots, interactions, and game rules. Confirm with me what should trigger the transition before editing it.`;
+        set({ chatDraft: { text }, toolTab: 'codex', toolsOpen: true });
+      },
+      acceptRemoval(gameId, removal, result) {
+        const { snapshot, refresh, target, variantId, assetSelection, contentId } = get();
+        if (!acceptsGame(gameId) || !snapshot?.selected) return;
+        set({ snapshot: { ...snapshot, selected: { ...snapshot.selected, ...result } }, refresh: refresh + 1 });
+        if (removal.kind === 'scene' && target?.sceneId === removal.id) {
+          set({ target: null, variantId: undefined, reference: undefined });
+        } else if (removal.kind === 'hotspot' && target?.kind === 'hotspot' && target.sceneId === removal.sceneId && target.hotspotId === removal.id) {
+          get().actions.chooseScene(gameId, removal.sceneId);
+          return;
+        } else if (removal.kind === 'variant' && target?.sceneId === removal.sceneId && variantId === removal.id) {
+          get().actions.chooseScene(gameId, removal.sceneId, { variant: null });
+          return;
+        } else if (removal.kind === 'asset' && assetSelection?.id === removal.id) {
+          set({ assetSelection: undefined });
+        } else if (removal.kind === 'content' && contentId === removal.id) {
+          set({ contentId: undefined });
+        } else return;
+        window.history.replaceState(null, '', '?' + new URLSearchParams({ game: gameId }));
       },
       acceptScenes(gameId, scenes, clearReference = false) {
         const { snapshot, refresh } = get();

@@ -102,6 +102,10 @@ export function contentDiagnostics(catalog: ContentCatalog, scenes: SceneManifes
     const check = checker({ kind: 'scene', sceneId: scene.id }, scene.title);
     if (scene.locationId) check.record(scene.locationId, 'location');
     if (scene.backgroundAssetId) check.media(scene.backgroundAssetId, 'image');
+    for (const reference of scene.references) check.media(reference.assetId);
+    for (const entrance of scene.entrances) {
+      if (entrance.destinationSceneId) check.scene(entrance.destinationSceneId);
+    }
     for (const variant of scene.variants ?? []) check.media(variant.assetId, 'image');
     for (const prop of scene.props) {
       if (prop.itemId) check.record(prop.itemId, 'item');
@@ -114,6 +118,7 @@ export function contentDiagnostics(catalog: ContentCatalog, scenes: SceneManifes
     checkEffects(check, scene.onEnter ?? []);
     for (const hotspot of scene.hotspots) {
       const link = checker({ kind: 'hotspot', sceneId: scene.id, hotspotId: hotspot.id }, hotspot.label);
+      if (hotspot.destinationSceneId) link.scene(hotspot.destinationSceneId);
       if (hotspot.propId && !scene.props.some(({ id }) => id === hotspot.propId)) {
         link.issue(`"${hotspot.propId}" does not identify a placed prop.`);
       }

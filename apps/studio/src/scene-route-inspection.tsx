@@ -2,7 +2,7 @@ import { useLayoutEffect, useRef } from 'react';
 import type { GameCondition } from '@aigdk/schemas';
 import type { GameInspection } from './contracts.ts';
 import type { SceneRoute } from './scene-flow-layout.ts';
-import { ArrowLeft, ArrowRight, Pencil } from './studio-icons.tsx';
+import { ArrowLeft, ArrowRight, Pencil, Trash2 } from './studio-icons.tsx';
 import { Button } from './button.tsx';
 
 function describe(condition: GameCondition, title: (id: string) => string) {
@@ -14,12 +14,13 @@ function describe(condition: GameCondition, title: (id: string) => string) {
   }
 }
 
-export function SceneRouteInspection({ route, game, showScene, back, edit }: {
+export function SceneRouteInspection({ route, game, showScene, back, edit, remove }: {
   route: SceneRoute;
   game: GameInspection;
   showScene: (sceneId: string) => void;
   back: () => void;
   edit: () => void;
+  remove: () => void;
 }) {
   const panel = useRef<HTMLElement>(null);
   useLayoutEffect(() => { panel.current?.focus(); }, [route.id]);
@@ -44,8 +45,12 @@ export function SceneRouteInspection({ route, game, showScene, back, edit }: {
         <li key={index}>{describe(condition, title)}</li>)}</ul>
     </section>}
     {route.viaGameCode && <p className="notice">This hotspot runs a game interaction. Check the game code or Playtest to verify when the route is available.</p>}
-    <Button variant="outline" className="justify-self-start" onClick={edit}><Pencil aria-hidden="true" />
-      {route.kind === 'entrance' ? 'Edit entrance' : 'Open hotspot on canvas'}
-    </Button>
+    {route.shared && <p className="notice">A shared puzzle or story beat defines this route. Edit its effects in Story.</p>}
+    <div className="hotspot-list">
+      <Button variant="outline" onClick={edit}><Pencil aria-hidden="true" />
+        {route.kind === 'entrance' ? 'Edit entrance' : 'Open hotspot on canvas'}
+      </Button>
+      {!route.shared && <Button variant="destructive" onClick={remove}><Trash2 aria-hidden="true" />Delete route</Button>}
+    </div>
   </section>;
 }

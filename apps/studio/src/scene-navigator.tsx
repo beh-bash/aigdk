@@ -5,18 +5,20 @@ import { ChevronRight, Copy, Folder, Image } from './studio-icons.tsx';
 import { Button } from './button.tsx';
 import { studioPost } from './studio-api.ts';
 import { Badge, ErrorAlert } from './studio-feedback.tsx';
+import { RecordContextMenu } from './record-context-menu.tsx';
 
 type Scene = SceneManifest[number];
 type Destination = { group: string | null; anchorId?: string; edge?: 'before' | 'after' };
 const sceneDragType = 'application/x-aigdk-scene';
 
-export function SceneNavigator({ gameId, scenes, selected, selectedVariant, onSelect, onSave }: {
+export function SceneNavigator({ gameId, scenes, selected, selectedVariant, onSelect, onSave, remove }: {
   gameId: string;
   scenes: SceneManifest;
   selected: string | undefined;
   selectedVariant: string | undefined;
   onSelect: (id: string, variant?: string | null) => void;
   onSave: (scenes: SceneManifest) => void;
+  remove: (scene: Scene, variant?: NonNullable<Scene['variants']>[number]) => void;
 }) {
   const [dragged, setDragged] = useState<Scene>();
   const [target, setTarget] = useState<Destination>();
@@ -93,6 +95,7 @@ export function SceneNavigator({ gameId, scenes, selected, selectedVariant, onSe
         setDragged(scene);
       }}
       endDrag={endDrag}
+      remove={(variant) => remove(scene, variant)}
       reorder={(offset) => {
         const sibling = siblings[index + offset];
         if (sibling) void organize(scene, { group: scene.group ?? null, anchorId: sibling.id, edge: offset === -1 ? 'before' : 'after' }, true);
@@ -129,7 +132,7 @@ export function SceneNavigator({ gameId, scenes, selected, selectedVariant, onSe
   </nav>;
 }
 
-function SceneRow({ scene, selected, variant, draggable, dragging, dropEdge, dropEvents, startDrag, endDrag, choose, reorder }: {
+function SceneRow({ scene, selected, variant, draggable, dragging, dropEdge, dropEvents, startDrag, endDrag, choose, reorder, remove }: {
   scene: Scene;
   selected: boolean;
   variant: string | undefined;
@@ -141,10 +144,12 @@ function SceneRow({ scene, selected, variant, draggable, dragging, dropEdge, dro
   endDrag: () => void;
   choose: (variant?: string | null) => void;
   reorder: (offset: -1 | 1) => void;
+  remove: (variant?: NonNullable<Scene['variants']>[number]) => void;
 }) {
   const variants = scene.variants;
   const [variantsOpen, setVariantsOpen] = useState(selected);
   const heading = <div className="scene-variant-heading">
+    <RecordContextMenu label="Delete scene" remove={() => remove()}>
     <Button variant="ghost" size="sm" className="sidebar-row" title={scene.title} onClick={() => choose()}
       id={'scene-row-' + scene.id} draggable={draggable} data-scene-drag
       onDragStart={startDrag} onDragEnd={endDrag} aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown"
@@ -156,6 +161,7 @@ function SceneRow({ scene, selected, variant, draggable, dragging, dropEdge, dro
       aria-current={selected && !variants?.length ? 'true' : undefined}>
       <Image aria-hidden="true" /><span className="sidebar-label">{scene.title}</span>
     </Button>
+    </RecordContextMenu>
     {!!variants?.length && <Collapsible.Trigger className="sidebar-row scene-variant-toggle"
       aria-label={`Variations for ${scene.title}`} title={`Variations for ${scene.title}`}>
       <ChevronRight className="sidebar-chevron" aria-hidden="true" />
@@ -168,11 +174,13 @@ function SceneRow({ scene, selected, variant, draggable, dragging, dropEdge, dro
       <ul className="sidebar-branch">
         {[{ id: null, label: 'Default' }, ...variants].map(({ id, label }) => {
           const Icon = id === null ? Image : Copy;
-          return <li key={id ?? 'default'}>
-            <Button variant="ghost" size="sm" className="sidebar-row" title={label} onClick={() => choose(id)}
+          const button = <Button variant="ghost" size="sm" className="sidebar-row" title={label} onClick={() => choose(id)}
               aria-current={selected && (variant ?? null) === id ? 'true' : undefined}>
               <Icon aria-hidden="true" /><span className="sidebar-label">{label}</span>
-            </Button>
+            </Button>;
+          const record = variants.find((entry) => entry.id === id);
+          return <li key={id ?? 'default'}>
+            {record ? <RecordContextMenu label="Delete variant" remove={() => remove(record)}>{button}</RecordContextMenu> : button}
           </li>;
         })}
       </ul>

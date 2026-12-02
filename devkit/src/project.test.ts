@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, expect, test } from 'vitest';
 import sharp from 'sharp';
 import { deliveryFile } from './media.ts';
-import { addScene, archiveGame, attachAssetFile, createGame, inspectGame, listGames, readGameVisualDirection, readProjectVisualDirection, saveGameVisualDirection, saveHotspot, saveSceneDetails, sceneBrief, validateGame } from './project.ts';
+import { addScene, archiveGame, attachAssetFile, createGame, inspectGame, listGames, readGameVisualDirection, readProjectVisualDirection, removeGameRecord, saveGameVisualDirection, saveHotspot, saveSceneDetails, sceneBrief, validateGame } from './project.ts';
 import { getVisualLook } from './visual-look.ts';
 
 let repository: string;
@@ -188,4 +188,21 @@ test('saves normalized hotspots and rejects a stale edit without overwriting the
   ]);
   await expect(saveSceneDetails(repository, id, 'room', previousDetails, previousDetails)).resolves.toBeNull();
   await expect(validateGame(repository, id)).resolves.toMatchObject({ id });
+});
+
+test('protects linked scenes and removes a hotspot route without deleting the hotspot or its other effects', async () => {
+  const project = await createGame(repository, id, 'Route Fixture');
+  const file = join(project, 'content/scenes.json');
+  const room = { id: 'room', title: 'Room', summary: 'Start here.', entrances: [], props: [], references: [], hotspots: [
+    { id: 'door', label: 'Door', destinationSceneId: 'landing', bounds: { x: .1, y: .1, width: .2, height: .2 },
+      interaction: { type: 'effects', effects: [{ type: 'set-flag', id: 'door-used', value: true }, { type: 'go-to-scene', sceneId: 'landing' }] } },
+  ] };
+  await writeFile(file, JSON.stringify([room, { ...room, id: 'landing', title: 'Landing', hotspots: [] }]));
+
+  await expect(removeGameRecord(repository, id, { kind: 'scene', id: 'landing' })).rejects.toThrow('Scene "landing" does not exist');
+  const removed = await removeGameRecord(repository, id, { kind: 'route', id: 'door', sceneId: 'room', routeKind: 'hotspot', targetId: 'landing' });
+  const hotspot = removed?.scenes?.[0]?.hotspots[0];
+  expect(hotspot?.destinationSceneId).toBeUndefined();
+  expect(hotspot?.interaction).toEqual({ type: 'effects', effects: [{ type: 'set-flag', id: 'door-used', value: true }] });
+  await expect(removeGameRecord(repository, id, { kind: 'scene', id: 'landing' })).resolves.toMatchObject({ scenes: [{ id: 'room' }] });
 });
