@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
-import { AlertDialog } from '@base-ui/react/alert-dialog';
 import { CaseSensitive, ChevronRight, Code, Folder, LayoutPanelLeft, Monitor, Moon, Plus, Settings, Sun, Type } from './studio-icons.tsx';
 import { baseColors, defaultAppearance, layouts, modes, styles, themes, useAppearance, type Appearance } from './appearance-store.ts';
 import { fonts, loadStudioFont, type StudioFont } from './studio-fonts.ts';
@@ -154,27 +153,10 @@ export function AppearanceSettings() {
         </section>
       </div>
       <footer className="mt-6 flex flex-wrap items-center justify-between gap-2 border-t border-border pt-4">
-        <AlertDialog.Root>
-          <AlertDialog.Trigger render={<Button variant="destructive" />}>Reset appearance</AlertDialog.Trigger>
-          <AlertDialog.Portal>
-            <AlertDialog.Backdrop className="studio-backdrop" />
-            <AlertDialog.Popup className="studio-dialog">
-              <header><AlertDialog.Title className="text-sm font-semibold">Reset appearance?</AlertDialog.Title></header>
-              <div className="studio-dialog-body">
-                <AlertDialog.Description className="text-xs text-muted-foreground">
-                  This restores the defaults in the preview. Select Apply appearance to save them.
-                </AlertDialog.Description>
-              </div>
-              <footer className="studio-dialog-footer">
-                <AlertDialog.Close render={<Button variant="outline" />}>Cancel</AlertDialog.Close>
-                <AlertDialog.Close render={<Button variant="destructive" />} onClick={() => {
-                  setHovered(undefined);
-                  setDraft(defaultAppearance);
-                }}>Reset appearance</AlertDialog.Close>
-              </footer>
-            </AlertDialog.Popup>
-          </AlertDialog.Portal>
-        </AlertDialog.Root>
+        <Button variant="destructive" type="button" onClick={() => {
+          setHovered(undefined);
+          setDraft(defaultAppearance);
+        }}>Reset appearance</Button>
         <div className="flex flex-wrap gap-2">
           <Button variant="outline" type="button" disabled={!hasChanges} onClick={() => {
             setHovered(undefined);
