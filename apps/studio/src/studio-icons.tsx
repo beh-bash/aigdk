@@ -11,7 +11,6 @@ export {
   ChevronUp,
   Code,
   Copy,
-  Ellipsis,
   ExternalLink,
   FileAudio,
   FileImage,

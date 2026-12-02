@@ -344,7 +344,7 @@ export async function connectScenes(repository: string, id: string, sourceId: st
   });
 }
 
-type SceneOrganization = { group: string | undefined } | { siblingId: string; direction: 'up' | 'down' };
+type ScenePlacement = { anchorId: string; edge: 'before' | 'after' };
 
 function moveSceneToGroup(scenes: SceneManifest, scene: SceneManifest[number], group: string | undefined) {
   if (scene.group === group) return;
@@ -356,27 +356,30 @@ function moveSceneToGroup(scenes: SceneManifest, scene: SceneManifest[number], g
 }
 
 export async function organizeScene(repository: string, id: string, sceneId: string,
-  previousGroup: string | undefined, change: SceneOrganization): Promise<SceneManifest | null> {
+  previousGroup: string | undefined, group: string | undefined, placement?: ScenePlacement): Promise<SceneManifest | null> {
   return updateScenes(repository, id, (scenes) => {
     const scene = scenes.find((entry) => entry.id === sceneId);
-    if (!scene) return false;
-    if ('group' in change) {
-      if (scene.group === change.group) return true;
-      if (scene.group !== previousGroup) return false;
-      moveSceneToGroup(scenes, scene, change.group);
+    if (!scene || (scene.group !== previousGroup && scene.group !== group)) return false;
+    if (!placement) {
+      moveSceneToGroup(scenes, scene, group);
       return true;
     }
-    if (scene.group !== previousGroup) return false;
-    const siblings = scenes.filter((entry) => entry.group === scene.group);
-    const index = siblings.indexOf(scene);
-    const offset = change.direction === 'up' ? -1 : 1;
-    if (siblings[index - offset]?.id === change.siblingId) return true;
-    const sibling = siblings[index + offset];
-    if (sibling?.id !== change.siblingId) return false;
-    const sourceIndex = scenes.indexOf(scene);
-    const siblingIndex = scenes.indexOf(sibling);
-    scenes[sourceIndex] = sibling;
-    scenes[siblingIndex] = scene;
+    const siblings = scenes.filter((entry) => entry !== scene && entry.group === group);
+    const anchorIndex = siblings.findIndex(({ id }) => id === placement.anchorId);
+    if (anchorIndex === -1) return false;
+    const offset = placement.edge === 'after' ? 1 : 0;
+    if (scene.group === group) {
+      siblings.splice(anchorIndex + offset, 0, scene);
+      let siblingIndex = 0;
+      for (let index = 0; index < scenes.length; index++) {
+        if (scenes[index]?.group === group) scenes[index] = siblings[siblingIndex++]!;
+      }
+      return true;
+    }
+    const anchor = siblings[anchorIndex]!;
+    scenes.splice(scenes.indexOf(scene), 1);
+    scene.group = group;
+    scenes.splice(scenes.indexOf(anchor) + offset, 0, scene);
     return true;
   });
 }

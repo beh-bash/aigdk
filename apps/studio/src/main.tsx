@@ -184,7 +184,9 @@ function Studio() {
   }
 
   return (
-    <main ref={studioElement} aria-label="Studio" className="studio studio-layout" onDragStart={(event) => event.preventDefault()}
+    <main ref={studioElement} aria-label="Studio" className="studio studio-layout" onDragStart={(event) => {
+      if (!(event.target instanceof HTMLElement && event.target.hasAttribute('data-scene-drag'))) event.preventDefault();
+    }}
       onKeyDown={(event) => {
         if (event.key !== 'Escape' || event.defaultPrevented || (!sidebarOverlayOpen && !chatPointMode) ||
           !(event.target instanceof Node && event.currentTarget.contains(event.target))) return;

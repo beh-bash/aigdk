@@ -1,16 +1,14 @@
-import { useState } from 'react';
+import { useState, type DragEvent } from 'react';
 import { Collapsible } from '@base-ui/react/collapsible';
-import { Menu } from '@base-ui/react/menu';
 import type { SceneManifest } from '@aigdk/schemas';
-import { ArrowDown, ArrowUp, ChevronRight, Copy, Ellipsis, Folder, Image } from './studio-icons.tsx';
+import { ChevronRight, Copy, Folder, Image } from './studio-icons.tsx';
 import { Button } from './button.tsx';
-import { IconButton } from './icon-button.tsx';
-import { SceneGroupField } from './scene-group-field.tsx';
-import { StudioDialog } from './studio-dialog.tsx';
 import { studioPost } from './studio-api.ts';
-import { Badge, ErrorAlert, Spinner } from './studio-feedback.tsx';
+import { Badge, ErrorAlert } from './studio-feedback.tsx';
 
 type Scene = SceneManifest[number];
+type Destination = { group: string | null; anchorId?: string; edge?: 'before' | 'after' };
+const sceneDragType = 'application/x-aigdk-scene';
 
 export function SceneNavigator({ gameId, scenes, selected, selectedVariant, onSelect, onSave }: {
   gameId: string;
@@ -20,9 +18,11 @@ export function SceneNavigator({ gameId, scenes, selected, selectedVariant, onSe
   onSelect: (id: string, variant?: string | null) => void;
   onSave: (scenes: SceneManifest) => void;
 }) {
-  const [move, setMove] = useState<{ scene: Scene; group: string | undefined }>();
+  const [dragged, setDragged] = useState<Scene>();
+  const [target, setTarget] = useState<Destination>();
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
   const [collapsedGroups, setCollapsedGroups] = useState<string[]>([]);
   const groups = new Map<string, SceneManifest>();
   const rootScenes: SceneManifest = [];
@@ -33,42 +33,89 @@ export function SceneNavigator({ gameId, scenes, selected, selectedVariant, onSe
     else groups.set(scene.group, [scene]);
   }
 
-  async function organize(scene: Scene, change: { group: string | null } | { siblingId: string; direction: 'up' | 'down' }) {
+  async function organize(scene: Scene, destination: Destination, restoreFocus = false) {
     if (pending) return;
     setPending(true);
     setError('');
+    setNotice('');
     try {
-      const response = await studioPost('organize-scene', { gameId, sceneId: scene.id, previousGroup: scene.group ?? null, ...change });
+      const { group } = destination;
+      const response = await studioPost('organize-scene', { gameId, sceneId: scene.id, previousGroup: scene.group ?? null, ...destination });
       onSave((await response.json() as { scenes: SceneManifest }).scenes);
-      setMove(undefined);
-      if ('group' in change) {
-        setCollapsedGroups((current) => current.filter((name) => name !== change.group));
-        requestAnimationFrame(() => document.getElementById('scene-actions-' + scene.id)?.focus({ preventScroll: true }));
-      }
+      setCollapsedGroups((current) => current.filter((name) => name !== group));
+      setNotice(scene.title + ' moved ' + (group === null ? 'at the root.' : 'in ' + group + '.'));
+      if (restoreFocus) requestAnimationFrame(() => document.getElementById('scene-row-' + scene.id)?.focus({ preventScroll: true }));
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : 'Could not organize the scene.');
     } finally { setPending(false); }
   }
 
+  function endDrag() {
+    setDragged(undefined);
+    setTarget(undefined);
+  }
+
+  function dropEvents<E extends HTMLElement>(resolve: (event: DragEvent<E>) => Destination, siblings?: SceneManifest) {
+    return {
+      onDragOver(event: DragEvent<E>) {
+        if (!dragged || pending || !event.dataTransfer.types.includes(sceneDragType)) return;
+        const destination = resolve(event);
+        if (destination.anchorId === dragged.id) return;
+        event.preventDefault();
+        event.dataTransfer.dropEffect = 'move';
+        setTarget((current) => current?.group === destination.group && current?.anchorId === destination.anchorId &&
+          current?.edge === destination.edge ? current : destination);
+      },
+      onDrop(event: DragEvent<E>) {
+        if (!dragged || pending || event.dataTransfer.getData(sceneDragType) !== dragged.id) return;
+        event.preventDefault();
+        const destination = resolve(event);
+        endDrag();
+        if (destination.anchorId === dragged.id) return;
+        const last = siblings?.filter(({ id }) => id !== dragged.id).at(-1);
+        void organize(dragged, last ? { ...destination, anchorId: last.id, edge: 'after' } : destination);
+      },
+    };
+  }
+
   function renderScene(scene: Scene, index: number, siblings: SceneManifest) {
     return <SceneRow key={scene.id} scene={scene} selected={selected === scene.id} variant={selectedVariant}
-      choose={(variant) => onSelect(scene.id, variant)} pending={pending}
-      canMoveUp={index > 0} canMoveDown={index < siblings.length - 1}
-      openMove={() => { setError(''); setMove({ scene, group: scene.group }); }}
+      choose={(variant) => onSelect(scene.id, variant)} draggable={!pending} dragging={dragged?.id === scene.id}
+      dropEdge={target?.anchorId === scene.id ? target.edge : undefined}
+      dropEvents={dropEvents<HTMLLIElement>((event) => {
+        const bounds = event.currentTarget.querySelector('.scene-variant-heading')!.getBoundingClientRect();
+        return { group: scene.group ?? null, anchorId: scene.id, edge: event.clientY < bounds.top + bounds.height / 2 ? 'before' : 'after' };
+      })}
+      startDrag={(event) => {
+        event.dataTransfer.effectAllowed = 'move';
+        event.dataTransfer.setData(sceneDragType, scene.id);
+        setError('');
+        setDragged(scene);
+      }}
+      endDrag={endDrag}
       reorder={(offset) => {
         const sibling = siblings[index + offset];
-        if (sibling) void organize(scene, { siblingId: sibling.id, direction: offset === -1 ? 'up' : 'down' });
+        if (sibling) void organize(scene, { group: scene.group ?? null, anchorId: sibling.id, edge: offset === -1 ? 'before' : 'after' }, true);
       }} />;
   }
 
   if (!scenes.length) return <p className="rail-empty notice">No scenes yet.</p>;
-  return <nav className="sidebar-navigator" aria-label="Scene navigator">
-    {error && !move && <ErrorAlert className="mb-2">{error}</ErrorAlert>}
+  return <nav className="sidebar-navigator" aria-label="Scene navigator"
+    onDragOver={(event) => { if (!event.defaultPrevented) setTarget(undefined); }}
+    onDragLeave={(event) => {
+      if (!(event.relatedTarget instanceof Node) || !event.currentTarget.contains(event.relatedTarget)) setTarget(undefined);
+    }}>
+    <span role="status" className="sr-only">{notice}</span>
+    {error && <ErrorAlert className="mb-2">{error}</ErrorAlert>}
     {rootScenes.length > 0 && <ul aria-label="Root scenes">{rootScenes.map(renderScene)}</ul>}
+    {dragged && <div className="scene-root-drop" data-drop-active={target?.group === null && !target.anchorId || undefined}
+      {...dropEvents(() => ({ group: null }), rootScenes)}>Drop at root</div>}
     {Array.from(groups, ([name, records]) => (
       <Collapsible.Root key={name} open={!collapsedGroups.includes(name)} data-slot="collapsible"
         onOpenChange={(open) => setCollapsedGroups((current) => open ? current.filter((group) => group !== name) : [...current, name])}>
-        <Collapsible.Trigger className="sidebar-row sidebar-group" data-slot="collapsible-trigger">
+        <Collapsible.Trigger className="sidebar-row sidebar-group" data-slot="collapsible-trigger"
+          data-drop-active={target?.group === name && !target.anchorId || undefined}
+          {...dropEvents(() => ({ group: name }), records)}>
           <ChevronRight className="sidebar-chevron" aria-hidden="true" />
           <Folder aria-hidden="true" />
           <span className="sidebar-label" title={name}>{name}</span>
@@ -79,42 +126,32 @@ export function SceneNavigator({ gameId, scenes, selected, selectedVariant, onSe
         </Collapsible.Panel>
       </Collapsible.Root>
     ))}
-    {move && <StudioDialog open title="Move scene" description={move.scene.title}
-      onOpenChange={(open) => {
-        if (!open && !pending) { setMove(undefined); setError(''); }
-      }}>
-      <form className="grid gap-3" onSubmit={(event) => {
-        event.preventDefault();
-        void organize(move.scene, { group: move.group?.trim() || null });
-      }}>
-        <SceneGroupField scenes={scenes} value={move.group} disabled={pending}
-          onChange={(group) => { setMove({ ...move, group }); setError(''); }} />
-        {error && <ErrorAlert>{error}</ErrorAlert>}
-        <div className="flex justify-end gap-2">
-          <Button type="button" variant="outline" disabled={pending} onClick={() => { setMove(undefined); setError(''); }}>Cancel</Button>
-          <Button type="submit" disabled={pending || (move.group?.trim() || undefined) === move.scene.group}>
-            {pending && <Spinner />}{pending ? 'Moving…' : 'Move scene'}
-          </Button>
-        </div>
-      </form>
-    </StudioDialog>}
   </nav>;
 }
 
-function SceneRow({ scene, selected, variant, pending, canMoveUp, canMoveDown, choose, openMove, reorder }: {
+function SceneRow({ scene, selected, variant, draggable, dragging, dropEdge, dropEvents, startDrag, endDrag, choose, reorder }: {
   scene: Scene;
   selected: boolean;
   variant: string | undefined;
-  pending: boolean;
-  canMoveUp: boolean;
-  canMoveDown: boolean;
+  draggable: boolean;
+  dragging: boolean;
+  dropEdge: Destination['edge'];
+  dropEvents: { onDragOver: (event: DragEvent<HTMLLIElement>) => void; onDrop: (event: DragEvent<HTMLLIElement>) => void };
+  startDrag: (event: DragEvent<HTMLButtonElement>) => void;
+  endDrag: () => void;
   choose: (variant?: string | null) => void;
-  openMove: () => void;
   reorder: (offset: -1 | 1) => void;
 }) {
   const variants = scene.variants;
   const heading = <div className="scene-variant-heading">
     <Button variant="ghost" size="sm" className="sidebar-row" title={scene.title} onClick={() => choose()}
+      id={'scene-row-' + scene.id} draggable={draggable} data-scene-drag
+      onDragStart={startDrag} onDragEnd={endDrag} aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown"
+      onKeyDown={(event) => {
+        if (!draggable || !event.altKey || (event.key !== 'ArrowUp' && event.key !== 'ArrowDown')) return;
+        event.preventDefault();
+        reorder(event.key === 'ArrowUp' ? -1 : 1);
+      }}
       aria-current={selected && !variants?.length ? 'true' : undefined}>
       <Image aria-hidden="true" /><span className="sidebar-label">{scene.title}</span>
     </Button>
@@ -122,21 +159,9 @@ function SceneRow({ scene, selected, variant, pending, canMoveUp, canMoveDown, c
       aria-label={`Variations for ${scene.title}`} title={`Variations for ${scene.title}`}>
       <ChevronRight className="sidebar-chevron" aria-hidden="true" />
     </Collapsible.Trigger>}
-    <Menu.Root>
-      <Menu.Trigger render={<IconButton id={'scene-actions-' + scene.id} label={`Actions for ${scene.title}`} size="icon-sm"
-        disabled={pending}><Ellipsis aria-hidden="true" /></IconButton>} />
-      <Menu.Portal>
-        <Menu.Positioner align="end" sideOffset={4} className="appearance-positioner">
-          <Menu.Popup className="scene-actions-menu">
-            <Menu.Item onClick={openMove}><Folder aria-hidden="true" />Move to…</Menu.Item>
-            <Menu.Item disabled={!canMoveUp} onClick={() => reorder(-1)}><ArrowUp aria-hidden="true" />Move up</Menu.Item>
-            <Menu.Item disabled={!canMoveDown} onClick={() => reorder(1)}><ArrowDown aria-hidden="true" />Move down</Menu.Item>
-          </Menu.Popup>
-        </Menu.Positioner>
-      </Menu.Portal>
-    </Menu.Root>
   </div>;
-  return <li>{variants?.length ? <Collapsible.Root defaultOpen={selected}>
+  return <li className="scene-drop-row" data-drop-edge={dropEdge} data-scene-dragging={dragging || undefined} {...dropEvents}>
+    {variants?.length ? <Collapsible.Root defaultOpen={selected}>
     {heading}
     <Collapsible.Panel>
       <ul className="sidebar-branch">

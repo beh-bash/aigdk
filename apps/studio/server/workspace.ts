@@ -308,17 +308,16 @@ export function studioWorkspace(repository: string): Plugin {
           } else if (url.pathname === '/organize-scene') {
             const previous = sceneDetails.shape.group.nullable().safeParse(body.previousGroup);
             const group = sceneDetails.shape.group.nullable().safeParse(body.group);
-            const sibling = gameId.optional().safeParse(body.siblingId);
-            const direction = body.direction;
-            if (!previous.success || previous.data === undefined || !group.success || !sibling.success ||
-                (group.data === undefined) === (sibling.data === undefined) ||
-                (sibling.data ? direction !== 'up' && direction !== 'down' : direction !== undefined)) {
-              json(response, 400, { error: 'Choose a destination group or an adjacent scene.' });
+            const anchor = gameId.optional().safeParse(body.anchorId);
+            const edge = body.edge;
+            if (!previous.success || previous.data === undefined || !group.success || !anchor.success ||
+                group.data === undefined ||
+                (anchor.data ? edge !== 'before' && edge !== 'after' : edge !== undefined)) {
+              json(response, 400, { error: 'Choose a destination and scene position.' });
               return;
             }
-            scenes = await organizeScene(repository, id.data, sceneId.data, previous.data ?? undefined,
-              sibling.data && (direction === 'up' || direction === 'down')
-                ? { siblingId: sibling.data, direction } : { group: group.data ?? undefined });
+            scenes = await organizeScene(repository, id.data, sceneId.data, previous.data ?? undefined, group.data ?? undefined,
+              anchor.data && (edge === 'before' || edge === 'after') ? { anchorId: anchor.data, edge } : undefined);
           } else {
             const details = sceneDetails.safeParse(body.details);
             const previous = sceneDetails.safeParse(body.previous);
