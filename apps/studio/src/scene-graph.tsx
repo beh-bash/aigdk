@@ -100,7 +100,6 @@ export function SceneGraph({ ref, gameId, cameras, scenes, catalog, preview, sta
   const [layout, setLayout] = useState<FlowLayout>();
   const [layoutError, setLayoutError] = useState(false);
   const [focus, setFocus] = useState(false);
-  const [hoveredEdge, setHoveredEdge] = useState<string>();
   const fitted = useRef(false);
   const routes = readSceneRoutes(scenes, catalog);
   const layoutKey = JSON.stringify(layoutInput(scenes, routes, startSceneId));
@@ -160,12 +159,19 @@ export function SceneGraph({ ref, gameId, cameras, scenes, catalog, preview, sta
   });
   const edges: RouteEdge[] = routes.map((route) => {
     const related = route.source === selected || route.target === selected;
-    const active = selectedRoute === route.id || related;
+    const inspected = selectedRoute === route.id;
+    const active = inspected || (focus && related);
     return { id: route.id, source: route.source, target: route.target, sourceHandle: 'scene', targetHandle: 'entrance',
-      type: 'route', zIndex: active ? 1 : 0, selected: selectedRoute === route.id, ariaLabel: route.label,
+      type: 'route', zIndex: active ? 1 : 0, selected: inspected, ariaLabel: route.label,
+      domAttributes: { onKeyDownCapture: (event) => {
+        if (event.key !== 'Enter' && event.key !== ' ') return;
+        event.preventDefault();
+        event.stopPropagation();
+        void showRoute(route);
+      } },
       markerEnd: { type: MarkerType.ArrowClosed, width: 15, height: 15, color: active ? 'var(--accent)' : 'var(--muted)' },
-      data: { route, geometry: layout?.edges[route.id], active, muted: focus && !!selected && !related,
-        showLabel: active || hoveredEdge === route.id, inspect: (route) => void showRoute(route) } };
+      data: { route, geometry: layout?.edges[route.id], active, muted: focus && !!selected && !active,
+        showLabel: inspected, inspect: (route) => void showRoute(route) } };
   });
 
   if (connection) {
@@ -189,8 +195,6 @@ export function SceneGraph({ ref, gameId, cameras, scenes, catalog, preview, sta
     <ReactFlow nodes={nodes} edges={edges} nodeTypes={nodeTypes} edgeTypes={edgeTypes} style={{ visibility: ready ? undefined : 'hidden' }}
       onNodeClick={(_, node) => choose(node.id)}
       onEdgeClick={(_, edge) => { if (edge.data && !edge.data.draft) void showRoute(edge.data.route); }}
-      onEdgeMouseEnter={(_, edge) => setHoveredEdge(edge.id)}
-      onEdgeMouseLeave={() => setHoveredEdge(undefined)}
       onNodeDoubleClick={(event, node) => {
         if (event.target instanceof Element && event.target.closest('button, .react-flow__handle')) return;
         openCanvas(node.id);
