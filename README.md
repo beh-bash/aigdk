@@ -50,7 +50,7 @@ Keep private games in a separate private checkout. Studio currently discovers ga
 | `pnpm game:create <id> --title "My Game"` | Creates an empty SPA and saves its editable visual direction. Use `--look <id>` for a saved look or `--look-file <file>` for a custom one. |
 | `pnpm look:list` | Lists the visual looks available for new games. |
 | `pnpm --silent scene:brief <id> <scene-id>` | Reads a scene's entrances, props, hotspots, visual direction, and linked asset records for authoring. |
-| `pnpm game:dev <id> [--port <port>]` | Starts or reuses the game's loopback dev server. New games get an available port from 5180 by default. An explicit port applies on startup and fails if busy. |
+| `pnpm game:dev <id> [--port <port>]` | Starts or reuses the game's loopback dev server. The operating system assigns a free port by default. An explicit port applies on startup and fails if unavailable. |
 | `pnpm game:validate <id>` | Checks game metadata, asset records, and referenced files. |
 | `pnpm game:test <id>` | Validates the game, then runs its Vitest suite. |
 | `pnpm game:build <id>` | Validates and type-checks the game, then builds to `games/<id>/dist/`. |
