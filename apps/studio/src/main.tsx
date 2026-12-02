@@ -7,7 +7,7 @@ import { Tooltip } from '@base-ui/react/tooltip';
 import { Toggle } from '@base-ui/react/toggle';
 import { ToggleGroup } from '@base-ui/react/toggle-group';
 import { BookOpen, Box, ChevronRight, ExternalLink, FolderOpen, GitFork, Globe, LayoutPanelLeft, MediaLibrary, MessageSquare, Palette, PanelLeft, PanelRight, Play, Plus, Settings, SlidersHorizontal, Sparkles, Square } from './studio-icons.tsx';
-import { IconPicker } from './icon-picker.tsx';
+import { AssetImport } from './asset-import.tsx';
 import type { GameInspection, NumberedScenePoint, StudioWorkspace } from './contracts.ts';
 import { AppearanceEffects, AppearanceSettings } from './appearance.tsx';
 import { AssetNavigator, assetTitle, type AssetSelection } from './asset-navigator.tsx';
@@ -212,16 +212,6 @@ function Studio() {
                   <PanelLeft aria-hidden="true" />
                 </IconButton>
               </div>
-              <div className="rail-group rail-project-actions" role="group" aria-label="Project actions">
-                <Tooltip.Root>
-                  <ProjectsDialog activeId={pickerValue}
-                    trigger={<Tooltip.Trigger render={<Button variant="ghost" size="icon" aria-label="Projects" />}>
-                      <FolderOpen aria-hidden="true" />
-                    </Tooltip.Trigger>} />
-                  <RailTooltip>Projects</RailTooltip>
-                </Tooltip.Root>
-                <PlaytestControl gameId={game?.id} />
-              </div>
               <Tabs.List className="rail-group rail-views" aria-label="Studio views">
                 {workspaceTabs.map((view) => {
                   const Icon = viewIcons[view];
@@ -255,9 +245,9 @@ function Studio() {
           </Tabs.Panel>)}
           <Tabs.Panel value="Assets">{navigationOpen && game?.assets && <>
             <div className="navigator-actions grid gap-1.5">
-              <Button variant="outline" onClick={() => actions.setCreation('asset')}><Plus aria-hidden="true" />New asset</Button>
-              <IconPicker key={game.id} gameId={game.id}
-                imported={({ asset, assets }) => completeCreation({ kind: 'asset', id: asset.id, assets }, false)} />
+              <AssetImport key={game.id} projectId={game.id} assets={game.assets}
+                accepted={(result) => actions.acceptAssets(game.id, result)} select={(id) => chooseAsset({ id })} />
+              <Button variant="outline" onClick={() => actions.setCreation('asset')}><Sparkles aria-hidden="true" />Generate with Codex</Button>
             </div>
             <AssetNavigator key={game.id} assets={game.assets} selected={asset && { id: asset.id, path: assetPath }} choose={chooseAsset}
               view={assetView} selectView={(view) => actions.showAssetView(game.id, view)} />
@@ -289,8 +279,23 @@ function Studio() {
               </li>)}
             </ol>
           </nav>
-          {game && !settingsOpen && <IconButton id="studio-tools-toggle" label="Toggle Inspector and Codex panel" className={sidebarToggleClass} aria-controls="studio-tools"
-            side="bottom" aria-expanded={toolsVisible} onClick={() => toggleSidebar('tools')}><PanelRight aria-hidden="true" /></IconButton>}
+          <div className="flex shrink-0 items-center gap-1">
+            <div className="flex items-center gap-1" role="group" aria-label="Project actions">
+              <Tooltip.Root>
+                <ProjectsDialog activeId={pickerValue}
+                  trigger={<Tooltip.Trigger render={<Button variant="ghost" size="icon" aria-label="Projects" />}>
+                    <FolderOpen aria-hidden="true" />
+                  </Tooltip.Trigger>} />
+                <RailTooltip side="bottom">Projects</RailTooltip>
+              </Tooltip.Root>
+              <PlaytestControl gameId={game?.id} />
+            </div>
+            {game && !settingsOpen && <>
+              <span className="mx-0.5 h-4 w-px bg-border" aria-hidden="true" />
+              <IconButton id="studio-tools-toggle" label="Toggle Inspector and Codex panel" className={sidebarToggleClass} aria-controls="studio-tools"
+                side="bottom" aria-expanded={toolsVisible} onClick={() => toggleSidebar('tools')}><PanelRight aria-hidden="true" /></IconButton>
+            </>}
+          </div>
         </header>
       {settingsOpen && <section className="workspace settings-workspace" aria-label="Settings" inert={sidebarOverlayOpen}>
         <AppearanceSettings />
@@ -429,9 +434,9 @@ function Studio() {
   );
 }
 
-function RailTooltip({ children }: { children: string }) {
+function RailTooltip({ children, side = 'right' }: { children: string; side?: 'right' | 'bottom' }) {
   return <Tooltip.Portal>
-    <Tooltip.Positioner side="right" sideOffset={8} className="appearance-positioner">
+    <Tooltip.Positioner side={side} sideOffset={8} className="appearance-positioner">
       <Tooltip.Popup className="studio-tooltip" role="tooltip">{children}</Tooltip.Popup>
     </Tooltip.Positioner>
   </Tooltip.Portal>;
@@ -476,7 +481,7 @@ function PlaytestControl({ gameId }: { gameId: string | undefined }) {
   const playing = preview && preview.gameId === gameId;
   const label = playPending ? 'Working…' : playing ? 'Stop playtest' : 'Playtest';
   return <>
-    <IconButton label={label} side="right"
+    <IconButton label={label} side="bottom"
       disabled={playPending || !gameId} onClick={() => void togglePlaytest()}>
       {playPending ? <Spinner /> : playing ? <>
         <span className="group-hover/button:hidden group-focus-visible/button:hidden"><Spinner /></span>
@@ -488,7 +493,7 @@ function PlaytestControl({ gameId }: { gameId: string | undefined }) {
         target="_blank" rel="noopener noreferrer" aria-label="Open playtest tab" />}>
         <ExternalLink size={15} aria-hidden="true" />
       </Tooltip.Trigger>
-      <RailTooltip>Open playtest tab</RailTooltip>
+      <RailTooltip side="bottom">Open playtest tab</RailTooltip>
     </Tooltip.Root>}
   </>;
 }

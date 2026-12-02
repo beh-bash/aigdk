@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 import { Sparkles, Upload } from './studio-icons.tsx';
 import type { AssetManifest, SceneManifest } from '@aigdk/schemas';
+import { mediaTypes, uploadSizeError } from './asset-upload-formats.ts';
 import { Button } from './button.tsx';
 import { Input, Textarea } from './form-controls.tsx';
 import { SelectField } from './select.tsx';
@@ -82,12 +83,13 @@ export function AttachFile({ gameId, target, kind, label, uploaded }: {
   const [error, setError] = useState('');
   return <>
     <input ref={input} type="file" hidden
-      accept={kind === 'image' ? 'image/png,image/jpeg,image/webp,image/gif,image/avif,image/svg+xml' : '.mp3,.m4a,.ogg,.opus,.wav,.webm'}
+      accept={[...mediaTypes[kind].keys()].join(',')}
       onChange={async (event) => {
         const file = event.currentTarget.files?.[0];
         event.currentTarget.value = '';
         if (!file || pending) return;
-        if (file.size > 20 * 1024 * 1024) { setError('Choose a file up to 20 MB.'); return; }
+        const error = uploadSizeError(file.name.slice(file.name.lastIndexOf('.')).toLowerCase(), file.size);
+        if (error) { setError(error); return; }
         setPending(true);
         setError('');
         try {

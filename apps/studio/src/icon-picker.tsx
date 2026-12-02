@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Button } from './button.tsx';
 import type { CatalogIcon, IconCatalogPage } from './contracts.ts';
 import { Input } from './form-controls.tsx';
@@ -6,35 +6,28 @@ import type { UploadResult } from './record-creation.tsx';
 import { ScrollArea } from './scroll-area.tsx';
 import { SelectField } from './select.tsx';
 import { studioGet, studioPost } from './studio-api.ts';
-import { StudioDialog } from './studio-dialog.tsx';
 import { ErrorAlert, Spinner } from './studio-feedback.tsx';
-import { Image, Search, Upload } from './studio-icons.tsx';
-
-type Choice = { icon: CatalogIcon } | { file: File };
+import { Search } from './studio-icons.tsx';
 
 function iconPreview(icon: CatalogIcon) {
   return '/api/studio/icon-preview?' + new URLSearchParams({ pack: icon.pack, name: icon.name });
 }
 
-function choiceTitle(choice: Choice) {
-  return 'icon' in choice ? choice.icon.title : choice.file.name.replace(/\.svg$/i, '').replace(/[-_]+/g, ' ');
-}
-
-export function IconPicker({ gameId, imported }: { gameId: string; imported: (result: UploadResult) => void }) {
-  const [open, setOpen] = useState(false);
+export function IconPicker({ gameId, imported, setBusy }: {
+  gameId: string;
+  imported: (result: UploadResult) => void;
+  setBusy: (busy: boolean) => void;
+}) {
   const [input, setInput] = useState({ query: '', pack: 'gi', page: 0 });
   const [results, setResults] = useState<IconCatalogPage>();
   const [loading, setLoading] = useState(true);
-  const [choice, setChoice] = useState<Choice>();
+  const [icon, setIcon] = useState<CatalogIcon>();
   const [searchError, setSearchError] = useState('');
   const [importError, setImportError] = useState('');
   const [pending, setPending] = useState(false);
-  const fileInput = useRef<HTMLInputElement>(null);
   const resultsViewport = useRef<HTMLDivElement>(null);
-  const formId = useId();
 
   useEffect(() => {
-    if (!open) return;
     const request = new AbortController();
     const timer = setTimeout(async () => {
       try {
@@ -51,10 +44,10 @@ export function IconPicker({ gameId, imported }: { gameId: string; imported: (re
       }
     }, 150);
     return () => { clearTimeout(timer); request.abort(); };
-  }, [open, input]);
+  }, [input]);
 
-  function choose(next: Choice) {
-    setChoice(next);
+  function choose(next: CatalogIcon) {
+    setIcon(next);
     setImportError('');
   }
 
@@ -65,29 +58,9 @@ export function IconPicker({ gameId, imported }: { gameId: string; imported: (re
     setInput(next);
   }
 
-  const title = choice ? choiceTitle(choice) : '';
+  const title = icon?.title ?? '';
   const suggestedId = title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 52).replace(/-$/, '');
-  const icon = choice && 'icon' in choice ? choice.icon : undefined;
-  const file = choice && 'file' in choice ? choice.file : undefined;
-
-  return <StudioDialog open={open} onOpenChange={(next) => {
-    if (pending) return;
-    setOpen(next);
-    if (!next) {
-      setChoice(undefined);
-      setImportError('');
-      setInput((current) => ({ ...current, page: 0 }));
-    } else {
-      setLoading(true);
-      setSearchError('');
-    }
-  }} title="Import icon" className="icon-picker-dialog"
-    trigger={<Button variant="outline"><Image aria-hidden="true" />Import icon</Button>}
-    footer={<>
-      <Button variant="outline" type="button" disabled={pending} onClick={() => fileInput.current?.click()}><Upload aria-hidden="true" />Choose SVG</Button>
-      <Button type="submit" form={formId} disabled={!choice || pending}>{pending && <Spinner />}{pending ? 'Importing…' : 'Add to game'}</Button>
-    </>}>
-    <div className="icon-picker-body">
+  return <div className="icon-picker-body">
       <div className="grid gap-2 sm:grid-cols-2 sm:items-end">
         <label className="grid gap-1.5 text-xs font-medium">
           Search icons
@@ -110,7 +83,7 @@ export function IconPicker({ gameId, imported }: { gameId: string; imported: (re
             {results?.icons.map((entry) => <Button key={entry.pack + '/' + entry.name} variant="outline"
               className="h-auto min-w-0 flex-col gap-1 px-2 py-2 aria-pressed:border-ring aria-pressed:bg-secondary"
               aria-pressed={icon?.pack === entry.pack && icon.name === entry.name}
-              title={entry.title + ' · ' + entry.library} disabled={pending || (loading && !input.page)} onClick={() => choose({ icon: entry })}>
+              title={entry.title + ' · ' + entry.library} disabled={pending || (loading && !input.page)} onClick={() => choose(entry)}>
               <img className="icon-picker-image size-6" alt="" src={iconPreview(entry)} loading="lazy" />
               <span className="w-full truncate text-xs">{entry.title}</span>
             </Button>)}
@@ -127,53 +100,36 @@ export function IconPicker({ gameId, imported }: { gameId: string; imported: (re
         </ScrollArea>
         <ScrollArea className="icon-picker-details min-h-0 min-w-0" horizontal={false}
           viewport={{ 'aria-label': 'Selected icon', className: 'pr-2' }}>
-          <input ref={fileInput} type="file" accept=".svg,image/svg+xml" hidden onChange={(event) => {
-            const next = event.target.files?.[0];
-            event.target.value = '';
-            if (!next) return;
-            if (next.size > 256 * 1024) { setImportError('Choose an SVG up to 256 KB.'); return; }
-            choose({ file: next });
-          }} />
-          {!choice && <p className="text-sm text-muted-foreground">Select an icon or choose an SVG.</p>}
-          {choice && <form id={formId} key={icon ? icon.pack + '/' + icon.name : file?.name} className="scene-inspector"
+          {!icon && <p className="text-sm text-muted-foreground">Select an icon to review it.</p>}
+          {icon && <form key={icon.pack + '/' + icon.name} className="scene-inspector"
             onSubmit={async (event) => {
               event.preventDefault();
               if (pending) return;
               const fields = Object.fromEntries(new FormData(event.currentTarget));
               setPending(true);
+              setBusy(true);
               setImportError('');
               try {
-                const svg = file && new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(await file.arrayBuffer());
-                const response = await studioPost('import-icon', { ...fields, gameId,
-                  ...(icon ? { pack: icon.pack, name: icon.name } : { svg }),
-                });
-                const result = await response.json() as UploadResult;
-                setOpen(false);
-                setChoice(undefined);
-                setInput((current) => ({ ...current, page: 0 }));
-                imported(result);
+                const response = await studioPost('import-icon', { ...fields, gameId, pack: icon.pack, name: icon.name });
+                imported(await response.json() as UploadResult);
               } catch (error) {
                 setImportError(error instanceof Error ? error.message : 'Could not import the icon.');
-              } finally { setPending(false); }
+              } finally { setPending(false); setBusy(false); }
             }}>
-            {icon && <img className="icon-picker-image size-10" alt="" src={iconPreview(icon)} />}
-            <p className="text-xs text-muted-foreground">{icon ? <>
+            <img className="icon-picker-image size-10" alt="" src={iconPreview(icon)} />
+            <p className="text-xs text-muted-foreground">
               <a href={icon.source} target="_blank" rel="noreferrer" className="underline">{icon.library}</a>
               {' · '}
               <a href={icon.licenseUrl} target="_blank" rel="noreferrer" className="underline">{icon.license}</a>
-            </> : file?.name}</p>
+            </p>
             <label>Title<Input name="title" defaultValue={title} required maxLength={120} /></label>
             <label>Asset ID<Input name="id" defaultValue={'icon-' + suggestedId} required maxLength={64}
               pattern="[a-z][a-z0-9]*(?:-[a-z0-9]+)*" /></label>
-            {icon?.needsCredit && <label>Author credit<Input name="credit" required maxLength={1000} placeholder="Author and source link" /></label>}
-            {file && <>
-              <label>Source<Input name="source" required maxLength={1000} placeholder="Creator or original asset URL" /></label>
-              <label>Usage rights<Input name="rights" required maxLength={1000} placeholder="License and any required credit" /></label>
-            </>}
+            {icon.needsCredit && <label>Author credit<Input name="credit" required maxLength={1000} placeholder="Author and source link" /></label>}
+            <Button type="submit" disabled={pending}>{pending && <Spinner />}{pending ? 'Importing…' : 'Add to game'}</Button>
           </form>}
           {importError && <ErrorAlert>{importError}</ErrorAlert>}
         </ScrollArea>
       </div>
-    </div>
-  </StudioDialog>;
+    </div>;
 }

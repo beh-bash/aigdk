@@ -9,8 +9,16 @@ export async function studioPost(path: string, data: object, signal?: AbortSigna
 }
 
 export async function studioUpload(game: string, target: { asset: string } | { scene: string }, file: File) {
-  const query = new URLSearchParams({ game, name: file.name, ...target });
-  return checked(await fetch('/api/studio/attach-file?' + query, {
+  return upload('attach-file', game, target, file);
+}
+
+export async function studioImport(game: string, asset: { id: string; title: string; source: string; rights: string }, file: File) {
+  return upload('import-asset', game, asset, file);
+}
+
+async function upload(route: string, game: string, fields: Record<string, string>, file: File) {
+  const query = new URLSearchParams({ game, name: file.name, ...fields });
+  return checked(await fetch('/api/studio/' + route + '?' + query, {
     method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: file,
   }));
 }

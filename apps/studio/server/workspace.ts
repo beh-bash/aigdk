@@ -12,17 +12,7 @@ import type { Connect, Plugin } from 'vite';
 import type { ChatAttachmentContext, ChatReferenceKind, ChatRequestAttachment, StudioWorkspace } from '../src/contracts.ts';
 import { StudioChat } from './chat.ts';
 import { catalogIcon, searchIcons } from './icon-catalog.ts';
-
-const mediaTypes = {
-  image: new Map([
-    ['.avif', 'image/avif'], ['.gif', 'image/gif'], ['.jpeg', 'image/jpeg'],
-    ['.jpg', 'image/jpeg'], ['.png', 'image/png'], ['.svg', 'image/svg+xml'], ['.webp', 'image/webp'],
-  ]),
-  audio: new Map([
-    ['.m4a', 'audio/mp4'], ['.mp3', 'audio/mpeg'], ['.ogg', 'audio/ogg'],
-    ['.opus', 'audio/ogg'], ['.wav', 'audio/wav'], ['.webm', 'audio/webm'],
-  ]),
-};
+import { mediaTypes, uploadKind, uploadSizeError } from '../src/asset-upload-formats.ts';
 
 function json(response: ServerResponse, code: number, value: unknown): void {
   response.writeHead(code, { 'Content-Type': 'application/json; charset=utf-8' });
@@ -61,7 +51,8 @@ export function studioWorkspace(repository: string): Plugin {
   async function respond(request: Connect.IncomingMessage, response: ServerResponse): Promise<void> {
     const url = new URL(request.url ?? '/', 'http://127.0.0.1');
     if (request.method === 'POST') {
-      const isUpload = url.pathname === '/attach-file';
+      const importing = url.pathname === '/import-asset';
+      const isUpload = importing || url.pathname === '/attach-file';
       if (request.headers.origin !== `http://${request.headers.host}` ||
           request.headers['content-type']?.split(';')[0] !== (isUpload ? 'application/octet-stream' : 'application/json')) {
         json(response, 403, { error: 'Open Studio directly to make edits or send messages.' });
@@ -71,10 +62,24 @@ export function studioWorkspace(repository: string): Plugin {
         const game = gameId.safeParse(url.searchParams.get('game'));
         const asset = gameId.optional().safeParse(url.searchParams.get('asset') ?? undefined);
         const scene = gameId.optional().safeParse(url.searchParams.get('scene') ?? undefined);
-        const extension = extname(url.searchParams.get('name') ?? '').toLowerCase();
-        const kind = mediaTypes.image.has(extension) ? 'image' : mediaTypes.audio.has(extension) ? 'audio' : null;
-        if (!game.success || !asset.success || !scene.success || !!asset.data === !!scene.data || !kind ||
-            (scene.data && kind !== 'image')) {
+        const name = url.searchParams.get('name') ?? '';
+        const extension = extname(name).toLowerCase();
+        const kind = uploadKind(extension);
+        const icon = extension === '.svg';
+        const source = url.searchParams.get('source')?.trim();
+        const rights = url.searchParams.get('rights')?.trim();
+        const newAsset = importing ? assetRecord.safeParse({
+          id: url.searchParams.get('id'), title: url.searchParams.get('title'), kind,
+          ...(icon ? { purpose: 'icon' } : {}),
+          provenance: { source: source || (icon ? '' : 'Uploaded in Studio: ' + name), rights: rights || (icon ? '' : 'Rights not recorded') },
+          sourceFiles: [],
+        }) : undefined;
+        if (!game.success || !asset.success || !scene.success || !kind ||
+            (importing ? !newAsset?.success || !!asset.data || !!scene.data : !!asset.data === !!scene.data || !!scene.data && kind !== 'image')) {
+          if (importing) {
+            json(response, 400, { error: 'Choose a supported file, enter a title and a valid asset ID, and record source and rights for SVG icons.' });
+            return;
+          }
           json(response, 400, { error: 'Choose a supported file for an existing asset or scene.' });
           return;
         }
@@ -85,11 +90,13 @@ export function studioWorkspace(repository: string): Plugin {
           let length = 0;
           for await (const chunk of request.iterator({ destroyOnReturn: false })) {
             length += chunk.length;
-            if (length > 20 * 1024 * 1024) { request.resume(); json(response, 413, { error: 'Choose a file up to 20 MB.' }); return; }
+            const sizeError = uploadSizeError(extension, length);
+            if (sizeError) { request.resume(); json(response, 413, { error: sizeError }); return; }
             chunks.push(chunk);
           }
           if (!length) { json(response, 400, { error: 'The selected file is empty.' }); return; }
           const uploaded = await attachAssetFile(repository, game.data, {
+            ...(newAsset?.success ? { newAsset: newAsset.data } : {}),
             ...(asset.data ? { assetId: asset.data } : {}),
             ...(scene.data ? { sceneId: scene.data } : {}),
             kind, extension: extension.slice(1), data: Buffer.concat(chunks),

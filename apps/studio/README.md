@@ -1,10 +1,10 @@
 # AIGDK Studio
 
-Studio is the local web app for editing AIGDK games with Codex. Run `pnpm studio` and open `http://127.0.0.1:5574/` in your browser. Choose a game from **Projects** in the left rail.
+Studio is the local web app for editing AIGDK games with Codex. Run `pnpm studio` and open `http://127.0.0.1:5574/` in your browser. Choose a game from **Projects** at the right of the breadcrumb bar.
 
 **Projects** lists recent games and supports search and creation. Run `pnpm install` in the workspace before playtesting a new project. **Move to trash** moves the project into `.aigdk-trash/` and shows its saved path. To recover it, move that folder back to `games/<original-id>/`.
 
-The left rail has the navigation toggle, **Projects** and **Playtest**, then **Project**, **Scenes**, **Flow**, **World**, **Story**, and **Assets**. **Settings** sits at the bottom. Drag the navigation pane's right edge or focus the divider and use the arrow keys to resize it. Studio remembers the width. The breadcrumb above the workspace shows your current project and selection, with the **Inspector** and **Codex** panel toggle at its right edge. Studio checks for file changes automatically and shows **Retry** if it cannot read the workspace.
+The left rail has the navigation toggle and the **Project**, **Scenes**, **Flow**, **World**, **Story**, and **Assets** views. **Settings** sits at the bottom. Drag the navigation pane's right edge or focus the divider and use the arrow keys to resize it. Studio remembers the width. The breadcrumb bar shows your current selection on the left and **Projects**, **Playtest**, and the **Inspector** and **Codex** panel toggle on the right. Studio checks for file changes automatically and shows **Retry** if it cannot read the workspace.
 
 Open **Project** and choose **Summary**, **Visual direction**, or **Validation** from the left sidebar. In **Visual direction**, edit the game's own `design/visual-direction.json` or load a DevKit template as a starting point. **Save visual direction** writes the draft to the game. **Save as template** copies the draft into the DevKit library under a new ID. If Codex or another editor changes the file while you work, reload the file before saving again.
 
@@ -24,15 +24,17 @@ Use **Inspector** to edit the selected scene’s title, summary, group, and asse
 2. In **Codex**, use **+** to attach a scene, scene variant, hotspot, catalog record, or media asset. The picker puts recently selected references first and searches by name. Attachments stay with that chat as you browse, and you can remove them from the composer. Use **Mark points on scene** beside **+**, click each spot on the artwork, then choose **Done**. Points keep their scene and variant, and their numbers update as you remove them. Studio sends the game ID, validated records, point coordinates, and paths to the related media. Ask Codex to implement the interaction, then review the resulting project changes.
 
    In browsers with Region Capture, **Capture Studio** asks you to share the current Studio tab and immediately attaches an image of the full Studio view. Open the attachment if you want to review the screenshot or add markers.
-3. Use **Playtest** in the left rail to start or reuse that game's development server and open the game in a new browser tab. The operating system assigns a free local port when starting a server. While it runs, the rail offers **Stop playtest** and **Open playtest tab**. Studio and the CLI share the same per-game server lock.
+3. Use **Playtest** in the breadcrumb bar to start or reuse that game's development server and open the game in a new browser tab. The operating system assigns a free local port when starting a server. While it runs, the bar offers **Stop playtest** and **Open playtest tab**. Studio and the CLI share the same per-game server lock.
 
 **Scenes** and **Flow** share one sidebar. Expanded groups and the selected scene or variant carry across both views. In **Flow**, choosing a scene or variant in the sidebar centers its scene node and keeps the graph open. Click a node to inspect it, or double-click it to open its canvas. Use **Add scene** in Flow or the sidebar to create a scene. Click the zoom percentage to reset to 100%, or use **Fit flow** to frame the graph. Drag a scene or hotspot’s connector to the destination scene to save a link. Game code decides when the player can follow the links. **Project → Validation** includes links to affected records.
 
 Flow remembers each project's pan and zoom while Studio is open. If you choose a different scene in another view, Flow centers that scene when you return and keeps your zoom. Switching variants within the same scene keeps the camera position.
 
-In **Assets**, use **Images** and **Audio** to browse one entry per asset, or **Files** to see the registered paths. Selecting an image opens its canvas. Use **Inspector** to switch between original and game-ready versions, compare file sizes, or change the delivery policy.
+In **Assets**, use **Images**, **Audio**, and **Icons** to browse one entry per asset, or **Files** to see the registered paths. Selecting an image opens its canvas. Use **Inspector** to switch between original and game-ready versions, compare file sizes, or change the delivery policy.
 
-Use **New asset** or **Add scene** to create a record before it has media. Attach the original from the asset view or scene Inspector, or choose **Create and draft in Codex** to prepare a request in the current conversation. DevKit prepares browser media from the same record for playtest and export.
+Open **Import** in Assets to drop or browse for multiple image, audio, or SVG files. Review each title, ID, and any source and usage rights, then import the queue. Studio reports failures per file and keeps successful imports. Use the **Icon library** tab to search built-in packs and review their licenses before importing. Uploaded SVGs and library icons both appear in **Icons**.
+
+Use **Generate with Codex** or **Add scene** to create a record before it has media. Attach the original from the asset view or scene Inspector, or choose **Create and draft in Codex** to prepare a request in the current conversation. DevKit prepares browser media from the same record for playtest and export.
 
 ## Codex connection
 
