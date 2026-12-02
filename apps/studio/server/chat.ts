@@ -155,11 +155,18 @@ export class StudioChat {
 
   list(repository: string): Promise<ChatThread[]> {
     return queryCodex(repository, async (rpc) => {
+      // Match the active chat index without restoring entries from rollout logs.
       const result = await rpc('thread/list', {
-        cwd: repository, limit: 20, sortKey: 'updated_at',
+        cwd: repository, limit: 20, sortKey: 'updated_at', archived: false, useStateDbOnly: true,
         sourceKinds: ['appServer', 'cli', 'vscode', 'unknown'], modelProviders: [],
       });
-      return ((result.data ?? []) as StoredThread[]).filter((thread) => inWorkspace(thread, repository)).map(summary);
+      const threads = new Map<string, ChatThread>();
+      for (const thread of (result.data ?? []) as StoredThread[]) {
+        if (inWorkspace(thread, repository) && !threads.has(thread.id)) {
+          threads.set(thread.id, summary(thread));
+        }
+      }
+      return [...threads.values()];
     });
   }
 
