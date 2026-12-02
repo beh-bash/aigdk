@@ -53,6 +53,7 @@ function Studio() {
     reference: state.reference, playError: state.playError, refresh: state.refresh, projectSection: state.projectSection, actions: state.actions,
   })));
   const [inspectorTarget, setInspectorTarget] = useState<HTMLDivElement | null>(null);
+  const workspaceElement = useRef<HTMLElement>(null);
   const [chatPointMode, setChatPointMode] = useState(false);
   const [chatPoint, setChatPoint] = useState<{ sceneId: string; variantId?: string; x: number; y: number } | null>(null);
   const [flowCameras] = useState(() => new Map<string, FlowCamera>());
@@ -233,7 +234,7 @@ function Studio() {
       {settingsOpen && <section className="workspace settings-workspace" aria-label="Settings">
         <AppearanceSettings />
       </section>}
-      <section className="workspace" aria-label="Workspace" data-view={tab} data-asset-canvas={assetOnCanvas} hidden={settingsOpen}>
+      <section ref={workspaceElement} className="workspace" aria-label="Workspace" data-view={tab} data-asset-canvas={assetOnCanvas} hidden={settingsOpen}>
         {(error || playError) && <div className="grid gap-2 px-2 pt-2">
           {error && <ErrorAlert><div className="flex flex-wrap items-center justify-between gap-2">
             <span>{error}</span>
@@ -352,7 +353,8 @@ function Studio() {
             </ScrollArea>
           </Tabs.Panel>
           <Tabs.Panel value="codex" className="tool-body tools-chat" keepMounted>
-            <StudioChat key={game.id} game={game} active={toolTab === 'codex' && toolsOpen && !settingsOpen} draft={chatDraft}
+            <StudioChat key={game.id} game={game} workspaceElement={workspaceElement}
+              active={toolTab === 'codex' && toolsOpen && !settingsOpen} draft={chatDraft}
               selection={sceneTools && scene ? { sceneId: scene.id, ...(hotspotId ? { hotspotId } : {}), ...(sceneVariant ? { variantId: sceneVariant.id } : {}) }
                 : catalogView && content ? { contentId: content.id }
                   : tab === 'Assets' && asset ? { assetId: asset.id } : {}}

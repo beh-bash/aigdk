@@ -29,7 +29,7 @@ export interface ChatSelection {
   assetId?: string;
 }
 
-export type ChatReferenceKind = 'scene' | 'variant' | 'hotspot' | 'point' | 'content' | 'asset';
+export type ChatReferenceKind = 'scene' | 'variant' | 'hotspot' | 'point' | 'content' | 'asset' | 'screenshot';
 
 export interface ChatReference {
   kind: ChatReferenceKind;
@@ -37,7 +37,7 @@ export interface ChatReference {
   sceneId?: string;
   variantId?: string;
   point?: { x: number; y: number };
-  note: string;
+  markers?: { x: number; y: number }[];
 }
 
 export interface ChatReferenceOption {
@@ -50,7 +50,6 @@ export interface ChatAttachmentContext {
   kind: ChatReferenceKind;
   id: string;
   title: string;
-  note: string;
   record: unknown;
   files: string[];
 }
@@ -61,7 +60,8 @@ export interface ChatRequestAttachment {
   sceneId?: string;
   variantId?: string;
   point?: { x: number; y: number };
-  note: string;
+  markers?: { x: number; y: number }[];
+  imageDataUrl?: string;
 }
 
 export interface ChatThread {

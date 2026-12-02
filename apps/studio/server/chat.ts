@@ -70,7 +70,7 @@ function openCodex(repository: string) {
 }
 
 function selectionMessage(text: string): Pick<ChatExchange, 'text' | 'context'> {
-  const match = /^AIGDK Studio (?:selection|references) when this message was sent:\n([^\n]+)\n\nUser request:\n([\s\S]*)$/.exec(text);
+  const match = /^AIGDK Studio (?:selection|references) when this message was sent:\n([^\n]+)(?:\n\nScreenshot images follow in screenshot number order\. Marker coordinates are percentages from the image top-left\.)?\n\nUser request:\n([\s\S]*)$/.exec(text);
   if (!match?.[1] || match[2] === undefined) return { text };
   try {
     const selection = JSON.parse(match[1]) as {
@@ -179,7 +179,7 @@ export class StudioChat {
     });
   }
 
-  async stream(repository: string, context: string, prompt: string, requestedThread: string | null, response: ServerResponse): Promise<void> {
+  async stream(repository: string, context: string, prompt: string, requestedThread: string | null, response: ServerResponse, images: string[] = []): Promise<void> {
     response.writeHead(200, { 'Content-Type': 'application/x-ndjson; charset=utf-8' });
     const send = (event: ChatEvent) => {
       if (!response.destroyed && !response.writableEnded) response.write(JSON.stringify(event) + '\n');
@@ -227,7 +227,10 @@ export class StudioChat {
           rpc({ id: 3, method: 'turn/start', params: {
             threadId, cwd: repository, approvalPolicy: 'never',
             sandboxPolicy: { type: 'workspaceWrite', writableRoots: [repository], networkAccess: false },
-            input: [{ type: 'text', text: 'AIGDK Studio references when this message was sent:\n' + context + '\n\nUser request:\n' + prompt }],
+            input: [
+              { type: 'text', text: 'AIGDK Studio references when this message was sent:\n' + context + '\n\nUser request:\n' + prompt },
+              ...images.map((url) => ({ type: 'image' as const, url })),
+            ],
           } });
           send({ type: 'activity', text: 'Codex is working…' });
         } else if (threadId && message.params?.threadId === threadId) {

@@ -103,7 +103,7 @@ export function studioWorkspace(repository: string): Plugin {
       const chunks: Buffer[] = [];
       let size = 0;
       const maxBody = ['/content-record', '/visual-direction', '/visual-template'].includes(url.pathname) ? 512 * 1024
-        : url.pathname === '/chat' ? 128 * 1024 : 24_576;
+        : url.pathname === '/chat' ? 10 * 1024 * 1024 : 24_576;
       for await (const chunk of request.iterator({ destroyOnReturn: false })) {
         size += chunk.length;
         if (size > maxBody) {
@@ -307,14 +307,22 @@ export function studioWorkspace(repository: string): Plugin {
         const reference = item as Record<string, unknown>;
         const kind = reference.kind;
         const point = reference.point;
-        return !['scene', 'variant', 'hotspot', 'point', 'content', 'asset'].includes(String(kind)) ||
+        if (typeof kind !== 'string' || !['scene', 'variant', 'hotspot', 'point', 'content', 'asset', 'screenshot'].includes(kind) ||
           !gameId.safeParse(reference.id).success ||
           (reference.sceneId !== undefined && !gameId.safeParse(reference.sceneId).success) ||
           (reference.variantId !== undefined && !gameId.safeParse(reference.variantId).success) ||
-          typeof reference.note !== 'string' || reference.note.length > 500 ||
-          (['variant', 'hotspot', 'point'].includes(String(kind)) && !gameId.safeParse(reference.sceneId).success) ||
+          (reference.note !== undefined && (typeof reference.note !== 'string' || reference.note.length > 500)) ||
+          (['variant', 'hotspot', 'point'].includes(kind) && !gameId.safeParse(reference.sceneId).success) ||
           (kind === 'point' && !isNormalizedPoint(point)) ||
-          (kind !== 'point' && point !== undefined);
+          (kind !== 'point' && point !== undefined)) return true;
+        if (kind === 'screenshot') {
+          return typeof reference.id !== 'string' || !reference.id.startsWith('workspace-shot-') ||
+            typeof reference.imageDataUrl !== 'string' || reference.imageDataUrl.length > 710_000 ||
+            !/^data:image\/jpeg;base64,[A-Za-z0-9+/]+={0,2}$/.test(reference.imageDataUrl) ||
+            !Array.isArray(reference.markers) || reference.markers.length > 20 ||
+            !reference.markers.every(isNormalizedPoint);
+        }
+        return reference.markers !== undefined || reference.imageDataUrl !== undefined;
       }) || !prompt || prompt.length > 4000) {
         json(response, 400, { error: 'Enter a message up to 4,000 characters and attach up to 12 valid Studio references.' });
         return;
@@ -325,7 +333,8 @@ export function studioWorkspace(repository: string): Plugin {
           ...(typeof reference.sceneId === 'string' ? { sceneId: reference.sceneId } : {}),
           ...(typeof reference.variantId === 'string' ? { variantId: reference.variantId } : {}),
           ...(reference.point && typeof reference.point === 'object' ? { point: reference.point as { x: number; y: number } } : {}),
-          note: reference.note as string };
+          ...(Array.isArray(reference.markers) ? { markers: reference.markers as { x: number; y: number }[] } : {}),
+          ...(typeof reference.imageDataUrl === 'string' ? { imageDataUrl: reference.imageDataUrl } : {}) };
       });
       const project = await inspectGame(repository, id.data);
       if (!project.game) {
@@ -338,6 +347,7 @@ export function studioWorkspace(repository: string): Plugin {
         return asset ? [...asset.sourceFiles, ...(asset.runtime ? [asset.runtime] : [])].map((path) => `games/${id.data}/${path}`) : [];
       }))];
       const resolved: ChatAttachmentContext[] = [];
+      const images: string[] = [];
       for (const reference of attachments) {
         let title = reference.id;
         let record: unknown;
@@ -379,16 +389,26 @@ export function studioWorkspace(repository: string): Plugin {
           title = content.title; record = content;
           files = [`games/${id.data}/content/catalog.json`, ...assetFiles([...content.references.map(({ assetId }) => assetId),
             ...content.variants.map(({ assetId }) => assetId)])];
-        } else {
+        } else if (reference.kind === 'asset') {
           const asset = assets.find(({ id }) => id === reference.id);
           if (!asset) { json(response, 409, { error: 'An attached asset is no longer available. Refresh and try again.' }); return; }
           title = asset.title ?? asset.id; record = asset;
           files = [`games/${id.data}/content/assets.json`, ...assetFiles([asset.id])];
+        } else {
+          const imageNumber = images.length + 1;
+          title = 'Screenshot ' + imageNumber;
+          record = { imageIndex: imageNumber, points: (reference.markers ?? []).map((marker, index) => ({
+            number: index + 1, xPercent: Math.round(marker.x * 100), yPercent: Math.round(marker.y * 100),
+          })) };
+          images.push(reference.imageDataUrl!);
         }
-        resolved.push({ kind: reference.kind, id: reference.id, title, note: reference.note, record, files: [...new Set(files)] });
+        resolved.push({ kind: reference.kind, id: reference.id, title, record, files: [...new Set(files)] });
       }
-      const context = JSON.stringify({ gameId: id.data, gameDirectory: `games/${id.data}`, attachments: resolved });
-      await chat.stream(repository, context, prompt, threadId, response);
+      const context = JSON.stringify({
+        gameId: id.data, gameDirectory: `games/${id.data}`, attachments: resolved,
+        ...(images.length ? { screenshotGuide: 'Images follow in screenshot number order. Marker coordinates are percentages from the image top-left.' } : {}),
+      });
+      await chat.stream(repository, context, prompt, threadId, response, images);
       return;
     }
     if (request.method !== 'GET') {
