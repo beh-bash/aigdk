@@ -391,7 +391,8 @@ function Studio() {
                         pointMode={chatPointMode} scenePoints={scenePoints} onPointModeDone={finishMarkingPoints} onPoint={(point) => {
                           setChatPoint({ sceneId: scene.id, ...(sceneVariant ? { variantId: sceneVariant.id } : {}), ...point });
                         }}
-                        inspectorTarget={inspectorTarget} showInspector={() => actions.showTool('inspector')}
+                        inspectorTarget={inspectorTarget} openInspector={() => actions.showTool('inspector')}
+                        revealInspector={actions.revealInspector}
                         prepareDrawing={() => actions.prepareDrawing(!sidebarsOverlay)}
                         choose={(hotspot) => actions.chooseScene(game.id, scene.id, { hotspot, inspect: !!hotspot })}
                         onSave={(scenes) => actions.acceptScenes(game.id, scenes)} />
@@ -413,7 +414,7 @@ function Studio() {
                             setFlowConnection(undefined);
                             setEntranceFocus(undefined);
                             setFlowRoute({ gameId: game.id, routeId: route.id, sceneId: scene?.id });
-                            actions.showTool('inspector');
+                            actions.revealInspector();
                           }}
                           connection={currentConnection}
                           proposeConnection={(connection) => {

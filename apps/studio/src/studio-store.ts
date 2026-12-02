@@ -102,6 +102,7 @@ type StudioActions = {
   showProjectSection: (section: ProjectSection, closeNavigation: boolean) => void;
   toggleSettings: () => void;
   showTool: (tool: ToolTab) => void;
+  revealInspector: () => void;
   prepareDrawing: (showTools: boolean) => void;
   setSidebarLayout: (overlay: boolean) => void;
   toggleNavigation: () => void;
@@ -279,7 +280,7 @@ export const useStudio = create<StudioState & { actions: StudioActions }>()((set
           variantId,
           reference: reference === undefined ? undefined : { sceneId, index: reference },
           ...(openCanvas && { tab: 'Scenes' }),
-          ...(inspect && { toolTab: 'inspector', toolsOpen: true }),
+          ...(inspect && current.toolTab === 'inspector' && { toolsOpen: true }),
         });
       },
       showView: (tab) => set(({ contentKind }) => ({
@@ -292,7 +293,12 @@ export const useStudio = create<StudioState & { actions: StudioActions }>()((set
       }),
       toggleSettings: () => set(({ settingsOpen }) => ({ settingsOpen: !settingsOpen })),
       showTool: (toolTab) => set({ toolTab, toolsOpen: true }),
-      prepareDrawing: (toolsOpen) => set({ tab: 'Scenes', toolTab: 'inspector', toolsOpen }),
+      revealInspector: () => {
+        if (get().toolTab === 'inspector') set({ toolsOpen: true });
+      },
+      prepareDrawing: (toolsOpen) => set(({ toolTab }) => ({
+        tab: 'Scenes', ...(toolTab === 'inspector' && { toolsOpen }),
+      })),
       setSidebarLayout(sidebarsOverlay) {
         const { sidebarsOverlay: current, navigationOpen, toolsOpen } = get();
         if (sidebarsOverlay === current) return;
@@ -324,7 +330,8 @@ export const useStudio = create<StudioState & { actions: StudioActions }>()((set
           refresh: refresh + 1,
           creation: undefined,
           ...(scene
-            ? { target: scene, variantId: undefined, reference: undefined, tab: 'Scenes', toolTab: 'inspector', toolsOpen: true }
+            ? { target: scene, variantId: undefined, reference: undefined, tab: 'Scenes',
+              ...(get().toolTab === 'inspector' && { toolsOpen: true }) }
             : { assetSelection: { id: record.id }, assetView: assetView !== 'files' && asset ? assetCategory(asset) : 'files', tab: 'Assets' }),
           ...(askCodex && authoringDraft(gameId, record.kind, record.id)),
         });

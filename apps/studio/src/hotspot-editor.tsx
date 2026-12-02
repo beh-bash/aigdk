@@ -45,7 +45,7 @@ function rectangle(start: Point, end: Point): Bounds {
   return { x, y, width: round(round(Math.max(start.x, end.x)) - x), height: round(round(Math.max(start.y, end.y)) - y) };
 }
 
-export function HotspotEditor({ game, scene, variant, selected, choose, onSave, inspectorTarget, showInspector, prepareDrawing, pointMode, scenePoints, onPoint, onPointModeDone }: {
+export function HotspotEditor({ game, scene, variant, selected, choose, onSave, inspectorTarget, openInspector, revealInspector, prepareDrawing, pointMode, scenePoints, onPoint, onPointModeDone }: {
   game: GameInspection;
   scene: Scene;
   variant: SceneVariant | undefined;
@@ -53,7 +53,8 @@ export function HotspotEditor({ game, scene, variant, selected, choose, onSave, 
   choose: (id?: string) => void;
   onSave: (scenes: SceneManifest) => void;
   inspectorTarget: HTMLDivElement | null;
-  showInspector: () => void;
+  openInspector: () => void;
+  revealInspector: () => void;
   prepareDrawing: () => void;
   pointMode: boolean;
   scenePoints: NumberedScenePoint[];
@@ -96,7 +97,7 @@ export function HotspotEditor({ game, scene, variant, selected, choose, onSave, 
     setDraw(undefined);
     setOutline(undefined);
     if (shape) startDrawing(shape);
-    else showInspector();
+    else revealInspector();
   }
 
   function shape(event: PointerEvent<HTMLDivElement>, done: boolean) {
@@ -112,7 +113,7 @@ export function HotspotEditor({ game, scene, variant, selected, choose, onSave, 
           return { ...current, next: { ...hotspot, bounds: next } };
         });
         setDraw(undefined);
-        showInspector();
+        revealInspector();
       }
     } else setOutline(next);
   }
@@ -122,7 +123,7 @@ export function HotspotEditor({ game, scene, variant, selected, choose, onSave, 
     setDraft((current) => current && { ...current, next: { ...current.next, points: vertices, bounds: polygon(vertices) } });
     setVertices([]);
     setDraw(undefined);
-    showInspector();
+    revealInspector();
   }
 
   async function save(form: HTMLFormElement) {
@@ -161,7 +162,7 @@ export function HotspotEditor({ game, scene, variant, selected, choose, onSave, 
           </div> : draw && <div className="drawing-status" role="status">
             {draw === 'polygon' ? 'Click to add vertices.' : 'Drag to draw a rectangle.'}
             {draw === 'polygon' && <Button disabled={vertices.length < 3} onClick={finishPolygon}>Finish polygon</Button>}
-            <Button variant="outline" onClick={() => { setDraw(undefined); setVertices([]); showInspector(); }}>Stop drawing</Button>
+            <Button variant="outline" onClick={() => { setDraw(undefined); setVertices([]); revealInspector(); }}>Stop drawing</Button>
           </div>}
         <CanvasViewport label="Scene canvas" drawing={!!draw}>
         {failedImage === image.id && <p className="notice" role="status">Scene artwork could not be loaded.</p>}
@@ -223,7 +224,7 @@ export function HotspotEditor({ game, scene, variant, selected, choose, onSave, 
           }} onLostPointerCapture={() => { vertexDrag.current = null; }} />)}
       </div></CanvasViewport></div> : <div className="canvas-empty">
         <p className="notice">Attach an image to start working on this canvas.</p>
-        <Button variant="outline" onClick={showInspector}>Open Inspector</Button>
+        <Button variant="outline" onClick={openInspector}>Open Inspector</Button>
       </div>}
       {inspectorTarget && createPortal(<>
       {notice && (notice.error ? <ErrorAlert>{notice.text}</ErrorAlert> : <p className="notice" role="status">{notice.text}</p>)}

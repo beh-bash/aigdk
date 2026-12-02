@@ -12,7 +12,7 @@ Open **Project** and choose **Summary**, **Visual direction**, or **Validation**
 
 Use the [game content guide](../../devkit/authoring/game-content.md) to author related records. In a dialogue, pick speakers, portrait positions, poses, and choices. Expand a scene's variants in the sidebar and choose **Default** or a named variant to preview its artwork. Open a link in Inspector to jump from a hotspot to its puzzle, dialogue, or encounter.
 
-Use **Inspector → Scene** for title, summary, group, and location, **Contents** for hotspots and entrances, and **Media** for the background, variants, and asset references. Selecting a hotspot opens its own Inspector. Selecting a route in Flow shows its source, destination, and known requirements, with an action to edit the entrance or open the hotspot on Canvas.
+Use **Inspector → Scene** for title, summary, group, and location, **Contents** for hotspots and entrances, and **Media** for the background, variants, and asset references. Selecting a hotspot shows its settings in Inspector. Selections update Inspector while keeping the active tool tab. Selecting a route in Flow shows its source, destination, and known requirements, with an action to edit the entrance or open the hotspot on Canvas.
 
 **Settings → Appearance** lets you switch between Vega, Nova, Maia, Lyra, Mira, Luma, Sera, and Rhea, and choose a base color and accent independently. Light, Dark, and System apply to the workspace, including the scene graph. Studio defaults to Lyra, Neutral for both colors, Geist Mono for body text, JetBrains Mono for headings, and Lucide icons. Studio remembers your choices in your browser.
 
