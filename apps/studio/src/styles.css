@@ -157,10 +157,10 @@ body :is(img, a) { -webkit-user-drag: none; }
   border-radius: var(--radius-surface);
   background: var(--canvas);
 }
-.workspace:is([data-view="Scenes"], [data-view="Flow"], [data-view="Project"], [data-view="World"], [data-view="Story"], [data-view="Assets"]),
+.workspace:is([data-view="Scenes"], [data-view="Flow"], [data-view="Project"], [data-view="Content"], [data-view="Assets"]),
 .view:is([data-view="Scenes"], [data-view="Flow"], [data-view="Project"], [data-asset-canvas="true"]) { padding: 0; }
 .view:is([data-view="Scenes"], [data-view="Flow"], [data-asset-canvas="true"]) { border: 0; border-radius: 0; overflow: hidden; }
-.view:is([data-view="Project"], [data-view="World"], [data-view="Story"], [data-view="Assets"]) {
+.view:is([data-view="Project"], [data-view="Content"], [data-view="Assets"]) {
   border: 0;
   border-radius: 0;
   background: var(--panel);
@@ -406,7 +406,6 @@ code { font-family: ui-monospace, Consolas, monospace; font-size: .86em; }
 .content-collection th:first-child { width: 61%; }
 .content-collection td { vertical-align: middle; font-size: .8rem; }
 .content-collection td:first-child { padding-inline: 0; }
-.content-form { max-width: 60rem; }
 .content-form .content-checkbox { display: flex; align-items: center; gap: .5rem; }
 .content-json { font-family: var(--font-mono, monospace); white-space: pre; }
 .content-links { margin-block: .75rem; }
