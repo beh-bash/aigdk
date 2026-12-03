@@ -300,10 +300,11 @@ export function studioWorkspace(repository: string): Plugin {
           } else {
             const target = gameId.safeParse(body.targetId);
             const hotspot = gameId.optional().safeParse(body.hotspotId);
-            if (!sceneId.data || !target.success || !hotspot.success) {
+            const legacy = gameId.optional().safeParse(body.legacyId);
+            if (!sceneId.data || !target.success || !hotspot.success || !legacy.success || (hotspot.data && legacy.data)) {
               json(response, 400, { error: 'Select two scenes to connect.' }); return;
             }
-            scenes = await connectScenes(repository, id.data, sceneId.data, target.data, hotspot.data);
+            scenes = await connectScenes(repository, id.data, sceneId.data, target.data, hotspot.data, legacy.data);
           }
           if (scenes) json(response, 200, { scenes });
           else json(response, 409, { error: 'A scene or hotspot changed, or the scene ID is already in use.' });

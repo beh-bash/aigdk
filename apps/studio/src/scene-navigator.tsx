@@ -1,7 +1,7 @@
 import { useEffect, useState, type DragEvent, type ReactNode } from 'react';
 import { Collapsible } from '@base-ui/react/collapsible';
 import type { SceneManifest } from '@aigdk/schemas';
-import { Box, ChevronRight, Copy, Folder, Image, Link2, MousePointer } from './studio-icons.tsx';
+import { Box, ChevronRight, Copy, Folder, Image, MousePointer } from './studio-icons.tsx';
 import { Button } from './button.tsx';
 import { studioPost } from './studio-api.ts';
 import { Badge, ErrorAlert } from './studio-feedback.tsx';
@@ -277,8 +277,7 @@ function SceneRow({ scene, selected, variant, part, inspectScene, connection, dr
     .map(({ kind, recordId }) => kind + '/' + recordId));
   const groups = [
     { label: 'Objects', icon: Box, entries: visibleParts.filter(({ kind }) => kind === 'actor' || kind === 'prop') },
-    { label: 'Interactions', icon: MousePointer, entries: visibleParts.filter(({ kind }) => kind === 'hotspot') },
-    { label: 'Entrances', icon: Link2, entries: visibleParts.filter(({ kind }) => kind === 'entrance') },
+    { label: 'Interactions', icon: MousePointer, entries: visibleParts.filter(({ kind }) => kind === 'hotspot' || kind === 'entrance') },
   ];
   const button = <Button variant="ghost" size="sm" className="sidebar-row" title={scene.title}
       onClick={hasChildren ? undefined : () => choose()}
@@ -318,6 +317,8 @@ function SceneRow({ scene, selected, variant, part, inspectScene, connection, dr
                 data-route-related={relatedParts.has(entry.kind + '/' + entry.id) ? '' : undefined}
                 aria-current={current === entry ? 'true' : undefined} onClick={() => choosePart(entry)}>
                 <Icon aria-hidden="true" /><span className="sidebar-label">{entry.label}</span>
+                {(entry.kind === 'entrance' || (entry.kind === 'hotspot' && scene.hotspots.some(({ id, bounds }) => id === entry.id && !bounds))) &&
+                  <Badge variant="ghost" className="sidebar-count">Draft</Badge>}
               </Button>
             </li>)}
           </SceneItemsGroup>;

@@ -121,7 +121,7 @@ export function createGameRuntime(scenes: SceneManifest, catalog: ContentCatalog
 
   function clickHotspot(state: GameState, hotspotId: string): GameUpdate {
     const hotspot = sceneById.get(state.sceneId)?.hotspots.find(({ id }) => id === hotspotId);
-    if (state.active || !hotspot) return { state, cues: [] };
+    if (state.active || !hotspot?.bounds) return { state, cues: [] };
     if (hotspot.interaction) return interact(state, hotspot.interaction);
     return hotspot.destinationSceneId ? enterScene(hotspot.destinationSceneId, state) : { state, cues: [] };
   }

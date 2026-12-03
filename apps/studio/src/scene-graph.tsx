@@ -196,6 +196,7 @@ export function SceneGraph({ ref, gameId, active, cameras, layouts, scenes, cata
         } },
         markerEnd: marker, ...(bundle.twoWay && { markerStart: marker }),
         data: { label, geometry: layout?.edges[bundle.id], active, muted: hasFocus && !active,
+          ...(bundle.routes.every(({ unplaced }) => unplaced) && { draft: true }),
           showLabel: active, inspect } };
     });
     if (connection) {

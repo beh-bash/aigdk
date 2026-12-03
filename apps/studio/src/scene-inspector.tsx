@@ -101,12 +101,6 @@ export function SceneInspector({ game, scene, contents, mediaActions, referenceI
     change({ ...details, entrances: (details.entrances ?? []).map((entry) => entry.id === id ? { ...entry, ...patch } : entry) });
   }
 
-  function addEntrance() {
-    const records = details.entrances ?? [];
-    let id = 'entrance';
-    for (let index = 2; records.some((entry) => entry.id === id); index++) id = 'entrance-' + index;
-    change({ ...details, entrances: [...records, { id, label: '' }] });
-  }
 
   return <Tabs.Root value={section} onValueChange={(value) => setSection(value)}>
     <Tabs.List aria-label="Scene inspector sections" className="tool-tabs scene-inspector-tabs">
@@ -172,10 +166,8 @@ export function SceneInspector({ game, scene, contents, mediaActions, referenceI
       </Tabs.Panel>
       <Tabs.Panel value="contents" keepMounted className="scene-inspector-fields" data-inspector-section="contents">
         {contents}
-        <section className="reference-editor" aria-label="Entrances">
-          <header><h3>Entrances</h3><IconButton label="Add entrance" size="icon-sm" disabled={saving}
-            onClick={addEntrance}><Plus aria-hidden="true" /></IconButton></header>
-          {(details.entrances ?? []).length === 0 && <p className="notice">No entrances yet.</p>}
+        {!!details.entrances?.length && <section className="reference-editor" aria-label="Older draft interactions">
+          <header><h3>Older draft interactions</h3></header>
           {(details.entrances ?? []).map((entrance) => <div key={entrance.id} className="reference-row"
             data-focused={entranceId === entrance.id} ref={entranceId === entrance.id ? entranceTarget : undefined}>
             <div>
@@ -185,12 +177,12 @@ export function SceneInspector({ game, scene, contents, mediaActions, referenceI
                 ...(game.scenes ?? []).map(({ id, title }) => ({ value: id, label: title })),
               ]} onValueChange={(value) => changeEntrance(entrance.id, { destinationSceneId: value || undefined })} />
             </div>
-            <IconButton label={'Remove ' + (entrance.label || 'entrance')} size="icon-sm" variant="destructive"
+              <IconButton label={'Remove ' + entrance.label} size="icon-sm" variant="destructive"
               onClick={() => change({ ...details, entrances: (details.entrances ?? []).filter(({ id }) => id !== entrance.id) })}>
               <Trash2 aria-hidden="true" />
             </IconButton>
           </div>)}
-        </section>
+        </section>}
         <details className="scene-details" ref={advanced}><summary>Advanced scene data</summary>
           {placedPart && <p className="notice">{placedPart.label}</p>}
           {([['Actors', actors], ['Props', props], ['Entry effects', onEnter]] as const).map(([label, value]) =>

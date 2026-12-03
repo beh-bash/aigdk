@@ -36,6 +36,7 @@ export type SceneRoute = {
   recordId: string;
   kind: 'entrance' | 'hotspot';
   label: string;
+  unplaced?: true;
   conditions?: GameCondition[];
   viaGameCode?: true;
   shared?: true;
@@ -74,7 +75,7 @@ export function readSceneRoutes(scenes: SceneManifest, catalog: ContentCatalog |
     for (const entrance of scene.entrances) {
       if (!entrance.destinationSceneId || !sceneIds.has(entrance.destinationSceneId)) continue;
       routes.push({ id: `${scene.id}/entrance/${entrance.id}`, source: scene.id, target: entrance.destinationSceneId,
-        recordId: entrance.id, kind: 'entrance', label: entrance.label });
+        recordId: entrance.id, kind: 'entrance', label: entrance.label, unplaced: true });
     }
     for (const hotspot of scene.hotspots) {
       const interaction = hotspot.interaction;
@@ -85,6 +86,7 @@ export function readSceneRoutes(scenes: SceneManifest, catalog: ContentCatalog |
         if (!sceneIds.has(target)) continue;
         routes.push({ id: `${scene.id}/hotspot/${hotspot.id}/${target}`, source: scene.id, target,
           recordId: hotspot.id, kind: 'hotspot', label: hotspot.label,
+          ...(!hotspot.bounds && { unplaced: true }),
           ...(interaction && !explicitTargets.has(target) ? { viaGameCode: true } : {}),
           ...(authored?.recordId && explicitTargets.has(target) ? { shared: true, sharedRecordId: authored.recordId } : {}),
           ...(authored?.conditions?.length && explicitTargets.has(target) ? { conditions: authored.conditions } : {}) });

@@ -86,6 +86,7 @@ function SignalRoom() {
       <section className="scene-window" aria-label={scene.title}>
         <ScenePlate source={plate} description={scene.summary} />
         {scene.hotspots.map(({ id, label, bounds, points, destinationSceneId, propId }) => {
+          if (!bounds) return null;
           if (id === 'take-key' && puzzle.keyAt !== 'drawer') return null;
           const isDoor = id === 'exit-lock';
           const hasKeyArt = scene.props.some((prop) => prop.id === propId && prop.assetId === 'brass-key');

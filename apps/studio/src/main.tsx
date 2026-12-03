@@ -166,7 +166,8 @@ function Studio() {
   const scenePoints = chatActive && tab === 'Scenes'
     ? chatScenePoints.filter((point) => point.sceneId === scene?.id && point.variantId === sceneVariant?.id) : [];
   const hotspotId = target?.kind === 'hotspot' && scene?.id === target.sceneId ? target.hotspotId : undefined;
-  const hotspotLabel = scene?.hotspots.find(({ id }) => id === hotspotId)?.label;
+  const inspectedHotspot = scene?.hotspots.find(({ id }) => id === hotspotId);
+  const hotspotLabel = inspectedHotspot?.label;
   const entrance = entranceFocus && entranceFocus.gameId === game?.id && entranceFocus.sceneId === scene?.id
     ? scene.entrances.find(({ id }) => id === entranceFocus.entranceId) : undefined;
   const currentEntranceId = entrance?.id;
@@ -634,23 +635,38 @@ function Studio() {
                 actions.draftConnection(game.id, currentConnection.source, currentConnection.target);
                 setFlowConnection(undefined);
               }}
-              saved={(scenes) => { actions.acceptScenes(game.id, scenes); setFlowConnection(undefined); }} />}
+              saved={(scenes, interactionId) => {
+                actions.acceptScenes(game.id, scenes);
+                setFlowConnection(undefined);
+                const source = scenes.find(({ id }) => id === currentConnection.source);
+                const interaction = source?.hotspots.find(({ id }) => id === interactionId);
+                if (source && interaction) selectScenePart(source, { kind: 'hotspot', id: interaction.id, label: interaction.label });
+              }} />}
             {currentFlowBundle && !currentFlowRoute && <SceneRouteList bundle={currentFlowBundle} game={game}
               back={() => { if (scene) selectScenePart(scene); else setFlowRoute(undefined); }}
               select={(route) => inspectExactRoute(route, currentFlowBundle)} />}
-            {currentFlowRoute && <SceneRouteInspection route={currentFlowRoute} game={game}
+            {currentFlowRoute && <SceneRouteInspection key={currentFlowRoute.id} route={currentFlowRoute} game={game}
               editLinked={(id) => openReference({ kind: 'content', contentId: id })}
               remove={() => requestRemoval({ kind: 'route', id: currentFlowRoute.recordId, sceneId: currentFlowRoute.source,
                 targetId: currentFlowRoute.target, routeKind: currentFlowRoute.kind }, currentFlowRoute.label)}
               back={() => {
                 if (currentFlowBundle) setFlowRoute({ gameId: game.id, sceneId: scene?.id, bundleId: currentFlowBundle.id });
               }}
-              edit={() => {
-                setFlowRoute(undefined);
+              edit={async () => {
+                let interactionId = currentFlowRoute.recordId;
                 if (currentFlowRoute.kind === 'entrance') {
-                  actions.chooseScene(game.id, currentFlowRoute.source, { inspect: true });
-                  setEntranceFocus({ gameId: game.id, sceneId: currentFlowRoute.source, entranceId: currentFlowRoute.recordId });
-                } else actions.chooseScene(game.id, currentFlowRoute.source, { hotspot: currentFlowRoute.recordId, openCanvas: true, inspect: true });
+                  const response = await studioPost('connect-scenes', { gameId: game.id, sceneId: currentFlowRoute.source,
+                    targetId: currentFlowRoute.target, legacyId: currentFlowRoute.recordId });
+                  const { scenes } = await response.json() as { scenes: NonNullable<GameInspection['scenes']> };
+                  const converted = scenes.find(({ id }) => id === currentFlowRoute.source)?.hotspots.at(-1);
+                  if (!converted) throw new Error('The draft interaction could not be found.');
+                  actions.acceptScenes(game.id, scenes);
+                  interactionId = converted.id;
+                }
+                setFlowRoute(undefined);
+                setEntranceFocus(undefined);
+                setPlacedFocus(undefined);
+                actions.chooseScene(game.id, currentFlowRoute.source, { hotspot: interactionId, openCanvas: true, inspect: true });
               }}
               showScene={(sceneId) => {
                 const record = gameScenes?.find(({ id }) => id === sceneId);
@@ -663,7 +679,8 @@ function Studio() {
                   <ArrowLeft aria-hidden="true" />{scene.title}
                 </Button>}
                 <p>{placedPart ? placedPart.kind === 'prop' ? 'Placed prop' : 'Placed actor'
-                  : entrance ? 'Entrance' : hotspotLabel ? 'Interaction' : inspectedVariant ? 'Scene variant' : 'Scene'}</p>
+                  : entrance || (inspectedHotspot && !inspectedHotspot.bounds) ? 'Draft interaction'
+                    : hotspotLabel ? 'Interaction' : inspectedVariant ? 'Scene variant' : 'Scene'}</p>
                 <div className="flex w-full min-w-0 items-center justify-between gap-2">
                   <h2>{placedPart?.label ?? entrance?.label ?? hotspotLabel ?? (inspectedVariant ? inspectedVariant.label : scene.title)}</h2>
                   {!placedPart && !entrance && <IconButton label={hotspotLabel ? 'Delete hotspot' : inspectedVariant ? 'Delete variant' : 'Delete scene'}

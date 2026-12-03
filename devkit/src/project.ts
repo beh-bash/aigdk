@@ -292,14 +292,16 @@ export async function saveHotspot(repository: string, id: string, sceneId: strin
   return editScene(repository, id, sceneId, (scene) => {
     const index = scene.hotspots.findIndex((record) => record.id === hotspot.id);
     if (JSON.stringify(scene.hotspots[index] ?? null) !== JSON.stringify(previous)) return false;
-    const { x, y, width, height } = hotspot.bounds;
-    if (!fitsScene(x, y, width, height)) throw new Error('Hotspot bounds must fit inside the image.');
-    if (hotspot.points && (hotspot.points.some((point) => point.x < x - 1e-9 || point.y < y - 1e-9 ||
-      point.x > x + width + 1e-9 || point.y > y + height + 1e-9) ||
-      Math.abs(hotspot.points.reduce((area, point, i, points) => {
-        const next = points[(i + 1) % points.length]!;
-        return area + point.x * next.y - next.x * point.y;
-      }, 0)) < 1e-8)) throw new Error('Draw a polygon with an area inside the hotspot bounds.');
+    if (hotspot.bounds) {
+      const { x, y, width, height } = hotspot.bounds;
+      if (!fitsScene(x, y, width, height)) throw new Error('Hotspot bounds must fit inside the image.');
+      if (hotspot.points && (hotspot.points.some((point) => point.x < x - 1e-9 || point.y < y - 1e-9 ||
+        point.x > x + width + 1e-9 || point.y > y + height + 1e-9) ||
+        Math.abs(hotspot.points.reduce((area, point, i, points) => {
+          const next = points[(i + 1) % points.length]!;
+          return area + point.x * next.y - next.x * point.y;
+        }, 0)) < 1e-8)) throw new Error('Draw a polygon with an area inside the hotspot bounds.');
+    }
     if (index < 0) scene.hotspots.push(hotspot);
     else scene.hotspots[index] = hotspot;
     return true;
@@ -325,24 +327,28 @@ export async function addScene(repository: string, id: string, scene: SceneManif
 }
 
 export async function connectScenes(repository: string, id: string, sourceId: string, targetId: string,
-  hotspotId?: string): Promise<SceneManifest | null> {
+  hotspotId?: string, legacyId?: string): Promise<SceneManifest | null> {
   return updateScenes(repository, id, (scenes) => {
     const source = scenes.find(({ id }) => id === sourceId);
     const target = scenes.find(({ id }) => id === targetId);
     if (!source || !target || source === target) return false;
     if (hotspotId) {
       const hotspot = source.hotspots.find(({ id }) => id === hotspotId);
-      if (!hotspot) return false;
+      if (!hotspot?.bounds) return false;
       if (hotspot.interaction) throw new Error('This hotspot already runs an interaction. Edit that interaction or choose another hotspot.');
       if (hotspot.destinationSceneId && hotspot.destinationSceneId !== targetId) {
         throw new Error('This hotspot already has a destination. Edit that route or choose another hotspot.');
       }
       hotspot.destinationSceneId = targetId;
-    } else if (!source.entrances.some(({ destinationSceneId }) => destinationSceneId === targetId)) {
+    } else {
+      const legacy = source.entrances.find(({ id, destinationSceneId }) => id === legacyId && destinationSceneId === targetId);
+      if (legacyId && !legacy) return false;
+      if (!legacy && source.hotspots.some(({ bounds, destinationSceneId }) => !bounds && destinationSceneId === targetId)) return true;
       const base = targetId.slice(0, 54).replace(/-$/, '');
-      let entranceId = `to-${base}`;
-      for (let suffix = 2; source.entrances.some(({ id }) => id === entranceId); suffix++) entranceId = `to-${base}-${suffix}`;
-      source.entrances.push({ id: entranceId, label: `To ${target.title}`, destinationSceneId: targetId });
+      let draftId = legacy?.id ?? `to-${base}`;
+      for (let suffix = 2; source.hotspots.some(({ id }) => id === draftId); suffix++) draftId = `to-${base}-${suffix}`;
+      source.hotspots.push({ id: draftId, label: legacy?.label ?? `To ${target.title}`, destinationSceneId: targetId });
+      if (legacy) source.entrances = source.entrances.filter(({ id }) => id !== legacy.id);
     }
     return true;
   });
@@ -413,7 +419,10 @@ export async function removeGameRecord(repository: string, game: string, removal
           throw new Error('This route is defined by a shared puzzle or story beat. Edit the linked content to remove it.');
         }
       }
-      if (hotspot.destinationSceneId === removal.targetId) delete hotspot.destinationSceneId;
+      if (hotspot.destinationSceneId === removal.targetId) {
+        if (!hotspot.bounds && !action) scene.hotspots = scene.hotspots.filter((entry) => entry !== hotspot);
+        else delete hotspot.destinationSceneId;
+      }
       if (action?.type === 'effects') {
         action.effects = action.effects.filter((effect) => effect.type !== 'go-to-scene' || effect.sceneId !== removal.targetId);
       }
@@ -671,6 +680,7 @@ export async function inspectGame(repository: string, id: string) {
       }
     }
     for (const hotspot of scene.hotspots) {
+      if (!hotspot.bounds) continue;
       const { x, y, width, height } = hotspot.bounds;
       const target = { kind: 'hotspot', sceneId: scene.id, hotspotId: hotspot.id } as const;
       if (!fitsScene(x, y, width, height)) {

@@ -64,9 +64,9 @@ export const hotspotRecord = namedRecord.extend({
   propId: gameId.optional(),
   destinationSceneId: gameId.optional(),
   interaction: z.lazy(() => interactionRecord).optional(),
-  bounds: z.strictObject({ x: z.number(), y: z.number(), width: z.number(), height: z.number() }),
+  bounds: z.strictObject({ x: z.number(), y: z.number(), width: z.number(), height: z.number() }).optional(),
   points: z.array(z.strictObject({ x: normalized, y: normalized })).min(3).max(24).optional(),
-});
+}).refine(({ bounds, points }) => !points || !!bounds, { path: ['bounds'], message: 'A polygon requires bounds.' });
 
 function uniqueIds<T extends { id: string }>(schema: z.ZodType<T>) {
   return z.array(schema).superRefine((records, context) => {

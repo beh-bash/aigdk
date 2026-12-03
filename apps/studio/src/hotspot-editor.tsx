@@ -12,7 +12,8 @@ import type { GameInspection, Hotspot, NumberedScenePoint } from './contracts.ts
 import { studioPost } from './studio-api.ts';
 import { ViewportControls } from './viewport-controls.tsx';
 
-type Bounds = Hotspot['bounds'];
+type Bounds = NonNullable<Hotspot['bounds']>;
+const emptyBounds: Bounds = { x: 0, y: 0, width: 0, height: 0 };
 type Point = { x: number; y: number };
 type Scene = SceneManifest[number];
 type SceneVariant = NonNullable<Scene['variants']>[number];
@@ -92,7 +93,7 @@ export function HotspotEditor({ game, scene, variant, selected, choose, onSave, 
   }
 
   function begin(previous: Hotspot | null, shape?: 'rectangle' | 'polygon') {
-    setDraft({ previous, next: previous ?? { id: '', label: '', bounds: { x: 0, y: 0, width: 0, height: 0 } } });
+    setDraft({ previous, next: previous ?? { id: '', label: '', bounds: emptyBounds } });
     setNotice(undefined);
     setDraw(undefined);
     setOutline(undefined);
@@ -186,6 +187,7 @@ export function HotspotEditor({ game, scene, variant, selected, choose, onSave, 
             setLoadedImage({ id: image.id, aspect: event.currentTarget.naturalWidth / event.currentTarget.naturalHeight });
           }} onError={() => { setLoadedImage(undefined); setFailedImage(image.id); }} />
         {imageLoaded && scene.hotspots.map((hotspot) => {
+          if (!hotspot.bounds) return null;
           const prop = scene.props.find(({ id }) => id === hotspot.propId);
           const propAsset = game.assets?.find(({ id, kind, runtime, delivery }) => id === prop?.assetId && kind === 'image' && (runtime || delivery));
           return <button key={hotspot.id} type="button"
@@ -235,11 +237,11 @@ export function HotspotEditor({ game, scene, variant, selected, choose, onSave, 
       </div>}
       {current && !draft && <section className="hotspot-inspection">
         <dl className="facts">
-          <div><dt>Shape</dt><dd>{current.points ? 'Polygon' : 'Rectangle'}</dd></div>
+          <div><dt>Trigger</dt><dd>{!current.bounds ? 'Unplaced' : current.points ? 'Polygon' : 'Rectangle'}</dd></div>
           <div><dt>Destination</dt><dd>{game.scenes?.find(({ id }) => id === current.destinationSceneId)?.title ?? current.destinationSceneId ?? 'None'}</dd></div>
           <div><dt>Interaction</dt><dd>{current.interaction?.type ?? 'None'}</dd></div>
         </dl>
-        <Button variant="outline" onClick={() => begin(current)}><Pencil aria-hidden="true" />Edit hotspot</Button>
+        <Button variant="outline" onClick={() => begin(current)}><Pencil aria-hidden="true" />{current.bounds ? 'Edit hotspot' : 'Place trigger'}</Button>
       </section>}
       {draft && <form className="hotspot-form" aria-label="Hotspot settings" onSubmit={(event) => { event.preventDefault(); void save(event.currentTarget); }}>
         <h2>Hotspot settings</h2>
@@ -264,9 +266,9 @@ export function HotspotEditor({ game, scene, variant, selected, choose, onSave, 
         <div className="bounds-fields">
           {fields.map((field) => <label key={field}>{field.toUpperCase()}
             <Input aria-label={field} type="number" readOnly={!!draft.next.points} required min={field === 'width' || field === 'height' ? 0.00001 : 0}
-              max={1} step="any" value={draft.next.bounds[field]} onChange={(event) => {
+              max={1} step="any" value={(draft.next.bounds ?? emptyBounds)[field]} onChange={(event) => {
                 setDraft({ ...draft, next: { ...draft.next, bounds: {
-                  ...draft.next.bounds, [field]: event.currentTarget.valueAsNumber || 0,
+                  ...(draft.next.bounds ?? emptyBounds), [field]: event.currentTarget.valueAsNumber || 0,
                 } } });
                 setDraw(undefined);
               }} />
