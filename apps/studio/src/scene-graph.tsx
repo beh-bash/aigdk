@@ -1,4 +1,4 @@
-import { useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type Ref } from 'react';
+import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type Ref } from 'react';
 import { Background, BaseEdge, EdgeLabelRenderer, Handle, MarkerType, Position, ReactFlow, ViewportPortal, getSmoothStepPath,
   type Connection, type Edge, type EdgeProps, type Node, type NodeProps, type ReactFlowInstance, type Viewport } from '@xyflow/react';
 import { Folder, Image } from './studio-icons.tsx';
@@ -64,6 +64,7 @@ const edgeTypes = { route: RouteLine };
 
 export type SceneGraphHandle = { centerScene: (id: string) => void };
 export type FlowCamera = { viewport: Viewport; sceneId: string | undefined };
+export type FlowLayoutEntry = { key: string; layout: FlowLayout };
 
 function centerScene(instance: ReactFlowInstance<SceneNode, RouteEdge> | null, id: string) {
   if (!instance?.getNode(id)) return;
@@ -72,10 +73,12 @@ function centerScene(instance: ReactFlowInstance<SceneNode, RouteEdge> | null, i
   void instance.setCenter(x + width / 2, y + height / 2, { zoom: instance.getZoom(), duration });
 }
 
-export function SceneGraph({ ref, gameId, cameras, scenes, catalog, preview, startSceneId, selected, selectedBundle, choose, inspectBundle, openCanvas, connection, proposeConnection }: {
+export function SceneGraph({ ref, gameId, active, cameras, layouts, scenes, catalog, preview, startSceneId, selected, selectedBundle, choose, inspectBundle, openCanvas, connection, proposeConnection }: {
   ref: Ref<SceneGraphHandle>;
   gameId: string;
+  active: boolean;
   cameras: Map<string, FlowCamera>;
+  layouts: Map<string, FlowLayoutEntry>;
   scenes: SceneManifest;
   catalog: ContentCatalog | null;
   preview: (scene: SceneManifest[number]) => string | undefined;
@@ -89,29 +92,39 @@ export function SceneGraph({ ref, gameId, cameras, scenes, catalog, preview, sta
   proposeConnection: (connection: SceneConnection) => void;
 }) {
   const [savedCamera] = useState(() => cameras.get(gameId));
-  const [returnTarget, setReturnTarget] = useState(() => savedCamera && savedCamera.sceneId !== selected ? selected : undefined);
   const [zoom, setZoom] = useState(savedCamera?.viewport.zoom ?? 1);
   const [initialized, setInitialized] = useState(false);
   const graph = useRef<HTMLElement>(null);
   const flow = useRef<ReactFlowInstance<SceneNode, RouteEdge>>(null);
-  const currentScene = useRef(selected);
-  const [layout, setLayout] = useState<FlowLayout>();
+  const lastViewedScene = useRef(savedCamera?.sceneId);
+  const wasActive = useRef(false);
+  const [layout, setLayout] = useState(() => layouts.get(gameId)?.layout);
   const [layoutError, setLayoutError] = useState(false);
   const fitted = useRef(false);
-  const bundles = bundleSceneRoutes(readSceneRoutes(scenes, catalog), startSceneId);
-  const layoutKey = JSON.stringify(layoutInput(scenes, bundles, startSceneId));
-  const ready = initialized && (!!layout || layoutError);
+  const bundles = useMemo(() => bundleSceneRoutes(readSceneRoutes(scenes, catalog), startSceneId), [scenes, catalog, startSceneId]);
+  const layoutKey = useMemo(() => JSON.stringify(layoutInput(scenes, bundles, startSceneId)), [scenes, bundles, startSceneId]);
+  const ready = initialized && !!layout;
 
   useEffect(() => {
+    const cached = layouts.get(gameId);
+    if (cached?.key === layoutKey) {
+      setLayout(cached.layout);
+      setLayoutError(false);
+      return;
+    }
     const request = new AbortController();
     const input = JSON.parse(layoutKey) as ReturnType<typeof layoutInput>;
     void arrangeFlow(input, request.signal).then((result) => {
-      if (!request.signal.aborted) { setLayout(result); setLayoutError(false); }
+      if (!request.signal.aborted) {
+        layouts.set(gameId, { key: layoutKey, layout: result });
+        setLayout(result);
+        setLayoutError(false);
+      }
     }, () => {
       if (!request.signal.aborted) { setLayout(fallbackFlow(input)); setLayoutError(true); }
     });
     return () => request.abort();
-  }, [layoutKey]);
+  }, [gameId, layoutKey, layouts]);
 
   useLayoutEffect(() => {
     if (!ready || fitted.current || savedCamera) return;
@@ -119,78 +132,83 @@ export function SceneGraph({ ref, gameId, cameras, scenes, catalog, preview, sta
     void flow.current?.fitView({ maxZoom: 1.05 });
   }, [ready, savedCamera]);
 
-  useLayoutEffect(() => { currentScene.current = selected; }, [selected]);
   useLayoutEffect(() => () => {
     const viewport = flow.current?.getViewport();
-    if (viewport) cameras.set(gameId, { viewport, sceneId: currentScene.current });
+    if (viewport) cameras.set(gameId, { viewport, sceneId: lastViewedScene.current });
   }, [cameras, gameId]);
 
-  useEffect(() => {
-    if (!returnTarget) return;
-    if (selected !== returnTarget) {
-      setReturnTarget(undefined);
+  useLayoutEffect(() => {
+    if (!active || !ready) {
+      wasActive.current = false;
       return;
     }
-    if (ready) {
-      centerScene(flow.current, returnTarget);
-      setReturnTarget(undefined);
+    if (!wasActive.current && lastViewedScene.current && selected && lastViewedScene.current !== selected) {
+      centerScene(flow.current, selected);
     }
-  }, [ready, returnTarget, selected]);
+    lastViewedScene.current = selected;
+    wasActive.current = true;
+  }, [active, ready, selected]);
 
   useImperativeHandle(ref, () => ({
     centerScene: (id) => centerScene(flow.current, id),
   }), []);
 
   const hasFocus = selectedBundle !== undefined || selected !== undefined;
-  const focusedRoutes = new Set(bundles.filter(({ id, source, target }) =>
-    selectedBundle ? id === selectedBundle : source === selected || target === selected));
-  const focusedScenes = new Set([...focusedRoutes].flatMap(({ source, target }) => [source, target]));
-  if (selected && !selectedBundle) focusedScenes.add(selected);
-  const nodes: SceneNode[] = scenes.map((scene, index) => {
-    const artwork = preview(scene);
-    return {
-      id: scene.id,
-      position: layout?.nodes[scene.id] ?? { x: (index % 3) * 330, y: Math.floor(index / 3) * 215 },
-      data: { scene, start: scene.id === startSceneId, muted: hasFocus && !focusedScenes.has(scene.id),
-        ...(artwork && { preview: artwork }) },
-      type: 'scene',
-      width: sceneCardWidth, height: sceneCardHeight,
-      selected: !selectedBundle && scene.id === selected,
-    };
-  });
-  const edges: RouteEdge[] = bundles.map((bundle) => {
-    const active = focusedRoutes.has(bundle);
-    const label = bundle.routes.length === 1 ? bundle.routes[0]!.label : bundle.routes.length + ' routes';
-    const marker = { type: MarkerType.ArrowClosed, width: 15, height: 15, color: active ? 'var(--accent)' : 'var(--muted)' };
-    const inspect = () => void showBundle(bundle);
-    return { id: bundle.id, source: bundle.source, target: bundle.target, sourceHandle: 'scene', targetHandle: 'entrance',
-      type: 'route', zIndex: active ? 1 : 0, selected: selectedBundle === bundle.id, ariaLabel: label,
-      domAttributes: { onKeyDownCapture: (event) => {
-        if (event.key !== 'Enter' && event.key !== ' ') return;
-        event.preventDefault();
-        event.stopPropagation();
-        inspect();
-      } },
-      markerEnd: marker, ...(bundle.twoWay && { markerStart: marker }),
-      data: { label, geometry: layout?.edges[bundle.id], active, muted: hasFocus && !active,
-        showLabel: active, inspect } };
-  });
+  const focusedRoutes = useMemo(() => new Set(bundles.filter(({ id, source, target }) =>
+    selectedBundle ? id === selectedBundle : source === selected || target === selected)), [bundles, selectedBundle, selected]);
+  // Keep the controlled graph data stable when only the visible pane changes.
+  const nodes = useMemo<SceneNode[]>(() => {
+    const focusedScenes = new Set([...focusedRoutes].flatMap(({ source, target }) => [source, target]));
+    if (selected && !selectedBundle) focusedScenes.add(selected);
+    return scenes.map((scene, index) => {
+      const artwork = preview(scene);
+      return {
+        id: scene.id,
+        position: layout?.nodes[scene.id] ?? { x: (index % 3) * 330, y: Math.floor(index / 3) * 215 },
+        data: { scene, start: scene.id === startSceneId, muted: hasFocus && !focusedScenes.has(scene.id),
+          ...(artwork && { preview: artwork }) },
+        type: 'scene',
+        width: sceneCardWidth, height: sceneCardHeight,
+        selected: !selectedBundle && scene.id === selected,
+      };
+    });
+  }, [focusedRoutes, hasFocus, layout, preview, scenes, selected, selectedBundle, startSceneId]);
 
-  if (connection) {
-    const route = { ...connection, id: 'draft-connection', kind: 'entrance', recordId: '', label: 'Proposed connection' } as const;
-    edges.push({ id: route.id, source: route.source, target: route.target, sourceHandle: 'scene', targetHandle: 'entrance',
-      type: 'route', zIndex: 2, selectable: false, focusable: false, ariaLabel: route.label,
-      markerEnd: { type: MarkerType.ArrowClosed, width: 15, height: 15, color: 'var(--accent)' },
-      data: { label: route.label, geometry: undefined, active: true, draft: true, muted: false, showLabel: false } });
-  }
+  const showBundle = useCallback(async (bundle: SceneRouteBundle) => {
+    if (document.fullscreenElement === graph.current) await document.exitFullscreen();
+    inspectBundle(bundle);
+  }, [inspectBundle]);
+  const edges = useMemo(() => {
+    const rendered = bundles.map<RouteEdge>((bundle) => {
+      const active = focusedRoutes.has(bundle);
+      const label = bundle.routes.length === 1 ? bundle.routes[0]!.label : bundle.routes.length + ' routes';
+      const marker = { type: MarkerType.ArrowClosed, width: 15, height: 15, color: active ? 'var(--accent)' : 'var(--muted)' };
+      const inspect = () => void showBundle(bundle);
+      return { id: bundle.id, source: bundle.source, target: bundle.target, sourceHandle: 'scene', targetHandle: 'entrance',
+        type: 'route', zIndex: active ? 1 : 0, selected: selectedBundle === bundle.id, ariaLabel: label,
+        domAttributes: { onKeyDownCapture: (event) => {
+          if (event.key !== 'Enter' && event.key !== ' ') return;
+          event.preventDefault();
+          event.stopPropagation();
+          inspect();
+        } },
+        markerEnd: marker, ...(bundle.twoWay && { markerStart: marker }),
+        data: { label, geometry: layout?.edges[bundle.id], active, muted: hasFocus && !active,
+          showLabel: active, inspect } };
+    });
+    if (connection) {
+      const label = 'Proposed connection';
+      rendered.push({ id: 'draft-connection', ...connection, sourceHandle: 'scene', targetHandle: 'entrance',
+        type: 'route', zIndex: 2, selectable: false, focusable: false, ariaLabel: label,
+        markerEnd: { type: MarkerType.ArrowClosed, width: 15, height: 15, color: 'var(--accent)' },
+        data: { label, geometry: undefined, active: true, draft: true, muted: false, showLabel: false } });
+    }
+    return rendered;
+  }, [bundles, connection, focusedRoutes, hasFocus, layout, selectedBundle, showBundle]);
   async function connect({ source, target }: Connection) {
     if (connection || source === target) return;
     if (document.fullscreenElement === graph.current) await document.exitFullscreen();
     proposeConnection({ source, target });
-  }
-  async function showBundle(bundle: SceneRouteBundle) {
-    if (document.fullscreenElement === graph.current) await document.exitFullscreen();
-    inspectBundle(bundle);
   }
 
   return <section className="scene-graph" aria-label="Scene graph" ref={graph}>

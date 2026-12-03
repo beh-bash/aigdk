@@ -430,6 +430,10 @@ code { font-family: ui-monospace, Consolas, monospace; font-size: .86em; }
 .appearance-popover h2 { font: 500 .875rem var(--font-chrome); }
 .hotspot-editor { min-width: 0; }
 .scene-workspace, .hotspot-editor { display: grid; height: 100%; min-height: 0; grid-template-rows: minmax(0, 1fr); }
+.scene-workspace { position: relative; }
+.scene-view-layer { grid-area: 1 / 1; min-height: 0; min-width: 0; }
+.scene-view-layer[inert] { visibility: hidden; opacity: 0; pointer-events: none; }
+.scene-view-layer > .flow-loading { height: 100%; }
 .tool-tabs { display: flex; align-items: stretch; gap: .35rem; }
 .tool-tabs button {
   display: flex;
@@ -442,7 +446,7 @@ code { font-family: ui-monospace, Consolas, monospace; font-size: .86em; }
 }
 .tool-tabs button:hover { color: var(--text); }
 .tool-tabs button[data-active] { border-color: var(--accent); color: var(--text); }
-.zoom-tools, .floating-scene-name, .drawing-status {
+.viewport-toolbar, .floating-scene-name, .drawing-status {
   position: absolute;
   z-index: 2;
 }
@@ -452,14 +456,15 @@ code { font-family: ui-monospace, Consolas, monospace; font-size: .86em; }
   border-radius: var(--radius-ui);
   box-shadow: 0 2px 7px #0002;
 }
-.zoom-tools {
-  bottom: var(--workspace-bottom-control-offset);
+.viewport-toolbar {
   left: .7rem;
   display: inline-flex;
   align-items: center;
   border-radius: var(--radius-ui);
   background-color: color-mix(in oklab, var(--panel) 90%, transparent);
 }
+.zoom-tools { bottom: var(--workspace-bottom-control-offset); }
+.scene-view-switch { top: .7rem; z-index: 6; }
 .scene-viewport [data-slot="scroll-area-scrollbar"][data-orientation="horizontal"] {
   margin-inline-start: min(calc(100% - 2rem), calc(4 * var(--control-height) + 4.5rem));
 }
@@ -625,7 +630,7 @@ button.polygon-vertex { cursor: move; }
 .tools-inspector .facts dd { font-size: .8125rem; }
 .flow-layout-error {
   position: absolute;
-  inset: .7rem auto auto .7rem;
+  inset: calc(1.05rem + var(--control-height)) auto auto .7rem;
   z-index: 5;
   display: flex;
   flex-wrap: wrap;
@@ -886,8 +891,6 @@ button.polygon-vertex { cursor: move; }
   }
 }
 @media (max-width: 560px) {
-  .scene-view-switch button { padding-inline: .35rem; }
-  .scene-view-switch button span { display: none; }
   .icon-picker-columns { grid-template-columns: 1fr; grid-template-rows: minmax(0, 3fr) minmax(0, 2fr); }
   .icon-picker-details { border-inline-start: 0; padding-inline-start: 0; border-top: 1px solid var(--line); padding-top: .5rem; }
   .appearance-preview-controls { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); }

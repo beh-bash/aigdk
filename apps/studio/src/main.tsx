@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { contentReferences } from '@aigdk/devkit/content-diagnostics';
 import type { ContentRecord, RecordLink } from '@aigdk/schemas';
 import { createRoot } from 'react-dom/client';
@@ -22,8 +22,8 @@ import { contentLabels, contentSingular } from './content-kinds.ts';
 import { HotspotEditor, sceneArtwork } from './hotspot-editor.tsx';
 import { IconButton } from './icon-button.tsx';
 import { SidebarResizer } from './sidebar-resizer.tsx';
-import type { FlowCamera, SceneGraphHandle } from './scene-graph.tsx';
-import { bundleSceneRoutes, readSceneRoutes } from './scene-flow-layout.ts';
+import type { FlowCamera, FlowLayoutEntry, SceneGraphHandle } from './scene-graph.tsx';
+import { bundleSceneRoutes, readSceneRoutes, type SceneRouteBundle } from './scene-flow-layout.ts';
 import { SceneRouteInspection, SceneRouteList } from './scene-route-inspection.tsx';
 import { SceneConnectionDraft, type SceneConnection } from './scene-connection-draft.tsx';
 import { SceneInspector } from './scene-inspector.tsx';
@@ -77,6 +77,7 @@ function Studio() {
   const [chatPoint, setChatPoint] = useState<{ sceneId: string; variantId?: string; x: number; y: number } | null>(null);
   const [chatScenePoints, setChatScenePoints] = useState<NumberedScenePoint[]>([]);
   const [flowCameras] = useState(() => new Map<string, FlowCamera>());
+  const [flowLayouts] = useState(() => new Map<string, FlowLayoutEntry>());
   const [flowRoute, setFlowRoute] = useState<{ gameId: string; bundleId: string; routeId?: string; sceneId: string | undefined }>();
   const [flowConnection, setFlowConnection] = useState<{ gameId: string; connection: SceneConnection }>();
   const [removal, setRemoval] = useState<{ gameId: string; request: RemovalRequest }>();
@@ -155,12 +156,28 @@ function Studio() {
     ? chatScenePoints.filter((point) => point.sceneId === scene?.id && point.variantId === sceneVariant?.id) : [];
   const hotspotId = target?.kind === 'hotspot' && scene?.id === target.sceneId ? target.hotspotId : undefined;
   const hotspotLabel = scene?.hotspots.find(({ id }) => id === hotspotId)?.label;
-  const currentFlowBundle = tab === 'Flow' && flowRoute && flowRoute.gameId === game?.id && flowRoute.sceneId === scene?.id && game.scenes
+  const savedFlowBundle = flowRoute && flowRoute.gameId === game?.id && flowRoute.sceneId === scene?.id && game.scenes
     ? bundleSceneRoutes(readSceneRoutes(game.scenes, game.catalog), game.game?.startSceneId).find(({ id }) => id === flowRoute.bundleId) : undefined;
+  const currentFlowBundle = tab === 'Flow' ? savedFlowBundle : undefined;
   const currentFlowRoute = currentFlowBundle?.routes.find(({ id }) => id === flowRoute?.routeId);
-  const currentConnection = tab === 'Flow' && flowConnection?.gameId === game?.id &&
+  const savedConnection = flowConnection?.gameId === game?.id &&
     game?.scenes?.some(({ id }) => id === flowConnection?.connection.source) &&
     game.scenes.some(({ id }) => id === flowConnection?.connection.target) ? flowConnection?.connection : undefined;
+  const currentConnection = tab === 'Flow' ? savedConnection : undefined;
+  const flowGameId = game?.id;
+  const flowSceneId = scene?.id;
+  const previewFlowScene = useCallback((record: NonNullable<GameInspection['scenes']>[number]) => {
+    if (!game) return;
+    const artwork = sceneArtwork(game, record, record.id === flowSceneId ? sceneVariant : undefined);
+    return artwork ? assetPreviewUrl(game.id, artwork.id, refresh, undefined) : undefined;
+  }, [game, flowSceneId, sceneVariant, refresh]);
+  const inspectFlowBundle = useCallback((bundle: SceneRouteBundle) => {
+    if (!flowGameId) return;
+    setFlowConnection(undefined);
+    setEntranceFocus(undefined);
+    setFlowRoute({ gameId: flowGameId, bundleId: bundle.id, sceneId: flowSceneId });
+    actions.revealInspector();
+  }, [actions, flowGameId, flowSceneId]);
   const currentEntranceId = entranceFocus?.gameId === game?.id && entranceFocus?.sceneId === scene?.id ? entranceFocus?.entranceId : undefined;
   const placedPart = placedFocus?.gameId === game?.id && placedFocus?.sceneId === scene?.id ? placedFocus?.part : undefined;
   const selectedPart: ScenePart | undefined = hotspotId ? { kind: 'hotspot', id: hotspotId, label: hotspotLabel ?? hotspotId }
@@ -418,17 +435,6 @@ function Studio() {
               </li>)}
             </ol>
           </nav>
-          {!settingsOpen && sceneTools && game?.scenes && <ToggleGroup aria-label="Scene view"
-            className="scene-view-switch flex shrink-0 items-center rounded-(--radius-ui) border border-border p-0.5"
-            value={[tab]} onValueChange={([view]) => {
-              if (view === 'Scenes' || view === 'Flow') actions.showSceneView(view);
-            }}>
-            {sceneViews.map(({ value, label, Icon }) =>
-              <Toggle key={value} value={value} aria-label={label} title={label}
-                className={buttonVariants({ variant: tab === value ? 'secondary' : 'ghost', size: 'xs' })}>
-                <Icon aria-hidden="true" /><span>{label}</span>
-              </Toggle>)}
-          </ToggleGroup>}
           <div className="flex shrink-0 items-center gap-1">
             <div className="flex items-center gap-1" role="group" aria-label="Project actions">
               <Tooltip.Root>
@@ -491,7 +497,7 @@ function Studio() {
                   </ScrollArea>)}
                 {sceneTools && <div className="scene-workspace">
                   {game.scenes ? <>
-                    <div hidden={tab !== 'Scenes'}>
+                    <div className="scene-view-layer" inert={tab !== 'Scenes'}>
                       {scene ? <HotspotEditor key={`${scene.id}:${scene.references.map(({ assetId }) => assetId).join(',')}`}
                         game={game} scene={scene} variant={sceneVariant} selected={hotspotId}
                         pointMode={chatPointMode} scenePoints={scenePoints} onPointModeDone={finishMarkingPoints} onPoint={(point) => {
@@ -508,25 +514,18 @@ function Studio() {
                         onSave={(scenes) => actions.acceptScenes(game.id, scenes)} />
                         : <p className="notice">Add a scene to open its canvas.</p>}
                     </div>
-                    {tab === 'Flow' && (
+                    <div className="scene-view-layer" inert={tab !== 'Flow'}>
                       <Suspense fallback={<FlowLoading />}>
-                        <SceneGraph key={game.id} ref={sceneGraph} gameId={game.id} cameras={flowCameras} scenes={game.scenes}
-                          catalog={game.catalog} startSceneId={game.game?.startSceneId} selected={scene?.id} selectedBundle={currentFlowBundle?.id}
-                          preview={(record) => {
-                            const artwork = sceneArtwork(game, record, record.id === scene?.id ? sceneVariant : undefined);
-                            return artwork ? assetPreviewUrl(game.id, artwork.id, refresh, undefined) : undefined;
-                          }}
+                        <SceneGraph key={game.id} ref={sceneGraph} gameId={game.id} active={tab === 'Flow' && !settingsOpen}
+                          cameras={flowCameras} layouts={flowLayouts} scenes={game.scenes}
+                          catalog={game.catalog} startSceneId={game.game?.startSceneId} selected={scene?.id} selectedBundle={savedFlowBundle?.id}
+                          preview={previewFlowScene}
                           choose={(sceneId) => {
                             setFlowRoute(undefined); setFlowConnection(undefined); setEntranceFocus(undefined); setPlacedFocus(undefined);
                             actions.chooseScene(game.id, sceneId, { inspect: true });
                           }}
-                          inspectBundle={(bundle) => {
-                            setFlowConnection(undefined);
-                            setEntranceFocus(undefined);
-                            setFlowRoute({ gameId: game.id, bundleId: bundle.id, sceneId: scene?.id });
-                            actions.revealInspector();
-                          }}
-                          connection={currentConnection}
+                          inspectBundle={inspectFlowBundle}
+                          connection={savedConnection}
                           proposeConnection={(connection) => {
                             setFlowRoute(undefined);
                             setEntranceFocus(undefined);
@@ -535,7 +534,17 @@ function Studio() {
                           }}
                           openCanvas={(sceneId) => actions.chooseScene(game.id, sceneId, { openCanvas: true })} />
                       </Suspense>
-                    )}
+                    </div>
+                    <ToggleGroup aria-label="Scene view" className="viewport-toolbar scene-view-switch" inert={chatPointMode}
+                      value={[tab]} onValueChange={([view]) => {
+                        if (view === 'Scenes' || view === 'Flow') actions.showSceneView(view);
+                      }}>
+                      {sceneViews.map(({ value, label, Icon }) =>
+                        <Toggle key={value} value={value} aria-label={label} title={label} data-slot="button"
+                          className={buttonVariants({ variant: tab === value ? 'secondary' : 'ghost' })}>
+                          <Icon aria-hidden="true" /><span>{label}</span>
+                        </Toggle>)}
+                    </ToggleGroup>
                   </> : <p className="notice">The scene manifest has errors. See Project → Validation for details.</p>}
                 </div>}
               </section>

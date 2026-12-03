@@ -39,7 +39,7 @@ export function ViewportControls({ label, target, zoom, zoomIn, zoomOut, reset, 
   ];
 
   return (
-    <ButtonGroup className="zoom-tools" aria-label={label + ' view controls'}>
+    <ButtonGroup className="viewport-toolbar zoom-tools" aria-label={label + ' view controls'}>
       {actions.map(({ label, icon: Icon, run, disabled }, index) => <Fragment key={index}>
         {index === 1 && <Button variant="ghost" className="zoom-reset" onClick={reset}
           title="Reset zoom to 100%" aria-label="Reset zoom to 100%">
