@@ -363,7 +363,6 @@ code { font-family: ui-monospace, Consolas, monospace; font-size: .86em; }
 .sidebar-row[aria-expanded="true"] .sidebar-chevron { transform: rotate(90deg); }
 .sidebar-branch { margin-block: .1rem .25rem; margin-inline: .95rem .1rem; padding-inline-start: .4rem; border-inline-start: 1px solid var(--line); }
 .sidebar-navigator { padding: .7rem .5rem; }
-.explorer-sections .sidebar-navigator:not(.scene-navigator) { padding-block: .15rem; }
 .rail-empty {
   margin: .3rem .5rem .65rem;
   color: var(--muted);

@@ -7,17 +7,18 @@ import { Tabs } from '@base-ui/react/tabs';
 import { Tooltip } from '@base-ui/react/tooltip';
 import { Toggle } from '@base-ui/react/toggle';
 import { ToggleGroup } from '@base-ui/react/toggle-group';
-import { ArrowLeft, Box, ChevronRight, ExternalLink, FolderOpen, GitFork, Image, LayoutPanelLeft, MessageSquare, Palette, PanelLeft, PanelRight, Play, Plus, Settings, SlidersHorizontal, Sparkles, Square, Trash2 } from './studio-icons.tsx';
+import { ArrowLeft, BookOpen, Box, ChevronRight, ExternalLink, FolderOpen, GitFork, Image, LayoutPanelLeft, MediaLibrary, MessageSquare, Palette, PanelLeft, PanelRight, Play, Plus, Settings, SlidersHorizontal, Sparkles, Square, Trash2 } from './studio-icons.tsx';
 import { AssetImport } from './asset-import.tsx';
 import type { GameInspection, NumberedScenePoint, StudioWorkspace } from './contracts.ts';
 import { AppearanceEffects, AppearanceSettings } from './appearance.tsx';
-import { AssetNavigator, assetMatchesSearch, assetTitle, type AssetSelection } from './asset-navigator.tsx';
+import { AssetNavigator, assetTitle, type AssetSelection } from './asset-navigator.tsx';
 import { Button, buttonVariants } from './button.tsx';
 import { CanvasViewport, useCanvasZoom } from './canvas-viewport.tsx';
 import { SelectField } from './select.tsx';
 import { ContentWorkspace } from './content-workspace.tsx';
 import { ContentCollection } from './content-collection.tsx';
-import { contentLabels } from './content-kinds.ts';
+import { ContentNavigator } from './content-navigator.tsx';
+import { contentLabels, contentSingular } from './content-kinds.ts';
 import { HotspotEditor, sceneArtwork } from './hotspot-editor.tsx';
 import { IconButton } from './icon-button.tsx';
 import { SidebarResizer } from './sidebar-resizer.tsx';
@@ -26,8 +27,8 @@ import { bundleSceneRoutes, readSceneRoutes } from './scene-flow-layout.ts';
 import { SceneRouteInspection, SceneRouteList } from './scene-route-inspection.tsx';
 import { SceneConnectionDraft, type SceneConnection } from './scene-connection-draft.tsx';
 import { SceneInspector } from './scene-inspector.tsx';
-import { SceneNavigator, sceneMatchesSearch, type ScenePart } from './scene-navigator.tsx';
-import { StudioExplorer } from './studio-explorer.tsx';
+import { SceneNavigator, type ScenePart } from './scene-navigator.tsx';
+import { SidebarSearch } from './sidebar-search.tsx';
 import { ScrollArea } from './scroll-area.tsx';
 import { AttachFile, CreateRecord, type Creation, type UploadResult } from './record-creation.tsx';
 import { RecordRemovalDialog, type RemovalRequest } from './record-removal-dialog.tsx';
@@ -45,8 +46,8 @@ import '@fontsource/ibm-plex-mono/latin-500.css';
 import '@fontsource-variable/geist';
 import './styles.css';
 
-const workspaceViews = ['Project', 'Explorer'] as const;
-const viewIcons = { Project: Box, Explorer: LayoutPanelLeft };
+const workspaceViews = ['Project', 'Scenes', 'Game Content', 'Assets'] as const;
+const viewIcons = { Project: Box, Scenes: LayoutPanelLeft, 'Game Content': BookOpen, Assets: MediaLibrary };
 const sceneViews = [
   { value: 'Scenes', label: 'Canvas', Icon: Image },
   { value: 'Flow', label: 'Flow', Icon: GitFork },
@@ -138,6 +139,9 @@ function Studio() {
   const catalogView = tab === 'Content';
   const references = useMemo(() => contentReferences(game?.catalog ?? [], game?.scenes ?? null), [game?.catalog, game?.scenes]);
   const sceneTools = tab === 'Scenes' || tab === 'Flow';
+  const sidebarView = sceneTools ? 'Scenes' : catalogView ? 'Game Content' : tab;
+  const gameAssets = game?.assets;
+  const gameScenes = game?.scenes;
   const asset = (assetSelection && game?.assets?.find(({ id }) => id === assetSelection.id))
     ?? game?.assets?.[0];
   const chosenAssetPath = assetSelection?.path;
@@ -307,9 +311,11 @@ function Studio() {
       {game && creation && <CreateRecord kind={creation} gameId={game.id} scenes={game.scenes ?? undefined} assetKind={tab === 'Assets' && asset?.kind === 'audio' ? 'audio' : 'image'}
         close={() => actions.setCreation(undefined)} created={completeCreation} />}
 
-        <Tabs.Root className="workspace-navigation" value={settingsOpen ? 'Settings' : tab === 'Project' ? 'Project' : 'Explorer'} orientation="vertical" inert={chatPointMode}
+        <Tabs.Root className="workspace-navigation" value={settingsOpen ? 'Settings' : sidebarView} orientation="vertical" inert={chatPointMode}
           onValueChange={(value) => {
-            if (value === 'Explorer') actions.showScenes();
+            if (value === 'Scenes') actions.showScenes();
+            else if (value === 'Game Content') actions.showGameContent();
+            else if (value === 'Assets') actions.showAssets();
             else if (value === 'Project') actions.showProject();
           }}>
           <div className="workspace-rail">
@@ -340,7 +346,18 @@ function Studio() {
           </div>
           <aside id="workspace-sidebar" className="workspace-sidebar" aria-label="Workspace sidebar" hidden={!navigationVisible}>
           <header className="workspace-sidebar-header">
-            <h2>{settingsOpen ? 'Settings' : tab === 'Project' ? 'Project' : 'Explorer'}</h2>
+            <h2>{settingsOpen ? 'Settings' : sidebarView}</h2>
+            {!settingsOpen && sceneTools && game?.scenes && <IconButton label="Add scene" side="bottom" size="icon-sm"
+              onClick={() => actions.setCreation('scene')}><Plus aria-hidden="true" /></IconButton>}
+            {!settingsOpen && catalogView && game?.catalog && <IconButton label={'New ' + contentSingular[contentKind]} side="bottom" size="icon-sm"
+              onClick={() => createContent(contentKind)}><Plus aria-hidden="true" /></IconButton>}
+            {!settingsOpen && tab === 'Assets' && game?.assets && <div className="flex shrink-0 items-center gap-1">
+              <AssetImport key={game.id} projectId={game.id} assets={game.assets}
+                accepted={(result) => actions.acceptAssets(game.id, result)} select={(id) => chooseAsset({ id })} />
+              <IconButton label="Generate with Codex" side="bottom" size="icon-sm" onClick={() => actions.setCreation('asset')}>
+                <Sparkles aria-hidden="true" />
+              </IconButton>
+            </div>}
           </header>
           <ScrollArea className="sidebar-scroll" horizontal={false} viewport={{ 'aria-label': settingsOpen ? 'Settings navigation' : 'Navigation records' }}>
           {settingsOpen && <nav className="sidebar-navigator" aria-label="Settings sections">
@@ -348,26 +365,16 @@ function Studio() {
           </nav>}
           <Tabs.Panel value="Project">{game && <ProjectNavigator selected={projectSection}
             onSelect={(section) => actions.showProjectSection(section, sidebarsOverlay)} />}</Tabs.Panel>
-          {!settingsOpen && tab !== 'Project' && game && <StudioExplorer key={game.id} catalog={game.catalog}
-            selected={catalogView ? contentId : undefined} activeKind={catalogView ? contentKind : undefined}
-            selectedAsset={tab === 'Assets' ? asset?.id : undefined} pick={chooseContent} browse={browseContent} create={createContent}
-            browseScenes={actions.showScenes}
-            sceneActions={game.scenes && <IconButton label="Add scene" side="bottom" size="icon-sm"
-              onClick={() => actions.setCreation('scene')}><Plus aria-hidden="true" /></IconButton>}
-            assetActions={game.assets && <div className="flex shrink-0 items-center gap-1">
-              <AssetImport projectId={game.id} assets={game.assets}
-                accepted={(result) => actions.acceptAssets(game.id, result)} select={(id) => chooseAsset({ id })} />
-              <IconButton label="Generate with Codex" side="bottom" size="icon-sm" onClick={() => actions.setCreation('asset')}>
-                <Sparkles aria-hidden="true" />
-              </IconButton>
-            </div>}
-            remove={(record) => requestRemoval({ kind: 'content', id: record.id }, record.title)}
-            matchesAssets={(query) => !!game.assets?.some((asset) => assetMatchesSearch(asset, query))}
-            matchesScenes={(query) => !!game.scenes?.some((scene) => sceneMatchesSearch(scene, query))}
-            assets={(query) => game.assets && <AssetNavigator assets={game.assets}
-              selected={tab === 'Assets' && asset ? { id: asset.id, path: assetPath } : undefined} choose={chooseAsset}
-              remove={removeAsset} query={query} />}
-            scenes={(query) => game.scenes && <SceneNavigator gameId={game.id} scenes={game.scenes} selected={sceneTools ? scene?.id : undefined}
+          <Tabs.Panel value="Game Content" keepMounted>{game && <SidebarSearch key={game.id} label="Search game content">
+            {(query) => <ContentNavigator catalog={game.catalog} activeKind={contentKind} selected={contentId} query={query}
+              pick={chooseContent} browse={browseContent} remove={(record) => requestRemoval({ kind: 'content', id: record.id }, record.title)} />}
+          </SidebarSearch>}</Tabs.Panel>
+          <Tabs.Panel value="Assets" keepMounted>{game && gameAssets && <SidebarSearch key={game.id} label="Search assets">
+            {(query) => <AssetNavigator assets={gameAssets} selected={asset ? { id: asset.id, path: assetPath } : undefined}
+              choose={chooseAsset} remove={removeAsset} query={query} />}
+          </SidebarSearch>}</Tabs.Panel>
+          <Tabs.Panel value="Scenes" keepMounted>{game && gameScenes && <SidebarSearch key={game.id} label="Search scenes">
+            {(query) => <SceneNavigator gameId={game.id} scenes={gameScenes} selected={scene?.id}
               selectedPart={selectedPart} query={query}
               onSave={(scenes) => actions.acceptScenes(game.id, scenes)}
               remove={(record, variant) => variant
@@ -389,7 +396,8 @@ function Studio() {
                   hotspot: part.kind === 'hotspot' ? part.id : undefined,
                   ...(part.kind === 'reference' && { reference: part.index }), inspect: true });
                 if (tab === 'Flow' && part.kind !== 'hotspot') sceneGraph.current?.centerScene(id);
-              }} />} />}
+              }} />}
+          </SidebarSearch>}</Tabs.Panel>
           </ScrollArea>
           </aside>
         </Tabs.Root>

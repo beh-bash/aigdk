@@ -82,7 +82,7 @@ export function assetTitle(asset: Assets[number]): string {
   return asset.title ?? asset.id.replaceAll('-', ' ').replace(/\b[a-z]/g, (letter) => letter.toUpperCase());
 }
 
-export function assetMatchesSearch(asset: Assets[number], query: string) {
+function assetMatchesSearch(asset: Assets[number], query: string) {
   return [assetTitle(asset), asset.id, ...asset.sourceFiles, asset.runtime ?? ''].some((value) => value.toLocaleLowerCase().includes(query));
 }
 

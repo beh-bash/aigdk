@@ -99,6 +99,8 @@ type StudioActions = {
   }) => void;
   showProject: () => void;
   showScenes: () => void;
+  showGameContent: () => void;
+  showAssets: () => void;
   showSceneView: (view: SceneView) => void;
   showProjectSection: (section: ProjectSection, closeNavigation: boolean) => void;
   toggleSettings: () => void;
@@ -280,6 +282,28 @@ export const useStudio = create<StudioState & { actions: StudioActions }>()((set
           ...(reference?.sceneId === scene.id && { reference: reference.index }),
         });
         set({ tab: sceneView, settingsOpen: false });
+      },
+      showGameContent() {
+        const { snapshot, contentId, contentKind, actions } = get();
+        const game = snapshot?.selected;
+        if (game) {
+          const record = game.catalog?.find(({ id }) => id === contentId);
+          if (record) actions.chooseContent(game.id, record);
+          else actions.showContentKind(game.id, contentKind);
+        }
+        set({ tab: 'Content', settingsOpen: false });
+      },
+      showAssets() {
+        const { snapshot, assetSelection, actions } = get();
+        const game = snapshot?.selected;
+        if (game?.assets?.some(({ id }) => id === assetSelection?.id) && assetSelection) {
+          actions.chooseAsset(game.id, assetSelection);
+        } else if (game?.assets?.[0]) {
+          actions.chooseAsset(game.id, { id: game.assets[0].id });
+        } else if (game) {
+          window.history.replaceState(null, '', '?' + new URLSearchParams({ game: game.id }));
+        }
+        set({ tab: 'Assets', settingsOpen: false });
       },
       showSceneView: (sceneView) => set({ tab: sceneView, sceneView, settingsOpen: false }),
       showProjectSection: (projectSection, closeNavigation) => set({

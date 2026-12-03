@@ -25,7 +25,7 @@ function matches(query: string, ...names: (string | undefined)[]) {
   return names.some((name) => name?.toLocaleLowerCase().includes(query));
 }
 
-export function sceneMatchesSearch(scene: Scene, query: string) {
+function sceneMatchesSearch(scene: Scene, query: string) {
   return matches(query, scene.title, scene.id, scene.group, ...(scene.variants ?? []).flatMap(({ id, label }) => [id, label]),
     ...sceneParts(scene).flatMap(({ id, label }) => [id, label]));
 }
