@@ -68,7 +68,7 @@ function hotspotSubject(scene: Scene, hotspotId: string): ScenePart {
 
 function Studio() {
   const {
-    requested, snapshot, error, target, variantId, contentId, contentKind, assetSelection, tab, settingsOpen, toolsOpen, navigationOpen, navigationWidth,
+    requested, snapshot, error, target, variantId, contentId, contentKind, assetSelection, tab: requestedTab, settingsOpen, toolsOpen, navigationOpen, navigationWidth,
     toolTab, creation, chatDraft, reference, playError, refresh, projectSection, sidebarsOverlay, toolsWidth, actions,
   } = useStudio(useShallow((state) => ({
     requested: state.requested, snapshot: state.snapshot, error: state.error,
@@ -132,12 +132,12 @@ function Studio() {
   }, [requested, refresh, actions]);
 
   const selected = snapshot?.selected;
-  const canShowNavigation = settingsOpen || tab === 'Project' || !!selected;
   const pickerValue = snapshot?.games.some((game) => game.id === requested) ? requested : selected?.id ?? '';
   const game = pickerValue === selected?.id ? selected : null;
+  const tab = game ? requestedTab : 'Project';
   const pickingPoint = sidebarsOverlay && chatPointMode;
   const toolsVisible = !!game && toolsOpen && !settingsOpen && !pickingPoint;
-  const navigationVisible = navigationOpen && canShowNavigation && !(sidebarsOverlay && (toolsVisible || pickingPoint));
+  const navigationVisible = navigationOpen && !(sidebarsOverlay && (toolsVisible || pickingPoint));
   const sidebarOverlayOpen = sidebarsOverlay && (navigationVisible || toolsVisible);
   const chatActive = toolTab === 'codex' && toolsOpen && !settingsOpen;
   useEffect(() => { if (!chatActive) setChatPointMode(false); }, [chatActive]);
@@ -254,7 +254,7 @@ function Studio() {
   const explorerConnection = currentFlowBundle && !currentFlowRoute ? currentFlowBundle : undefined;
   const projectTitle = game?.title ?? snapshot?.games.find(({ id }) => id === pickerValue)?.title;
   const breadcrumbs = settingsOpen ? ['Settings', 'Appearance'] : projectTitle
-    ? [projectTitle, sceneTools ? 'Scenes' : catalogView ? contentLabels[contentKind] : tab] : [studioTitle];
+    ? [projectTitle, sceneTools ? 'Scenes' : catalogView ? contentLabels[contentKind] : tab] : [studioTitle, 'Project'];
   if (!settingsOpen && projectTitle && tab === 'Project') breadcrumbs.push(projectSections[projectSection]);
   if (!settingsOpen && currentFlowRoute) breadcrumbs.push(currentFlowRoute.label);
   else if (!settingsOpen && currentFlowBundle && game) {
@@ -397,6 +397,7 @@ function Studio() {
 
         <Tabs.Root className="workspace-navigation" value={settingsOpen ? 'Settings' : sidebarView} orientation="vertical" inert={chatPointMode}
           onValueChange={(value) => {
+            if (!game) return;
             if (value === 'Scenes') actions.showScenes();
             else if (value === 'Game Content') actions.showGameContent();
             else if (value === 'Assets') actions.showAssets();
@@ -405,7 +406,7 @@ function Studio() {
             <ScrollArea className="rail-scroll" horizontal={false}>
               <div className="rail-group rail-toggle">
                 <IconButton id="studio-navigation-toggle" label="Toggle workspace sidebar" side="right" className={sidebarToggleClass} aria-controls="workspace-sidebar"
-                  aria-expanded={navigationVisible} disabled={!canShowNavigation} onClick={() => toggleSidebar('navigation')}>
+                  aria-expanded={navigationVisible} onClick={() => toggleSidebar('navigation')}>
                   <PanelLeft aria-hidden="true" />
                 </IconButton>
               </div>
@@ -422,7 +423,7 @@ function Studio() {
                 {workspaceViews.map((view) => {
                   const Icon = viewIcons[view];
                   return <Tooltip.Root key={view}>
-                    <Tooltip.Trigger render={<Tabs.Tab value={view} aria-label={view} disabled={!selected} />}>
+                    <Tooltip.Trigger render={<Tabs.Tab value={view} aria-label={view} disabled={!game} />}>
                       <Icon aria-hidden="true" size={17} />
                     </Tooltip.Trigger>
                     <RailTooltip>{view}</RailTooltip>
@@ -447,7 +448,7 @@ function Studio() {
           <header className="workspace-sidebar-header">
             <h2>{settingsOpen ? 'Settings' : sidebarView}</h2>
             <ProjectsDialog activeId={pickerValue} {...(!settingsOpen && tab === 'Project' && {
-              trigger: <IconButton label="Switch project" side="bottom" size="icon-sm"><FolderOpen aria-hidden="true" /></IconButton>,
+              trigger: <IconButton label={game ? 'Switch project' : 'Open project picker'} side="bottom" size="icon-sm"><FolderOpen aria-hidden="true" /></IconButton>,
             })} />
             {!settingsOpen && sceneTools && game?.scenes && <IconButton label="Add scene" side="bottom" size="icon-sm"
               onClick={() => actions.setCreation('scene')}><Plus aria-hidden="true" /></IconButton>}
@@ -535,10 +536,17 @@ function Studio() {
           </div></ErrorAlert>}
           {playError && <ErrorAlert>{playError}</ErrorAlert>}
         </div>}
-        {snapshot && !snapshot.games.length && (
-          <section className="empty">
-            <h2>No games yet</h2>
-            <Button className="mt-2" onClick={() => actions.setProjectsOpen(true)}><FolderOpen aria-hidden="true" />Open Projects</Button>
+        {snapshot && !selected && (
+          <section className="view" aria-label="Project" data-view="Project">
+            <ScrollArea className="view-scroll" horizontal={false}>
+              <div className="view-scroll-content">
+                <header className="game-heading">
+                  <h2>No project open</h2>
+                  <p className="text-sm text-muted-foreground">Open or create a project to start editing.</p>
+                </header>
+                <Button onClick={() => actions.setProjectsOpen(true)}><FolderOpen aria-hidden="true" />Open Projects</Button>
+              </div>
+            </ScrollArea>
           </section>
         )}
 
