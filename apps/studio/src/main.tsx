@@ -16,6 +16,7 @@ import { Button, buttonVariants } from './button.tsx';
 import { CanvasViewport, useCanvasZoom } from './canvas-viewport.tsx';
 import { SelectField } from './select.tsx';
 import { ContentWorkspace } from './content-workspace.tsx';
+import { ContentCollection } from './content-collection.tsx';
 import { contentLabels } from './content-kinds.ts';
 import { HotspotEditor, sceneArtwork } from './hotspot-editor.tsx';
 import { IconButton } from './icon-button.tsx';
@@ -78,6 +79,7 @@ function Studio() {
   const [placedFocus, setPlacedFocus] = useState<{ gameId: string; sceneId: string; part: ScenePart }>();
   const [contentOrigin, setContentOrigin] = useState<{ gameId: string; contentId: string; sceneId: string; hotspot?: string | undefined; variant?: string | undefined }>();
   const [newContent, setNewContent] = useState<{ gameId: string; kind: ContentRecord['kind']; request: number }>();
+  const [collectionSearch, setCollectionSearch] = useState<Record<string, string>>({});
   const sceneGraph = useRef<SceneGraphHandle>(null);
 
   useLayoutEffect(() => {
@@ -189,6 +191,20 @@ function Studio() {
     actions.chooseContent(game.id, record);
   }
 
+  function browseContent(kind: ContentRecord['kind']) {
+    if (!game) return;
+    setNewContent(undefined);
+    setContentOrigin(undefined);
+    actions.showContentKind(game.id, kind);
+  }
+
+  function createContent(kind: ContentRecord['kind']) {
+    if (!game) return;
+    setContentOrigin(undefined);
+    setNewContent((current) => ({ gameId: game.id, kind, request: (current?.request ?? 0) + 1 }));
+    actions.showContentKind(game.id, kind);
+  }
+
   function openReference(link: RecordLink) {
     if (!game) return;
     if (link.kind === 'asset') chooseAsset({ id: link.assetId });
@@ -207,6 +223,7 @@ function Studio() {
   const returnToScene = contentOrigin && contentOrigin.gameId === game?.id && contentOrigin.contentId === contentId ? contentOrigin : undefined;
   const creatingContent = newContent && newContent.gameId === game?.id && newContent.kind === contentKind && contentId === undefined
     ? newContent.request : undefined;
+  const collectionKey = game ? game.id + '/' + contentKind : '';
 
   function completeCreation(record: Creation, askCodex: boolean) {
     if (game) actions.completeCreation(game.id, record, askCodex);
@@ -337,12 +354,8 @@ function Studio() {
           <Tabs.Panel value="Project">{game && <ProjectNavigator selected={projectSection}
             onSelect={(section) => actions.showProjectSection(section, sidebarsOverlay)} />}</Tabs.Panel>
           {!settingsOpen && tab !== 'Project' && game && <StudioExplorer key={game.id} catalog={game.catalog}
-            selected={catalogView ? contentId : undefined} selectedAsset={tab === 'Assets' ? asset?.id : undefined} pick={chooseContent}
-            create={(kind) => {
-              setContentOrigin(undefined);
-              setNewContent((current) => ({ gameId: game.id, kind, request: (current?.request ?? 0) + 1 }));
-              actions.showContentKind(game.id, kind);
-            }}
+            selected={catalogView ? contentId : undefined} activeKind={catalogView ? contentKind : undefined}
+            selectedAsset={tab === 'Assets' ? asset?.id : undefined} pick={chooseContent} browse={browseContent} create={createContent}
             remove={(record) => requestRemoval({ kind: 'content', id: record.id }, record.title)}
             matchesAssets={(query) => !!game.assets?.some((asset) => assetMatchesSearch(asset, query))}
             matchesScenes={(query) => !!game.scenes?.some((scene) => sceneMatchesSearch(scene, query))}
@@ -438,12 +451,18 @@ function Studio() {
                   key={imagePreview} title={assetTitle(asset)} src={imagePreview} /> :
                   <ScrollArea className="view-scroll" horizontal={false} viewport={{ 'aria-label': tab + ' content' }}>
                     <div className="view-scroll-content">
-                      {catalogView ? <ContentWorkspace game={game} kind={contentKind} selected={content}
+                      {catalogView ? content || creatingContent !== undefined ? <ContentWorkspace game={game} kind={contentKind} selected={content}
                         key={`${game.id}/${contentKind}/${contentId ?? ''}/${creatingContent ?? ''}`}
                         startCreating={creatingContent !== undefined}
+                        backToCollection={() => browseContent(contentKind)}
                         recordUrl={(record) => recordHref(game.id, record)}
                         remove={(record) => requestRemoval({ kind: 'content', id: record.id }, record.title)}
-                        onSaved={(catalog, record) => actions.acceptCatalog(game.id, catalog, record)} /> : assetDetails}
+                        onSaved={(catalog, record) => {
+                          setNewContent(undefined);
+                          actions.acceptCatalog(game.id, catalog, record);
+                        }} /> : <ContentCollection game={game} kind={contentKind} references={references}
+                          query={collectionSearch[collectionKey] ?? ''} search={(value) => setCollectionSearch((current) => ({ ...current, [collectionKey]: value }))}
+                          pick={chooseContent} create={() => createContent(contentKind)} /> : assetDetails}
                     </div>
                   </ScrollArea>)}
                 {sceneTools && <div className="scene-workspace">

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Plus, Save, Trash2 } from './studio-icons.tsx';
+import { ArrowLeft, Plus, Save, Trash2 } from './studio-icons.tsx';
 import { contentRecord } from '@aigdk/schemas';
 import type { ContentCatalog, ContentRecord, RecordLink } from '@aigdk/schemas';
 import { Button } from './button.tsx';
@@ -21,10 +21,11 @@ const detailFields: Partial<Record<Kind, [string, string][]>> = {
   encounter: [['participants', 'Participants'], ['outcomes', 'Outcomes']],
 };
 
-export function ContentWorkspace({ game, kind, selected, recordUrl, onSaved, remove, startCreating = false }: {
+export function ContentWorkspace({ game, kind, selected, recordUrl, onSaved, remove, backToCollection, startCreating = false }: {
   game: GameInspection; kind: Kind; selected: ContentRecord | undefined;
   recordUrl: (target: RecordLink) => string; onSaved: (catalog: ContentCatalog, record: ContentRecord) => void;
   remove: (record: ContentRecord) => void;
+  backToCollection: () => void;
   startCreating?: boolean;
 }) {
   const [creating, setCreating] = useState(startCreating);
@@ -34,6 +35,9 @@ export function ContentWorkspace({ game, kind, selected, recordUrl, onSaved, rem
   const edit = creating ? undefined : previous ?? undefined;
   if (!game.catalog) return <p className="notice">The content catalog has errors. See Project → Validation for details.</p>;
   return <div className="content-workspace">
+    <Button type="button" variant="ghost" size="xs" className="mb-2" onClick={backToCollection}>
+      <ArrowLeft aria-hidden="true" />Back to {contentLabels[kind]}
+    </Button>
     <header className="game-heading">
       <div><h2>{creating ? 'New ' + singular[kind] : selected?.title ?? contentLabels[kind]}</h2>
         {selected && !creating && <code>{selected.id}</code>}</div>
@@ -94,7 +98,10 @@ export function ContentWorkspace({ game, kind, selected, recordUrl, onSaved, rem
           {saving ? <Spinner /> : creating ? <Plus aria-hidden="true" /> : <Save aria-hidden="true" />}
           {saving ? 'Saving…' : creating ? 'Create record' : 'Save record'}
         </Button>
-        {creating && <Button variant="ghost" disabled={saving} onClick={() => { setCreating(false); setNotice(undefined); }}>Cancel</Button>}
+        {creating && <Button type="button" variant="ghost" disabled={saving} onClick={() => {
+          if (startCreating) backToCollection();
+          else { setCreating(false); setNotice(undefined); }
+        }}>Cancel</Button>}
       </div>
     </form>}
     {!creating && selected && <RecordLinks record={selected} recordUrl={recordUrl} />}

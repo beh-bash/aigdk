@@ -4,6 +4,7 @@ import type { RecordRemoval, RemovalResult } from '@aigdk/devkit/project';
 import type { AssetSelection } from './asset-navigator.tsx';
 import type { StudioWorkspace } from './contracts.ts';
 import type { Creation, UploadResult } from './record-creation.tsx';
+import { contentKinds } from './content-kinds.ts';
 
 const workspaceTabs = ['Project', 'Scenes', 'Flow', 'Content', 'Assets'] as const;
 export const projectSections = {
@@ -142,6 +143,7 @@ const assetId = initialQuery.get('asset');
 const sceneId = initialQuery.get('scene');
 const hotspotId = initialQuery.get('hotspot');
 const contentId = initialQuery.get('record') ?? undefined;
+const collection = contentKinds.find((kind) => kind === initialQuery.get('collection'));
 
 export const useStudio = create<StudioState & { actions: StudioActions }>()((set, get) => {
   const startsWithOverlays = window.matchMedia(sidebarOverlayQuery).matches;
@@ -155,7 +157,7 @@ export const useStudio = create<StudioState & { actions: StudioActions }>()((set
     const url = new URL(window.location.href);
     if (id) url.searchParams.set('game', id);
     else url.searchParams.delete('game');
-    for (const key of ['asset', 'file', 'scene', 'hotspot', 'variant', 'record']) url.searchParams.delete(key);
+    for (const key of ['asset', 'file', 'scene', 'hotspot', 'variant', 'record', 'collection']) url.searchParams.delete(key);
     window.history.replaceState(null, '', url);
     return {
       requested: id, target: null, variantId: undefined, assetSelection: undefined,
@@ -172,8 +174,8 @@ export const useStudio = create<StudioState & { actions: StudioActions }>()((set
     variantId: !assetId && sceneId ? initialQuery.get('variant') ?? undefined : undefined,
     assetSelection: assetId ? { id: assetId, path: initialQuery.get('file') ?? undefined } : undefined,
     contentId,
-    contentKind: 'location',
-    tab: assetId ? 'Assets' : contentId ? 'Content' : 'Scenes',
+    contentKind: collection ?? 'location',
+    tab: assetId ? 'Assets' : contentId || collection ? 'Content' : 'Scenes',
     projectSection: 'summary',
     settingsOpen: false,
     toolTab: 'inspector',
@@ -230,7 +232,7 @@ export const useStudio = create<StudioState & { actions: StudioActions }>()((set
       },
       showContentKind(gameId, kind) {
         if (!acceptsGame(gameId)) return;
-        window.history.replaceState(null, '', '?' + new URLSearchParams({ game: gameId }));
+        window.history.replaceState(null, '', '?' + new URLSearchParams({ game: gameId, collection: kind }));
         set({ contentId: undefined, contentKind: kind, tab: 'Content' });
       },
       chooseContent(gameId, record) {

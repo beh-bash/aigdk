@@ -13,6 +13,15 @@ function key(link: RecordLink) {
   }
 }
 
+export function referenceLabel(game: GameInspection, link: RecordLink) {
+  const scene = 'sceneId' in link && game.scenes?.find((entry) => entry.id === link.sceneId);
+  if (link.kind === 'hotspot') return [scene && scene.title,
+    scene && scene.hotspots.find(({ id }) => id === link.hotspotId)?.label].filter(Boolean).join(' · ');
+  if (link.kind === 'scene') return scene ? scene.title : undefined;
+  if (link.kind === 'content') return game.catalog?.find(({ id }) => id === link.contentId)?.title;
+  return game.assets?.find(({ id }) => id === link.assetId)?.title ?? link.assetId;
+}
+
 export function RecordReferences({ game, references, record, direction = 'incoming', navigate }: {
   game: GameInspection;
   references: ContentReference[];
@@ -35,11 +44,7 @@ export function RecordReferences({ game, references, record, direction = 'incomi
   return <section className="reference-editor" aria-label={heading}>
     <header><h3>{heading}</h3></header>
     <ul>{[...entries].map(([id, link]) => {
-      const scene = 'sceneId' in link && game.scenes?.find((entry) => entry.id === link.sceneId);
-      const label = link.kind === 'hotspot'
-        ? [scene && scene.title, scene && scene.hotspots.find(({ id }) => id === link.hotspotId)?.label].filter(Boolean).join(' · ')
-        : link.kind === 'scene' ? scene && scene.title
-          : link.kind === 'content' ? game.catalog?.find(({ id }) => id === link.contentId)?.title : undefined;
+      const label = referenceLabel(game, link);
       if (!label) return null;
       return <li key={id}><Button type="button" variant="ghost" size="sm" className="inspector-record" onClick={() => navigate(link)}>
         <span className="whitespace-normal">{label}</span><ChevronRight aria-hidden="true" />

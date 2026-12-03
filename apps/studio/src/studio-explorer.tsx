@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from 'react';
 import { Collapsible } from '@base-ui/react/collapsible';
 import type { ContentRecord } from '@aigdk/schemas';
-import { ChevronRight, Folder, LayoutPanelLeft, MediaLibrary, Plus, Search } from './studio-icons.tsx';
+import { Box, ChevronRight, Folder, LayoutPanelLeft, MediaLibrary, Plus, Search } from './studio-icons.tsx';
 import { Button } from './button.tsx';
 import { Input } from './form-controls.tsx';
 import { IconButton } from './icon-button.tsx';
@@ -10,11 +10,13 @@ import { RecordContextMenu } from './record-context-menu.tsx';
 
 type Kind = ContentRecord['kind'];
 
-export function StudioExplorer({ catalog, selected, selectedAsset, pick, create, remove, scenes, assets, matchesScenes, matchesAssets }: {
+export function StudioExplorer({ catalog, selected, activeKind, selectedAsset, pick, browse, create, remove, scenes, assets, matchesScenes, matchesAssets }: {
   catalog: ContentRecord[] | null;
   selected: string | undefined;
+  activeKind: Kind | undefined;
   selectedAsset: string | undefined;
   pick: (record: ContentRecord) => void;
+  browse: (kind: Kind) => void;
   create: (kind: Kind) => void;
   remove: (record: ContentRecord) => void;
   scenes: (query: string) => ReactNode;
@@ -30,7 +32,8 @@ export function StudioExplorer({ catalog, selected, selectedAsset, pick, create,
     kind, label: contentLabels[kind], records: (catalog ?? []).filter((record) => record.kind === kind &&
       (!query || [record.title, record.id, contentLabels[kind]].some((value) => value.toLocaleLowerCase().includes(query)))),
   }));
-  const hasResults = showScenes || showAssets || byKind.some(({ records }) => records.length);
+  const showContent = !query || byKind.some(({ records }) => records.length);
+  const hasResults = showScenes || showAssets || showContent;
   return <nav aria-label="Game Explorer">
     <div className="relative mx-2 mt-2">
       <Search aria-hidden="true" size={14} className="pointer-events-none absolute start-2.5 top-1/2 -translate-y-1/2 text-muted-foreground" />
@@ -39,9 +42,13 @@ export function StudioExplorer({ catalog, selected, selectedAsset, pick, create,
     </div>
     <ul className="sidebar-navigator explorer-sections">
       <ExplorerBranch label="Scenes" icon={LayoutPanelLeft} initiallyOpen searchOpen={!!query} hidden={!showScenes}>{scenes(query)}</ExplorerBranch>
-      {byKind.map(({ kind, label, records }) => {
-        return <ExplorerBranch key={kind} label={label} icon={Folder}
-          searchOpen={!!query} hidden={!!query && !records.length} reveal={records.find((record) => record.id === selected)?.id}
+      <ExplorerBranch label="Game Content" icon={Box} searchOpen={!!query} hidden={!showContent} reveal={activeKind}>
+        <ul className="sidebar-branch">
+        {byKind.map(({ kind, label, records }) => <ExplorerBranch key={kind} label={label} icon={Folder}
+          searchOpen={!!query} hidden={!!query && !records.length}
+          reveal={activeKind === kind ? selected ?? kind : undefined}
+          current={activeKind === kind && selected === undefined}
+          onBrowse={() => browse(kind)}
           action={<IconButton label={'New ' + contentSingular[kind]} size="icon-sm" side="bottom" onClick={() => create(kind)}>
             <Plus aria-hidden="true" />
           </IconButton>}>
@@ -54,15 +61,16 @@ export function StudioExplorer({ catalog, selected, selectedAsset, pick, create,
             </RecordContextMenu>
           </li>)}
           </ul>
-        </ExplorerBranch>;
-      })}
+        </ExplorerBranch>)}
+        </ul>
+      </ExplorerBranch>
       <ExplorerBranch label="Assets" icon={MediaLibrary} searchOpen={!!query} hidden={!showAssets} reveal={selectedAsset}>{assets(query)}</ExplorerBranch>
     </ul>
     {query && !hasResults && <p className="rail-empty notice" role="status">No matching records.</p>}
   </nav>;
 }
 
-function ExplorerBranch({ label, icon: Icon, children, initiallyOpen = false, searchOpen, hidden, reveal, action }: {
+function ExplorerBranch({ label, icon: Icon, children, initiallyOpen = false, searchOpen, hidden, reveal, current, onBrowse, action }: {
   label: string;
   icon: typeof Folder;
   children: ReactNode;
@@ -70,6 +78,8 @@ function ExplorerBranch({ label, icon: Icon, children, initiallyOpen = false, se
   searchOpen: boolean;
   hidden: boolean;
   reveal?: string | undefined;
+  current?: boolean;
+  onBrowse?: () => void;
   action?: ReactNode;
 }) {
   const [open, setOpen] = useState(initiallyOpen || !!reveal);
@@ -81,7 +91,7 @@ function ExplorerBranch({ label, icon: Icon, children, initiallyOpen = false, se
   return <li hidden={hidden}>
     <Collapsible.Root open={searchOpen || open} onOpenChange={(next) => { if (!searchOpen) setOpen(next); }}>
       <div className="flex items-center">
-        <Collapsible.Trigger className="sidebar-row sidebar-group">
+        <Collapsible.Trigger className="sidebar-row sidebar-group" aria-current={current ? 'page' : undefined} onClick={onBrowse}>
           <ChevronRight className="sidebar-chevron" aria-hidden="true" /><Icon aria-hidden="true" />
           <span className="sidebar-label">{label}</span>
         </Collapsible.Trigger>
