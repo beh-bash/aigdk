@@ -425,6 +425,28 @@ export async function removeGameRecord(repository: string, game: string, removal
 
 type ScenePlacement = { anchorId?: string; edge: 'before' | 'after' };
 
+export async function organizeSceneGroup(repository: string, id: string, sceneId: string,
+  group: string, { anchorId, edge }: ScenePlacement): Promise<SceneManifest | null> {
+  return updateScenes(repository, id, (scenes) => {
+    const members = scenes.filter((scene) => scene.group === group);
+    if (!members.some((scene) => scene.id === sceneId)) return false;
+    const anchor = anchorId === undefined ? undefined : scenes.find((scene) => scene.id === anchorId);
+    if (anchorId !== undefined && (!anchor || anchor.group === group)) return false;
+    const remaining = scenes.filter((scene) => scene.group !== group);
+    let position = edge === 'before' ? 0 : remaining.length;
+    if (anchor) {
+      position = remaining.findIndex((scene) => anchor.group === undefined ? scene === anchor : scene.group === anchor.group);
+      if (edge === 'after') {
+        position += 1;
+        while (anchor.group !== undefined && remaining[position]?.group === anchor.group) position += 1;
+      }
+    }
+    remaining.splice(position, 0, ...members);
+    scenes.splice(0, scenes.length, ...remaining);
+    return true;
+  });
+}
+
 function moveSceneToGroup(scenes: SceneManifest, scene: SceneManifest[number], group: string | undefined) {
   if (scene.group === group) return;
   const lastSibling = scenes.filter((entry) => entry.group === group).at(-1);

@@ -11,6 +11,11 @@ type Scene = SceneManifest[number];
 type Destination = { group: string | null; anchorId?: string; edge?: 'before' | 'after' };
 const sceneDragType = 'application/x-aigdk-scene';
 
+function rowEdge(event: DragEvent, row: Element) {
+  const bounds = row.getBoundingClientRect();
+  return event.clientY < bounds.top + bounds.height / 2 ? 'before' : 'after';
+}
+
 export function SceneNavigator({ gameId, scenes, selected, selectedVariant, onSelect, onSave, remove }: {
   gameId: string;
   scenes: SceneManifest;
@@ -20,7 +25,9 @@ export function SceneNavigator({ gameId, scenes, selected, selectedVariant, onSe
   onSave: (scenes: SceneManifest) => void;
   remove: (scene: Scene, variant?: NonNullable<Scene['variants']>[number]) => void;
 }) {
-  const [dragged, setDragged] = useState<Scene>();
+  const [drag, setDrag] = useState<{ scene: Scene; group: boolean }>();
+  const dragged = drag?.scene;
+  const movingGroup = drag?.group === true;
   const [target, setTarget] = useState<Destination>();
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
@@ -43,34 +50,43 @@ export function SceneNavigator({ gameId, scenes, selected, selectedVariant, onSe
     }
   }
 
-  async function organize(scene: Scene, destination: Destination, restoreFocus = false) {
+  async function organize(scene: Scene, destination: Destination, restoreFocus = false, moveGroup = false) {
     if (pending) return;
     setPending(true);
     setError('');
     setNotice('');
     try {
       const { group } = destination;
-      const response = await studioPost('organize-scene', { gameId, sceneId: scene.id, previousGroup: scene.group ?? null, ...destination });
+      const response = await studioPost('organize-scene', {
+        gameId, sceneId: scene.id, previousGroup: scene.group ?? null, ...destination, ...(moveGroup && { moveGroup }),
+      });
       onSave((await response.json() as { scenes: SceneManifest }).scenes);
       setCollapsedGroups((current) => current.filter((name) => name !== group));
-      setNotice(scene.title + ' moved ' + (group === null ? 'at the root.' : 'in ' + group + '.'));
+      setNotice((moveGroup ? scene.group : scene.title) + ' moved ' + (group === null ? 'at the root.' : 'in ' + group + '.'));
       if (restoreFocus) requestAnimationFrame(() => document.getElementById('scene-row-' + scene.id)?.focus({ preventScroll: true }));
     } catch (failure) {
-      setError(failure instanceof Error ? failure.message : 'Could not organize the scene.');
+      setError(failure instanceof Error ? failure.message : 'Could not save the scene order.');
     } finally { setPending(false); }
   }
 
   function endDrag() {
-    setDragged(undefined);
+    setDrag(undefined);
     setTarget(undefined);
   }
 
-  function dropEvents<E extends HTMLElement>(resolve: (event: DragEvent<E>) => Destination, siblings?: SceneManifest) {
+  function startDrag(event: DragEvent, scene: Scene, group = false) {
+    event.dataTransfer.effectAllowed = 'move';
+    event.dataTransfer.setData(sceneDragType, scene.id);
+    setError('');
+    setDrag({ scene, group });
+  }
+
+  function dropEvents<E extends HTMLElement>(resolve: (event: DragEvent<E>) => Destination | undefined, siblings?: SceneManifest) {
     return {
       onDragOver(event: DragEvent<E>) {
         if (!dragged || pending || !event.dataTransfer.types.includes(sceneDragType)) return;
         const destination = resolve(event);
-        if (destination.anchorId === dragged.id) return;
+        if (!destination || destination.anchorId === dragged.id) return;
         event.preventDefault();
         event.dataTransfer.dropEffect = 'move';
         setTarget((current) => current?.group === destination.group && current?.anchorId === destination.anchorId &&
@@ -78,30 +94,26 @@ export function SceneNavigator({ gameId, scenes, selected, selectedVariant, onSe
       },
       onDrop(event: DragEvent<E>) {
         if (!dragged || pending || event.dataTransfer.getData(sceneDragType) !== dragged.id) return;
-        event.preventDefault();
         const destination = resolve(event);
+        if (!destination || destination.anchorId === dragged.id) return;
+        event.preventDefault();
         endDrag();
-        if (destination.anchorId === dragged.id) return;
-        const last = siblings?.filter(({ id }) => id !== dragged.id).at(-1);
-        void organize(dragged, last ? { ...destination, anchorId: last.id, edge: 'after' } : destination);
+        const last = movingGroup ? undefined : siblings?.filter(({ id }) => id !== dragged.id).at(-1);
+        void organize(dragged, last ? { ...destination, anchorId: last.id, edge: 'after' } : destination, false, movingGroup);
       },
     };
   }
 
   function renderScene(scene: Scene, index: number, siblings: SceneManifest) {
     return <SceneRow key={scene.id} scene={scene} selected={selected === scene.id} variant={selectedVariant}
-      choose={(variant) => onSelect(scene.id, variant)} draggable={!pending} dragging={dragged?.id === scene.id}
-      dropEdge={target?.anchorId === scene.id ? target.edge : undefined}
+      choose={(variant) => onSelect(scene.id, variant)} draggable={!pending} dragging={!movingGroup && dragged?.id === scene.id}
+      dropEdge={target?.anchorId === scene.id && (!movingGroup || scene.group === undefined) ? target.edge : undefined}
       dropEvents={dropEvents<HTMLLIElement>((event) => {
-        const bounds = event.currentTarget.querySelector('[data-scene-drag]')!.getBoundingClientRect();
-        return { group: scene.group ?? null, anchorId: scene.id, edge: event.clientY < bounds.top + bounds.height / 2 ? 'before' : 'after' };
+        if (movingGroup && scene.group !== undefined) return;
+        const heading = event.currentTarget.querySelector('[data-scene-drag]')!;
+        return { group: scene.group ?? null, anchorId: scene.id, edge: rowEdge(event, heading) };
       })}
-      startDrag={(event) => {
-        event.dataTransfer.effectAllowed = 'move';
-        event.dataTransfer.setData(sceneDragType, scene.id);
-        setError('');
-        setDragged(scene);
-      }}
+      startDrag={(event) => startDrag(event, scene)}
       endDrag={endDrag}
       remove={(variant) => remove(scene, variant)}
       reorder={(offset) => {
@@ -126,12 +138,18 @@ export function SceneNavigator({ gameId, scenes, selected, selectedVariant, onSe
       if (typeof item !== 'string') return renderScene(item, rootScenes.indexOf(item), rootScenes);
       const name = item;
       const records = groups.get(name)!;
-      return <li key={'group:' + name}>
+      const first = records[0]!;
+      return <li key={'group:' + name} className="scene-drop-row"
+        data-drop-edge={movingGroup && target?.anchorId === first.id ? target.edge : undefined}
+        data-scene-dragging={movingGroup && dragged?.group === name || undefined}>
         <Collapsible.Root open={!collapsedGroups.includes(name)} data-slot="collapsible"
           onOpenChange={(open) => setCollapsedGroups((current) => open ? current.filter((group) => group !== name) : [...current, name])}>
           <Collapsible.Trigger className="sidebar-row sidebar-group" data-slot="collapsible-trigger"
+            draggable={!pending} onDragStart={(event) => startDrag(event, first, true)} onDragEnd={endDrag}
             data-drop-active={target?.group === name && !target.anchorId || undefined}
-            {...dropEvents(() => ({ group: name }), records)}>
+            {...dropEvents((event: DragEvent<HTMLButtonElement>) => movingGroup
+              ? { group: null, anchorId: first.id, edge: rowEdge(event, event.currentTarget) }
+              : { group: name }, records)}>
             <ChevronRight className="sidebar-chevron" aria-hidden="true" />
             <Folder aria-hidden="true" />
             <span className="sidebar-label" title={name}>{name}</span>

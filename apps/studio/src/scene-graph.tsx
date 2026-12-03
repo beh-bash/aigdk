@@ -14,13 +14,12 @@ type SceneNode = Node<{
   scene: SceneManifest[number];
   start: boolean;
   muted: boolean;
-  routeEndpoint: boolean;
   preview?: string;
 }, 'scene'>;
 
-function SceneCard({ data: { scene, start, muted, routeEndpoint, preview }, selected }: NodeProps<SceneNode>) {
+function SceneCard({ data: { scene, start, muted, preview }, selected }: NodeProps<SceneNode>) {
   const [failedPreview, setFailedPreview] = useState<string>();
-  return <article className="flow-scene-card" data-selected={selected} data-route-endpoint={routeEndpoint} data-muted={muted}
+  return <article className="flow-scene-card" data-selected={selected} data-muted={muted}
     title={scene.title} style={{ width: sceneCardWidth, height: sceneCardHeight }}>
     <Handle type="target" position={Position.Left} id="entrance" />
     <div className="flow-card-art">
@@ -149,11 +148,10 @@ export function SceneGraph({ ref, gameId, cameras, scenes, catalog, preview, sta
   if (selected && !inspectedRoute) focusedScenes.add(selected);
   const nodes: SceneNode[] = [...scenes].sort((a, b) => a.id.localeCompare(b.id, 'en')).map((scene, index) => {
     const artwork = preview(scene);
-    const routeEndpoint = inspectedRoute?.source === scene.id || inspectedRoute?.target === scene.id;
     return {
       id: scene.id,
       position: layout?.nodes[scene.id] ?? { x: (index % 3) * 330, y: Math.floor(index / 3) * 215 },
-      data: { scene, start: scene.id === startSceneId, routeEndpoint, muted: hasFocus && !focusedScenes.has(scene.id),
+      data: { scene, start: scene.id === startSceneId, muted: hasFocus && !focusedScenes.has(scene.id),
         ...(artwork && { preview: artwork }) },
       type: 'scene',
       width: sceneCardWidth, height: sceneCardHeight,

@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, expect, test } from 'vitest';
 import sharp from 'sharp';
 import { deliveryFile } from './media.ts';
-import { addScene, archiveGame, attachAssetFile, createGame, inspectGame, listGames, organizeScene, readGameVisualDirection, readProjectVisualDirection, removeGameRecord, saveGameVisualDirection, saveHotspot, saveSceneDetails, sceneBrief, validateGame } from './project.ts';
+import { addScene, archiveGame, attachAssetFile, createGame, inspectGame, listGames, organizeScene, organizeSceneGroup, readGameVisualDirection, readProjectVisualDirection, removeGameRecord, saveGameVisualDirection, saveHotspot, saveSceneDetails, sceneBrief, validateGame } from './project.ts';
 import { getVisualLook } from './visual-look.ts';
 
 let repository: string;
@@ -59,6 +59,21 @@ test('places root scenes at either end of the explorer order', async () => {
   expect(bottom?.map(({ id, group }) => [id, group])).toEqual([
     ['first', 'Rooms'], ['third', 'Rooms'], ['second', undefined],
   ]);
+});
+
+test('reorders whole scene folders alongside root entries', async () => {
+  await createGame(repository, id, 'Explorer Fixture');
+  for (const [sceneId, group] of [['first', 'Rooms'], ['root'], ['second', 'Rooms'], ['outside', 'Exterior']] as const) {
+    await addScene(repository, id, { id: sceneId, title: sceneId, summary: 'A room.', ...(group && { group }),
+      entrances: [], props: [], references: [], hotspots: [] });
+  }
+  const moved = await organizeSceneGroup(repository, id, 'first', 'Rooms', { anchorId: 'outside', edge: 'after' });
+  expect(moved?.map(({ id, group }) => [id, group])).toEqual([
+    ['root', undefined], ['outside', 'Exterior'], ['first', 'Rooms'], ['second', 'Rooms'],
+  ]);
+  const front = await organizeSceneGroup(repository, id, 'first', 'Rooms', { edge: 'before' });
+  expect(front?.map(({ id }) => id)).toEqual(['first', 'second', 'root', 'outside']);
+  await expect(organizeSceneGroup(repository, id, 'first', 'Rooms', { anchorId: 'second', edge: 'after' })).resolves.toBeNull();
 });
 
 test('creates visual direction for older projects and preserves newer edits on disk', async () => {

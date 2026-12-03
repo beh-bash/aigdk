@@ -5,7 +5,7 @@ import { startGameDev, stopGameDev } from '@aigdk/devkit/game-dev';
 import { deliveryFile } from '@aigdk/devkit/media';
 import { extname } from 'node:path';
 import { pipeline } from 'node:stream/promises';
-import { addAsset, addScene, archiveGame, assetPreviewFile, attachAssetFile, connectScenes, createGame, gameDirectory, inspectGame, listGames, organizeScene, readAsset, readProjectVisualDirection, removeGameRecord, resolveAssetFile, saveContentRecord, saveGameVisualDirection, saveHotspot, saveSceneDetails, setAssetDelivery, type RecordRemoval } from '@aigdk/devkit/project';
+import { addAsset, addScene, archiveGame, assetPreviewFile, attachAssetFile, connectScenes, createGame, gameDirectory, inspectGame, listGames, organizeScene, organizeSceneGroup, readAsset, readProjectVisualDirection, removeGameRecord, resolveAssetFile, saveContentRecord, saveGameVisualDirection, saveHotspot, saveSceneDetails, setAssetDelivery, type RecordRemoval } from '@aigdk/devkit/project';
 import { getVisualLook, listVisualLooks, saveVisualLook, visualDirection } from '@aigdk/devkit/visual-look';
 import { assetRecord, contentRecord, gameId, gameManifest, hotspotRecord, sceneDetails, sceneRecord } from '@aigdk/schemas';
 import type { Connect, Plugin } from 'vite';
@@ -335,15 +335,19 @@ export function studioWorkspace(repository: string): Plugin {
             const anchor = gameId.optional().safeParse(body.anchorId);
             const edge = body.edge;
             const hasEdge = edge === 'before' || edge === 'after';
+            const moveGroup = body.moveGroup === true;
             if (!previous.success || previous.data === undefined || !group.success || !anchor.success ||
                 group.data === undefined ||
                 (edge !== undefined && !hasEdge) || (anchor.data && !hasEdge) ||
-                (!anchor.data && hasEdge && group.data !== null)) {
+                (!anchor.data && hasEdge && group.data !== null) ||
+                (moveGroup && (typeof previous.data !== 'string' || group.data !== null || !hasEdge))) {
               json(response, 400, { error: 'Choose a destination and scene position.' });
               return;
             }
-            scenes = await organizeScene(repository, id.data, sceneId.data, previous.data ?? undefined, group.data ?? undefined,
-              hasEdge ? { ...(anchor.data && { anchorId: anchor.data }), edge } : undefined);
+            const placement = hasEdge ? { ...(anchor.data && { anchorId: anchor.data }), edge } as const : undefined;
+            scenes = moveGroup && typeof previous.data === 'string' && placement
+              ? await organizeSceneGroup(repository, id.data, sceneId.data, previous.data, placement)
+              : await organizeScene(repository, id.data, sceneId.data, previous.data ?? undefined, group.data ?? undefined, placement);
           } else {
             const details = sceneDetails.safeParse(body.details);
             const previous = sceneDetails.safeParse(body.previous);
