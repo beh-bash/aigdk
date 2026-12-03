@@ -9,9 +9,14 @@ Aim to ship a small standalone browser game with a complete ending in about one 
 
 ## First playable slice
 
-- [ ] Build a short sequence with a beginning and end, scene navigation, a branching conversation, item use, and a puzzle whose consequences persist when revisiting a scene. Use representative art and audio.
+- [ ] Build a short sequence with a beginning and end, scene navigation, a branching conversation, item use, and an interactable whose consequences persist when revisiting a scene. Use representative art and audio.
+- [ ] Define the first game's protagonist and try one character-specific choice or action. Record how the game's player identity and state work before deciding what the shared engine should own. See [player character direction](design-direction.md#player-character).
 - [ ] Decide the game's save behavior. If it needs saves, verify reload restores the current scene, inventory, and key flags. For a one-sitting game, verify a clean restart.
 - [ ] Play the exported browser build through the slice ending. Use what blocks or slows production to decide what toolkit work belongs in this milestone.
+
+## Next toolkit release
+
+- [ ] Review the toolkit release after the first playable slice. Verify the Studio-to-export loop, resolve issues that block production, and document any remaining limitations. Keep developing the game alongside the engine while the release is pending.
 
 ## Finish and publish
 

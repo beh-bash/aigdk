@@ -3,7 +3,7 @@ import type { ContentRecord } from '@aigdk/schemas';
 import { ChevronRight, Plus, Search } from './studio-icons.tsx';
 import { Button } from './button.tsx';
 import { Input } from './form-controls.tsx';
-import { contentLabels, contentSingular } from './content-kinds.ts';
+import { contentDescriptions, contentLabels, contentSingular } from './content-kinds.ts';
 import { referenceLabel } from './record-references.tsx';
 import type { GameInspection } from './contracts.ts';
 
@@ -35,7 +35,10 @@ export function ContentCollection({ game, kind, references, query, search, pick,
     .sort((a, b) => a.title.localeCompare(b.title) || a.id.localeCompare(b.id));
   return <section className="content-workspace content-collection" aria-label={title + ' collection'}>
     <header className="game-heading">
-      <h2>{title}</h2>
+      <div>
+        <h2>{title}</h2>
+        {contentDescriptions[kind] && <p className="text-sm text-muted-foreground">{contentDescriptions[kind]}</p>}
+      </div>
       <Button variant="outline" type="button" onClick={create}><Plus aria-hidden="true" />New {contentSingular[kind]}</Button>
     </header>
     <div className="relative max-w-sm">

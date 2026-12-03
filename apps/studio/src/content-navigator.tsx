@@ -19,7 +19,8 @@ export function ContentNavigator({ catalog, selected, activeKind, query, pick, b
 }) {
   const categories = contentKinds.map((kind) => ({
     kind, records: (catalog ?? []).filter((record) => record.kind === kind &&
-      [record.title, record.id, contentLabels[kind]].some((value) => value.toLocaleLowerCase().includes(query))),
+      [record.title, record.id, contentLabels[kind], kind === 'puzzle' ? 'puzzles' : kind]
+        .some((value) => value.toLocaleLowerCase().includes(query))),
   }));
   return <nav className="sidebar-navigator" aria-label="Game Content navigator">
     <ul>{categories.map(({ kind, records }) => <ContentBranch key={kind} kind={kind} records={records} selected={selected}

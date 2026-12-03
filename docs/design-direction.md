@@ -2,6 +2,25 @@
 
 AI GDK is an AI-assisted development kit for cinematic, scene-based adventure RPGs. The player moves between authored viewpoints, inspects the environment, talks to characters, and changes the world through choices and actions. Illustrated scenes can be rooms, close-ups, or alternate angles. This model supports first-person point-and-click exploration with inventory, dialogue, alternate solutions, and interconnected routes.
 
+## Terminology
+
+| Term | Meaning for AI GDK |
+| --- | --- |
+| Cinematic scene-based adventure RPG | The working genre description for illustrated, discrete scenes with roleplaying choices and stateful mechanics. |
+| First-person point-and-click | Explore from the player's viewpoint by selecting objects and destinations. |
+| Node-based exploration | Move between discrete viewpoints linked by routes. A close-up, alternate angle, or map can have its own scene. |
+| Immersive-sim principles | Let interacting rules give players meaningful choices and multiple ways to solve problems. |
+| Environmental storytelling | Use objects, places, clues, and atmosphere to reveal what happened and what matters. |
+| Interconnected level design | Connect spaces through shortcuts, gated paths, backtracking, and progressive unlocking. |
+| Diegetic interaction | Let the player operate something in the fictional world, such as a keypad or radio. |
+| Systemic gameplay | Let reusable rules and persistent state produce consequences across scenes or actions. |
+| Vertical slice | A small, polished, playable segment that proves the complete authoring, runtime, and export loop. |
+| Interactable | Reusable behavior the player can trigger. A puzzle is one use of an interactable. |
+| Scene interaction | The trigger as placed in a scene, such as clicking a particular keypad. Several scene interactions can use the same interactable. |
+| Story beat | A named set of effects that advances or changes the story when triggered. |
+| Encounter | A situation with participants and named outcomes. The game supplies the play or resolution rules. |
+| Player character | The person the player controls or speaks for. The character's authored identity and visuals belong in content. The game's current state holds mutable progress and abilities. |
+
 ## Creative references
 
 | Reference | What to carry forward |
@@ -19,6 +38,10 @@ Use authored stills, sound, and state changes for mechanical depth without conti
 The shared runtime tracks scene, inventory, flags, puzzle completion, scene and content variants, and active dialogue or encounters. It evaluates typed conditions and effects and emits audio cues. Studio edits the same manifests used by the runtime and DevKit. Flow maps authored routes. A route can start as a draft interaction and gain a playable trigger when its clickable area is placed.
 
 A game supplies its own presentation, save policy, and mechanics beyond the shared runtime. Signal Room demonstrates the scene, item, puzzle, and variant loop using its own PixiJS and Howler adapters. See the [architecture](architecture.md) for package boundaries and the [authoring guide](../devkit/authoring/game-content.md) for current contracts.
+
+## Player character
+
+The runtime models an implicit player through scene, inventory, flags, and progress. It has no designated player character or built-in character progression. In the first game, try using an existing Character record for the protagonist's stable identity and presentation. Keep game-specific mutable attributes in game state and add them only when a real choice or interaction uses them. Start with a protagonist-specific dialogue option or condition. Use that slice to decide whether a designated player character and related conditions belong in the shared runtime.
 
 ## What to try in a game
 

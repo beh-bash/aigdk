@@ -18,7 +18,7 @@ const detailFields: Partial<Record<Kind, [string, string][]>> = {
   group: [['memberIds', 'Member IDs']],
   dialogue: [['lines', 'Dialogue lines']],
   beat: [['effects', 'Effects']],
-  puzzle: [['steps', 'Puzzle steps']],
+  puzzle: [['steps', 'Interaction steps']],
   encounter: [['participants', 'Participants'], ['outcomes', 'Outcomes']],
 };
 const visualKinds = new Set<Kind>(['character', 'creature', 'group', 'item', 'location']);
