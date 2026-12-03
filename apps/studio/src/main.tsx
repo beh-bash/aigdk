@@ -214,39 +214,42 @@ function Studio() {
     const artwork = sceneArtwork(game, record, record.id === flowSceneId ? sceneVariant : undefined);
     return artwork ? assetPreviewUrl(game.id, artwork.id, refresh, undefined) : undefined;
   }, [game, flowSceneId, sceneVariant, refresh]);
-  const inspectFlowBundle = useCallback((bundle: SceneRouteBundle) => {
+  const selectScenePart = useCallback((record: Scene, part?: ScenePart, clickedHotspot?: string, center = false) => {
     if (!flowGameId) return;
-    setFlowConnection(undefined);
-    setEntranceFocus(undefined);
-    setFlowRoute({ gameId: flowGameId, bundleId: bundle.id, sceneId: flowSceneId });
-    actions.revealInspector();
-  }, [actions, flowGameId, flowSceneId]);
-
-  function selectScenePart(record: Scene, part?: ScenePart, clickedHotspot?: string, center = false) {
-    if (!game) return;
     setFlowRoute(undefined);
     setFlowConnection(undefined);
-    setSceneFocus(part ? undefined : { gameId: game.id, sceneId: record.id });
-    setEntranceFocus(part?.kind === 'entrance' ? { gameId: game.id, sceneId: record.id, entranceId: part.id } : undefined);
-    setPlacedFocus(part?.kind === 'actor' || part?.kind === 'prop' ? { gameId: game.id, sceneId: record.id, part } : undefined);
+    setSceneFocus(part ? undefined : { gameId: flowGameId, sceneId: record.id });
+    setEntranceFocus(part?.kind === 'entrance' ? { gameId: flowGameId, sceneId: record.id, entranceId: part.id } : undefined);
+    setPlacedFocus(part?.kind === 'actor' || part?.kind === 'prop' ? { gameId: flowGameId, sceneId: record.id, part } : undefined);
     let hotspot = clickedHotspot ?? (part?.kind === 'hotspot' ? part.id : undefined);
     if (!hotspot && part?.kind === 'prop') {
       const hotspots = record.hotspots.filter(({ propId }) => propId === part.id);
       if (hotspots.length === 1) hotspot = hotspots[0]?.id;
     }
-    actions.chooseScene(game.id, record.id, { hotspot,
+    actions.chooseScene(flowGameId, record.id, { hotspot,
       ...(part?.kind === 'reference' && { reference: part.index }), inspect: !!part });
     if (center && tab === 'Flow') sceneGraph.current?.centerScene(record.id);
-  }
+  }, [actions, flowGameId, tab]);
 
-  function inspectExactRoute(route: SceneRoute, bundle: SceneRouteBundle) {
+  const inspectExactRoute = useCallback((route: SceneRoute, bundle: SceneRouteBundle) => {
     const source = gameScenes?.find(({ id }) => id === route.source);
-    if (!game || !source) return;
-    const part = route.kind === 'entrance' ? { kind: 'entrance' as const, id: route.recordId, label: route.label }
-      : hotspotSubject(source, route.recordId);
-    selectScenePart(source, part, route.kind === 'hotspot' ? route.recordId : undefined);
-    setFlowRoute({ gameId: game.id, bundleId: bundle.id, routeId: route.id, sceneId: source.id });
-  }
+    if (!flowGameId || !source) return;
+    selectScenePart(source, { kind: route.kind, id: route.recordId, label: route.label });
+    setFlowRoute({ gameId: flowGameId, bundleId: bundle.id, routeId: route.id, sceneId: source.id });
+  }, [flowGameId, gameScenes, selectScenePart]);
+
+  const inspectFlowBundle = useCallback((bundle: SceneRouteBundle) => {
+    if (!flowGameId) return;
+    const only = bundle.routes.length === 1 ? bundle.routes[0] : undefined;
+    if (only) {
+      inspectExactRoute(only, bundle);
+      return;
+    }
+    setFlowConnection(undefined);
+    setFlowRoute({ gameId: flowGameId, bundleId: bundle.id, sceneId: flowSceneId });
+    actions.revealInspector();
+  }, [actions, flowGameId, flowSceneId, inspectExactRoute]);
+  const explorerConnection = currentFlowBundle && !currentFlowRoute ? currentFlowBundle : undefined;
   const projectTitle = game?.title ?? snapshot?.games.find(({ id }) => id === pickerValue)?.title;
   const breadcrumbs = settingsOpen ? ['Settings', 'Appearance'] : projectTitle
     ? [projectTitle, sceneTools ? 'Scenes' : catalogView ? contentLabels[contentKind] : tab] : ['AIGDK Studio'];
@@ -465,7 +468,8 @@ function Studio() {
               choose={chooseAsset} remove={removeAsset} query={query} />}
           </SidebarSearch>}</Tabs.Panel>
           <Tabs.Panel value="Scenes" keepMounted>{game && gameScenes && <SidebarSearch key={game.id} label="Search scenes">
-            {(query) => <SceneNavigator gameId={game.id} scenes={gameScenes} selected={scene?.id}
+            {(query) => <SceneNavigator gameId={game.id} scenes={gameScenes} selected={explorerConnection ? undefined : scene?.id}
+              connection={explorerConnection}
               selectedPart={selectedPart} query={query} inspectScene={inspectingScene}
               onSave={(scenes) => actions.acceptScenes(game.id, scenes)}
               remove={(record, variant) => variant

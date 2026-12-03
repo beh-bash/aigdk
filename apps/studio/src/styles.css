@@ -371,6 +371,8 @@ code { font-family: ui-monospace, Consolas, monospace; font-size: .86em; }
 .workspace-sidebar .sidebar-group { color: var(--muted); }
 .scene-navigator { position: relative; }
 .scene-navigator .sidebar-row { cursor: pointer; }
+.workspace-sidebar .scene-navigator .sidebar-row[data-route-related] { background: var(--hover); }
+.scene-navigator .sidebar-row[data-route-related] svg { color: var(--accent); }
 .scene-drop-row { position: relative; }
 .scene-drop-row[data-scene-dragging] { opacity: .5; }
 .scene-drop-row[data-drop-edge]::after, .scene-root-drop[data-drop-active]::after {

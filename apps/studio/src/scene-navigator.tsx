@@ -6,6 +6,7 @@ import { Button } from './button.tsx';
 import { studioPost } from './studio-api.ts';
 import { Badge, ErrorAlert } from './studio-feedback.tsx';
 import { RecordContextMenu } from './record-context-menu.tsx';
+import type { SceneRouteBundle } from './scene-flow-layout.ts';
 
 type Scene = SceneManifest[number];
 type PlacedScenePart = { kind: 'hotspot' | 'entrance' | 'actor' | 'prop'; id: string; label: string };
@@ -37,13 +38,14 @@ function rowEdge(event: DragEvent, row: Element) {
   return event.clientY < bounds.top + bounds.height / 2 ? 'before' : 'after';
 }
 
-export function SceneNavigator({ gameId, scenes, selected, selectedVariant, selectedPart, inspectScene, onSelect, onPart, onSave, remove, query = '' }: {
+export function SceneNavigator({ gameId, scenes, selected, selectedVariant, selectedPart, inspectScene, connection, onSelect, onPart, onSave, remove, query = '' }: {
   gameId: string;
   scenes: SceneManifest;
   selected: string | undefined;
   selectedVariant: string | undefined;
   selectedPart: ScenePart | undefined;
   inspectScene: boolean;
+  connection: SceneRouteBundle | undefined;
   onSelect: (id: string, variant?: string | null) => void;
   onPart: (sceneId: string, part: ScenePart) => void;
   onSave: (scenes: SceneManifest) => void;
@@ -59,10 +61,13 @@ export function SceneNavigator({ gameId, scenes, selected, selectedVariant, sele
   const [notice, setNotice] = useState('');
   const [collapsedGroups, setCollapsedGroups] = useState<string[]>([]);
   const selectedGroup = scenes.find(({ id }) => id === selected)?.group;
+  const sourceGroup = connection && scenes.find(({ id }) => id === connection.source)?.group;
+  const targetGroup = connection && scenes.find(({ id }) => id === connection.target)?.group;
   useEffect(() => {
-    if (selectedGroup) setCollapsedGroups((current) =>
-      current.includes(selectedGroup) ? current.filter((name) => name !== selectedGroup) : current);
-  }, [selectedGroup, selected, selectedPart?.id, selectedPart?.kind]);
+    const reveal = [selectedGroup, sourceGroup, targetGroup];
+    setCollapsedGroups((current) => current.some((name) => reveal.includes(name))
+      ? current.filter((name) => !reveal.includes(name)) : current);
+  }, [selectedGroup, selected, selectedPart?.id, selectedPart?.kind, connection?.id, sourceGroup, targetGroup]);
   const groups = new Map<string, SceneManifest>();
   const rootScenes: SceneManifest = [];
   const tree: (Scene | string)[] = [];
@@ -137,6 +142,7 @@ export function SceneNavigator({ gameId, scenes, selected, selectedVariant, sele
 
   function renderScene(scene: Scene, index: number, siblings: SceneManifest) {
     return <SceneRow key={scene.id} scene={scene} selected={selected === scene.id} variant={selectedVariant} part={selectedPart} inspectScene={inspectScene}
+      connection={scene.id === connection?.source || scene.id === connection?.target ? connection : undefined}
       choose={(variant) => onSelect(scene.id, variant)} choosePart={(part) => onPart(scene.id, part)} query={query}
       draggable={!pending && !query} dragging={!movingGroup && dragged?.id === scene.id}
       dropEdge={target?.anchorId === scene.id && (!movingGroup || scene.group === undefined) ? target.edge : undefined}
@@ -222,12 +228,13 @@ function SceneItemsGroup({ label, icon: Icon, reveal, searching, initiallyOpen =
   </li>;
 }
 
-function SceneRow({ scene, selected, variant, part, inspectScene, draggable, dragging, dropEdge, dropEvents, startDrag, endDrag, choose, choosePart, query, reorder, remove }: {
+function SceneRow({ scene, selected, variant, part, inspectScene, connection, draggable, dragging, dropEdge, dropEvents, startDrag, endDrag, choose, choosePart, query, reorder, remove }: {
   scene: Scene;
   selected: boolean;
   variant: string | undefined;
   part: ScenePart | undefined;
   inspectScene: boolean;
+  connection: SceneRouteBundle | undefined;
   query: string;
   draggable: boolean;
   dragging: boolean;
@@ -243,7 +250,7 @@ function SceneRow({ scene, selected, variant, part, inspectScene, draggable, dra
   const variants = scene.variants ?? [];
   const parts = sceneParts(scene);
   const [variantsOpen, setVariantsOpen] = useState(selected);
-  const reveal = selected ? part ? part.kind + '/' + part.id : variant ?? 'scene' : undefined;
+  const reveal = connection?.id ?? (selected ? part ? part.kind + '/' + part.id : variant ?? 'scene' : undefined);
   const [previousReveal, setPreviousReveal] = useState(reveal);
   if (previousReveal !== reveal) {
     setPreviousReveal(reveal);
@@ -266,6 +273,8 @@ function SceneRow({ scene, selected, variant, part, inspectScene, draggable, dra
       </li>;
     });
   const visibleParts = parts.filter(({ id, label }) => matchesScene || matches(query, id, label));
+  const relatedParts = new Set(connection?.routes.filter(({ source }) => source === scene.id)
+    .map(({ kind, recordId }) => kind + '/' + recordId));
   const groups = [
     { label: 'Objects', icon: Box, entries: visibleParts.filter(({ kind }) => kind === 'actor' || kind === 'prop') },
     { label: 'Interactions', icon: MousePointer, entries: visibleParts.filter(({ kind }) => kind === 'hotspot') },
@@ -280,6 +289,7 @@ function SceneRow({ scene, selected, variant, part, inspectScene, draggable, dra
         event.preventDefault();
         reorder(event.key === 'ArrowUp' ? -1 : 1);
       }}
+      data-route-related={connection ? '' : undefined}
       aria-current={selected && (inspectScene || !hasChildren || !expanded) ? 'true' : undefined}>
       {hasChildren && <ChevronRight className="sidebar-chevron" aria-hidden="true" />}
       <Image aria-hidden="true" /><span className="sidebar-label">{scene.title}</span>
@@ -300,9 +310,12 @@ function SceneRow({ scene, selected, variant, part, inspectScene, draggable, dra
           initiallyOpen reveal={selected && !part && !inspectScene ? variant ?? 'default' : undefined}>{looks}</SceneItemsGroup> : looks)}
         {groups.filter(({ entries }) => entries.length > 0).map(({ label, icon: Icon, entries }) => {
           const current = selected && entries.find(({ kind, id }) => part?.kind === kind && part.id === id);
-          return <SceneItemsGroup key={label} label={label} icon={Icon} searching={!!query} reveal={current ? current.kind + '/' + current.id : undefined}>
+          const connected = entries.some(({ kind, id }) => relatedParts.has(kind + '/' + id));
+          return <SceneItemsGroup key={label} label={label} icon={Icon} searching={!!query}
+            reveal={connected ? connection?.id : current ? current.kind + '/' + current.id : undefined}>
             {entries.map((entry) => <li key={entry.kind + '/' + entry.id}>
               <Button variant="ghost" size="sm" className="sidebar-row" title={entry.label}
+                data-route-related={relatedParts.has(entry.kind + '/' + entry.id) ? '' : undefined}
                 aria-current={current === entry ? 'true' : undefined} onClick={() => choosePart(entry)}>
                 <Icon aria-hidden="true" /><span className="sidebar-label">{entry.label}</span>
               </Button>
