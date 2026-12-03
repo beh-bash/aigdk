@@ -13,7 +13,7 @@ import type { GameInspection } from './contracts.ts';
 import { studioPost } from './studio-api.ts';
 import type { ScenePart } from './scene-navigator.tsx';
 
-export function SceneInspector({ game, scene, contents, mediaActions, referenceIndex, entranceId, variantId, placedPart, onSave }: {
+export function SceneInspector({ game, scene, contents, mediaActions, referenceIndex, entranceId, variantId, inspectScene, placedPart, onSave }: {
   game: GameInspection;
   scene: SceneManifest[number];
   contents: ReactNode;
@@ -21,6 +21,7 @@ export function SceneInspector({ game, scene, contents, mediaActions, referenceI
   referenceIndex?: number | undefined;
   entranceId?: string | undefined;
   variantId?: string | undefined;
+  inspectScene: boolean;
   placedPart?: ScenePart | undefined;
   onSave: (scenes: SceneManifest) => void;
 }) {
@@ -40,9 +41,10 @@ export function SceneInspector({ game, scene, contents, mediaActions, referenceI
   const [section, setSection] = useState(entranceId || placedPart ? 'contents' : variantId || referenceIndex !== undefined ? 'media' : 'scene');
 
   useEffect(() => {
-    if (entranceId || placedPart) setSection('contents');
+    if (inspectScene) setSection('scene');
+    else if (entranceId || placedPart) setSection('contents');
     else if (variantId || referenceIndex !== undefined) setSection('media');
-  }, [referenceIndex, entranceId, variantId, placedPart]);
+  }, [referenceIndex, entranceId, variantId, placedPart, inspectScene]);
 
   useEffect(() => {
     focusedReference.current?.scrollIntoView({ block: 'nearest' });

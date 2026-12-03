@@ -164,7 +164,8 @@ export function HotspotEditor({ game, scene, variant, selected, choose, onSave, 
             {draw === 'polygon' && <Button disabled={vertices.length < 3} onClick={finishPolygon}>Finish polygon</Button>}
             <Button variant="outline" onClick={() => { setDraw(undefined); setVertices([]); revealInspector(); }}>Stop drawing</Button>
           </div>}
-        <CanvasViewport label="Scene canvas" drawing={!!draw}>
+        <CanvasViewport label="Scene canvas" drawing={!!draw}
+          {...(!pointMode && !draft && { onBackgroundClick: () => choose() })}>
         {failedImage === image.id && <p className="notice" role="status">Scene artwork could not be loaded.</p>}
         <div ref={canvas} className="scene-canvas" data-drawing={!!draw} data-point-mode={pointMode}
         style={{ width: Math.max(1, nativeWidth * zoom), visibility: ready && imageLoaded ? undefined : 'hidden' }}

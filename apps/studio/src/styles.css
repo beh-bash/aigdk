@@ -481,8 +481,7 @@ code { font-family: ui-monospace, Consolas, monospace; font-size: .86em; }
 .drawing-status { bottom: .7rem; right: .7rem; display: flex; align-items: center; flex-wrap: wrap; gap: .35rem; padding: .35rem; max-width: calc(100% - 1.4rem); }
 .scene-stage-shell { height: 100%; min-height: 0; position: relative; }
 .scene-stage-shell:fullscreen { width: 100%; height: 100%; background: var(--canvas); }
-.scene-stage-shell[data-drawing="false"] .scene-viewport [data-slot="scroll-area-viewport"] { cursor: grab; }
-.scene-stage-shell[data-drawing="false"] .scene-viewport [data-slot="scroll-area-viewport"]:active { cursor: grabbing; }
+.scene-viewport .canvas-panning, .scene-viewport .canvas-panning * { cursor: grabbing; }
 .zoom-tools span { min-width: 3rem; text-align: center; font: .75rem var(--font-chrome); }
 .zoom-tools .zoom-reset { padding-inline: .2rem; }
 .scene-viewport {

@@ -91,6 +91,7 @@ function Studio() {
   const [removal, setRemoval] = useState<{ gameId: string; request: RemovalRequest }>();
   const [entranceFocus, setEntranceFocus] = useState<{ gameId: string; sceneId: string; entranceId: string }>();
   const [placedFocus, setPlacedFocus] = useState<{ gameId: string; sceneId: string; part: ScenePart }>();
+  const [sceneFocus, setSceneFocus] = useState<{ gameId: string; sceneId: string }>();
   const [contentOrigin, setContentOrigin] = useState<{ gameId: string; contentId: string; sceneId: string; hotspot?: string | undefined; variant?: string | undefined }>();
   const [newContent, setNewContent] = useState<{ gameId: string; kind: ContentRecord['kind']; request: number }>();
   const [collectionSearch, setCollectionSearch] = useState<Record<string, string>>({});
@@ -158,6 +159,8 @@ function Studio() {
     ? chosenAssetPath : undefined;
   const scene = game?.scenes?.find(({ id }) => id === target?.sceneId) ?? game?.scenes?.[0];
   const sceneVariant = scene?.id === target?.sceneId ? scene?.variants?.find(({ id }) => id === variantId) : undefined;
+  const inspectingScene = !!sceneFocus && sceneFocus.gameId === game?.id && sceneFocus.sceneId === scene?.id;
+  const inspectedVariant = inspectingScene ? undefined : sceneVariant;
   useEffect(() => { setChatPointMode(false); setChatPoint(null); }, [game?.id, tab, scene?.id, sceneVariant?.id]);
   const canMarkPoint = tab === 'Scenes' && !!game && !!scene && !!sceneArtwork(game, scene, sceneVariant);
   const scenePoints = chatActive && tab === 'Scenes'
@@ -219,6 +222,7 @@ function Studio() {
     if (!game) return;
     setFlowRoute(undefined);
     setFlowConnection(undefined);
+    setSceneFocus(part ? undefined : { gameId: game.id, sceneId: record.id });
     setEntranceFocus(part?.kind === 'entrance' ? { gameId: game.id, sceneId: record.id, entranceId: part.id } : undefined);
     setPlacedFocus(part?.kind === 'actor' || part?.kind === 'prop' ? { gameId: game.id, sceneId: record.id, part } : undefined);
     let hotspot = clickedHotspot ?? (part?.kind === 'hotspot' ? part.id : undefined);
@@ -458,7 +462,7 @@ function Studio() {
           </SidebarSearch>}</Tabs.Panel>
           <Tabs.Panel value="Scenes" keepMounted>{game && gameScenes && <SidebarSearch key={game.id} label="Search scenes">
             {(query) => <SceneNavigator gameId={game.id} scenes={gameScenes} selected={scene?.id}
-              selectedPart={selectedPart} query={query}
+              selectedPart={selectedPart} query={query} inspectScene={inspectingScene}
               onSave={(scenes) => actions.acceptScenes(game.id, scenes)}
               remove={(record, variant) => variant
                 ? requestRemoval({ kind: 'variant', id: variant.id, sceneId: record.id }, variant.label)
@@ -468,6 +472,7 @@ function Studio() {
                 setFlowConnection(undefined);
                 setEntranceFocus(undefined);
                 setPlacedFocus(undefined);
+                setSceneFocus(undefined);
                 actions.chooseScene(game.id, id, { ...(variant !== undefined && { variant }) });
                 if (tab === 'Flow') sceneGraph.current?.centerScene(id);
               }} onPart={(id, part) => {
@@ -567,8 +572,8 @@ function Studio() {
                           relatedBundles={hotspotId || currentEntranceId || placedPart?.kind === 'prop' ? partBundleIds : undefined}
                           preview={previewFlowScene}
                           choose={(sceneId) => {
-                            setFlowRoute(undefined); setFlowConnection(undefined); setEntranceFocus(undefined); setPlacedFocus(undefined);
-                            actions.chooseScene(game.id, sceneId, { inspect: true });
+                            const record = gameScenes?.find(({ id }) => id === sceneId);
+                            if (record) selectScenePart(record);
                           }}
                           inspectBundle={inspectFlowBundle}
                           connection={savedConnection}
@@ -650,18 +655,18 @@ function Studio() {
                   <ArrowLeft aria-hidden="true" />{scene.title}
                 </Button>}
                 <p>{placedPart ? placedPart.kind === 'prop' ? 'Placed prop' : 'Placed actor'
-                  : entrance ? 'Entrance' : hotspotLabel ? 'Hotspot' : sceneVariant ? 'Scene variant' : 'Scene'}</p>
+                  : entrance ? 'Entrance' : hotspotLabel ? 'Hotspot' : inspectedVariant ? 'Scene variant' : 'Scene'}</p>
                 <div className="flex w-full min-w-0 items-center justify-between gap-2">
-                  <h2>{placedPart?.label ?? entrance?.label ?? hotspotLabel ?? (sceneVariant ? sceneVariant.label : scene.title)}</h2>
-                  {!placedPart && !entrance && <IconButton label={hotspotLabel ? 'Delete hotspot' : sceneVariant ? 'Delete variant' : 'Delete scene'}
+                  <h2>{placedPart?.label ?? entrance?.label ?? hotspotLabel ?? (inspectedVariant ? inspectedVariant.label : scene.title)}</h2>
+                  {!placedPart && !entrance && <IconButton label={hotspotLabel ? 'Delete hotspot' : inspectedVariant ? 'Delete variant' : 'Delete scene'}
                     variant="destructive" size="icon-sm"
                     onClick={() => {
                       if (hotspotLabel && hotspotId) requestRemoval({ kind: 'hotspot', id: hotspotId, sceneId: scene.id }, hotspotLabel);
-                      else if (sceneVariant) requestRemoval({ kind: 'variant', id: sceneVariant.id, sceneId: scene.id }, sceneVariant.label);
+                      else if (inspectedVariant) requestRemoval({ kind: 'variant', id: inspectedVariant.id, sceneId: scene.id }, inspectedVariant.label);
                       else requestRemoval({ kind: 'scene', id: scene.id }, scene.title);
                     }}><Trash2 aria-hidden="true" /></IconButton>}
                 </div>
-                {sceneVariant && !hotspotLabel && <small>{scene.title}</small>}
+                {inspectedVariant && !hotspotLabel && <small>{scene.title}</small>}
               </header>
               <div className="hotspot-tools-slot" ref={setInspectorTarget} hidden={tab !== 'Scenes'} />
               {hotspotId && <RecordReferences game={game} references={references} record={{ kind: 'hotspot', sceneId: scene.id, hotspotId }}
@@ -680,7 +685,7 @@ function Studio() {
                 actions.chooseScene(game.id, scene.id, { hotspot: hotspotId, openCanvas: true, inspect: true })}>Open hotspot on canvas</Button>}
               <div hidden={!!hotspotLabel && !placedPart}>
               <SceneInspector key={`${game.id}/${scene.id}`} game={game} scene={scene}
-                entranceId={currentEntranceId} variantId={sceneVariant?.id}
+                entranceId={currentEntranceId} variantId={inspectedVariant?.id} inspectScene={inspectingScene}
                 placedPart={placedPart}
                 referenceIndex={reference?.sceneId === scene.id ? reference.index : undefined}
                 contents={<>

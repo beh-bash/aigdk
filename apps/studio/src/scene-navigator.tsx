@@ -37,12 +37,13 @@ function rowEdge(event: DragEvent, row: Element) {
   return event.clientY < bounds.top + bounds.height / 2 ? 'before' : 'after';
 }
 
-export function SceneNavigator({ gameId, scenes, selected, selectedVariant, selectedPart, onSelect, onPart, onSave, remove, query = '' }: {
+export function SceneNavigator({ gameId, scenes, selected, selectedVariant, selectedPart, inspectScene, onSelect, onPart, onSave, remove, query = '' }: {
   gameId: string;
   scenes: SceneManifest;
   selected: string | undefined;
   selectedVariant: string | undefined;
   selectedPart: ScenePart | undefined;
+  inspectScene: boolean;
   onSelect: (id: string, variant?: string | null) => void;
   onPart: (sceneId: string, part: ScenePart) => void;
   onSave: (scenes: SceneManifest) => void;
@@ -135,7 +136,7 @@ export function SceneNavigator({ gameId, scenes, selected, selectedVariant, sele
   }
 
   function renderScene(scene: Scene, index: number, siblings: SceneManifest) {
-    return <SceneRow key={scene.id} scene={scene} selected={selected === scene.id} variant={selectedVariant} part={selectedPart}
+    return <SceneRow key={scene.id} scene={scene} selected={selected === scene.id} variant={selectedVariant} part={selectedPart} inspectScene={inspectScene}
       choose={(variant) => onSelect(scene.id, variant)} choosePart={(part) => onPart(scene.id, part)} query={query}
       draggable={!pending && !query} dragging={!movingGroup && dragged?.id === scene.id}
       dropEdge={target?.anchorId === scene.id && (!movingGroup || scene.group === undefined) ? target.edge : undefined}
@@ -196,11 +197,12 @@ export function SceneNavigator({ gameId, scenes, selected, selectedVariant, sele
   </nav>;
 }
 
-function SceneRow({ scene, selected, variant, part, draggable, dragging, dropEdge, dropEvents, startDrag, endDrag, choose, choosePart, query, reorder, remove }: {
+function SceneRow({ scene, selected, variant, part, inspectScene, draggable, dragging, dropEdge, dropEvents, startDrag, endDrag, choose, choosePart, query, reorder, remove }: {
   scene: Scene;
   selected: boolean;
   variant: string | undefined;
   part: ScenePart | undefined;
+  inspectScene: boolean;
   query: string;
   draggable: boolean;
   dragging: boolean;
@@ -234,7 +236,7 @@ function SceneRow({ scene, selected, variant, part, draggable, dragging, dropEdg
         event.preventDefault();
         reorder(event.key === 'ArrowUp' ? -1 : 1);
       }}
-      aria-current={selected && (!hasChildren || !expanded) ? 'true' : undefined}>
+      aria-current={selected && (inspectScene || !hasChildren || !expanded) ? 'true' : undefined}>
       {hasChildren && <ChevronRight className="sidebar-chevron" aria-hidden="true" />}
       <Image aria-hidden="true" /><span className="sidebar-label">{scene.title}</span>
     </Button>;
@@ -254,7 +256,7 @@ function SceneRow({ scene, selected, variant, part, draggable, dragging, dropEdg
           matchesScene || matches(query, id ?? undefined, label)).map(({ id, label }) => {
           const Icon = id === null ? Image : Copy;
           const button = <Button variant="ghost" size="sm" className="sidebar-row" title={label} onClick={() => choose(id)}
-              aria-current={selected && !part && (variant ?? null) === id ? 'true' : undefined}>
+              aria-current={selected && !inspectScene && !part && (variant ?? null) === id ? 'true' : undefined}>
               <Icon aria-hidden="true" /><span className="sidebar-label">{label}</span>
             </Button>;
           const record = variants.find((entry) => entry.id === id);

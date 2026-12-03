@@ -216,6 +216,7 @@ export function SceneGraph({ ref, gameId, active, cameras, layouts, scenes, cata
   return <section className="scene-graph" aria-label="Scene graph" ref={graph}>
     <ReactFlow nodes={nodes} edges={edges} nodeTypes={nodeTypes} edgeTypes={edgeTypes} style={{ visibility: ready ? undefined : 'hidden' }}
       onNodeClick={(_, node) => choose(node.id)}
+      onPaneClick={() => { if (selected) choose(selected); }}
       onEdgeClick={(_, edge) => edge.data?.inspect?.()}
       onNodeDoubleClick={(event, node) => {
         if (event.target instanceof Element && event.target.closest('button, .react-flow__handle')) return;
@@ -228,7 +229,7 @@ export function SceneGraph({ ref, gameId, active, cameras, layouts, scenes, cata
       }}
       onViewportChange={(viewport) => setZoom(viewport.zoom)}
       onConnect={(edge) => void connect(edge)} nodesDraggable={false} nodesConnectable={!connection} deleteKeyCode={null}
-      panOnDrag={[0]}
+      panOnDrag={[1]}
       {...(savedCamera && { defaultViewport: savedCamera.viewport })}
       proOptions={{ hideAttribution: true }}
       minZoom={0.25} maxZoom={4} zoomOnScroll zoomOnDoubleClick={false}>

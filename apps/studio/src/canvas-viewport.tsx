@@ -32,35 +32,48 @@ export function useCanvasZoom(width: number, height: number, enabled = true) {
   };
 }
 
-export function CanvasViewport({ label, drawing = false, children }: {
-  label: string; drawing?: boolean; children: ReactNode;
+export function CanvasViewport({ label, drawing = false, onBackgroundClick, children }: {
+  label: string; drawing?: boolean; onBackgroundClick?: () => void; children: ReactNode;
 }) {
   const pan = useRef<{ id: number; x: number; y: number; left: number; top: number } | null>(null);
+  const press = useRef<{ x: number; y: number } | null>(null);
+  const [panning, setPanning] = useState(false);
+
+  function finishPan() {
+    pan.current = null;
+    setPanning(false);
+  }
 
   return <ScrollArea className="scene-viewport" viewport={{
     'aria-label': label,
+    ...(panning && { className: 'canvas-panning' }),
     onPointerDown: (event) => {
-      if (drawing || event.button !== 0 || event.pointerType === 'touch' ||
-        (event.target instanceof Element && event.target.closest('button, [data-canvas-interactive]'))) return;
+      if (event.button === 0) press.current = { x: event.clientX, y: event.clientY };
+      if (drawing || event.button !== 1 || event.pointerType === 'touch') return;
+      event.preventDefault();
       const view = event.currentTarget;
       pan.current = { id: event.pointerId, x: event.clientX, y: event.clientY, left: view.scrollLeft, top: view.scrollTop };
+      view.setPointerCapture(event.pointerId);
+      setPanning(true);
     },
     onPointerMove: (event) => {
       const start = pan.current;
       if (start?.id !== event.pointerId) return;
       const view = event.currentTarget;
-      if (!view.hasPointerCapture(event.pointerId)) {
-        if (Math.hypot(start.x - event.clientX, start.y - event.clientY) < 4) return;
-        view.setPointerCapture(event.pointerId);
-      }
       view.scrollLeft = start.left + start.x - event.clientX;
       view.scrollTop = start.top + start.y - event.clientY;
     },
-    onPointerUp: () => { pan.current = null; },
-    onPointerCancel: () => { pan.current = null; },
-    onPointerLeave: (event) => {
-      if (!event.currentTarget.hasPointerCapture(event.pointerId)) pan.current = null;
+    onPointerUp: finishPan,
+    onPointerCancel: finishPan,
+    onLostPointerCapture: finishPan,
+    onAuxClick: (event) => { if (event.button === 1) event.preventDefault(); },
+    onClick: (event) => {
+      const start = press.current;
+      press.current = null;
+      if (drawing || event.defaultPrevented || event.button !== 0 ||
+          (start && Math.hypot(start.x - event.clientX, start.y - event.clientY) >= 4) ||
+          (event.target instanceof Element && event.target.closest('button, [data-canvas-interactive]'))) return;
+      onBackgroundClick?.();
     },
-    onLostPointerCapture: () => { pan.current = null; },
   }}><div className="canvas-stage">{children}</div></ScrollArea>;
 }
