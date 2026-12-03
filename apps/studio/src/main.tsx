@@ -23,7 +23,7 @@ import { HotspotEditor, sceneArtwork } from './hotspot-editor.tsx';
 import { IconButton } from './icon-button.tsx';
 import { SidebarResizer } from './sidebar-resizer.tsx';
 import type { FlowCamera, FlowLayoutEntry, SceneGraphHandle } from './scene-graph.tsx';
-import { bundleSceneRoutes, readSceneRoutes, type SceneRouteBundle } from './scene-flow-layout.ts';
+import { bundleSceneRoutes, readSceneRoutes, type SceneRoute, type SceneRouteBundle } from './scene-flow-layout.ts';
 import { SceneRouteInspection, SceneRouteList } from './scene-route-inspection.tsx';
 import { SceneConnectionDraft, type SceneConnection } from './scene-connection-draft.tsx';
 import { SceneInspector } from './scene-inspector.tsx';
@@ -46,8 +46,8 @@ import '@fontsource/ibm-plex-mono/latin-500.css';
 import '@fontsource-variable/geist';
 import './styles.css';
 
-const workspaceViews = ['Project', 'Scenes', 'Game Content', 'Assets'] as const;
-const viewIcons = { Project: Box, Scenes: LayoutPanelLeft, 'Game Content': BookOpen, Assets: MediaLibrary };
+const workspaceViews = ['Scenes', 'Game Content', 'Assets'] as const;
+const viewIcons = { Scenes: LayoutPanelLeft, 'Game Content': BookOpen, Assets: MediaLibrary };
 const sceneViews = [
   { value: 'Scenes', label: 'Canvas', Icon: Image },
   { value: 'Flow', label: 'Flow', Icon: GitFork },
@@ -56,6 +56,14 @@ const sidebarToggleClass = 'aria-expanded:bg-transparent aria-expanded:hover:bg-
 const loadSceneGraph = () => import('./scene-graph.tsx');
 const SceneGraph = lazy(() => loadSceneGraph().then(({ SceneGraph }) => ({ default: SceneGraph })));
 type Asset = NonNullable<GameInspection['assets']>[number];
+type Scene = NonNullable<GameInspection['scenes']>[number];
+
+function hotspotSubject(scene: Scene, hotspotId: string): ScenePart {
+  const hotspot = scene.hotspots.find(({ id }) => id === hotspotId);
+  const prop = scene.props.find(({ id }) => id === hotspot?.propId);
+  return prop ? { kind: 'prop', id: prop.id, label: prop.label }
+    : { kind: 'hotspot', id: hotspotId, label: hotspot?.label ?? hotspotId };
+}
 
 function Studio() {
   const {
@@ -122,7 +130,7 @@ function Studio() {
   }, [requested, refresh, actions]);
 
   const selected = snapshot?.selected;
-  const canShowNavigation = settingsOpen || !!selected;
+  const canShowNavigation = settingsOpen || tab === 'Project' || !!selected;
   const pickerValue = snapshot?.games.some((game) => game.id === requested) ? requested : selected?.id ?? '';
   const game = pickerValue === selected?.id ? selected : null;
   const pickingPoint = sidebarsOverlay && chatPointMode;
@@ -156,10 +164,38 @@ function Studio() {
     ? chatScenePoints.filter((point) => point.sceneId === scene?.id && point.variantId === sceneVariant?.id) : [];
   const hotspotId = target?.kind === 'hotspot' && scene?.id === target.sceneId ? target.hotspotId : undefined;
   const hotspotLabel = scene?.hotspots.find(({ id }) => id === hotspotId)?.label;
-  const savedFlowBundle = flowRoute && flowRoute.gameId === game?.id && flowRoute.sceneId === scene?.id && game.scenes
-    ? bundleSceneRoutes(readSceneRoutes(game.scenes, game.catalog), game.game?.startSceneId).find(({ id }) => id === flowRoute.bundleId) : undefined;
+  const entrance = entranceFocus && entranceFocus.gameId === game?.id && entranceFocus.sceneId === scene?.id
+    ? scene.entrances.find(({ id }) => id === entranceFocus.entranceId) : undefined;
+  const currentEntranceId = entrance?.id;
+  const placedSelection = placedFocus && placedFocus.gameId === game?.id && placedFocus.sceneId === scene?.id ? placedFocus.part : undefined;
+  const placedPart = useMemo(() => {
+    if (!scene || !placedSelection) return;
+    const records = placedSelection.kind === 'prop' ? scene.props : scene.actors;
+    const record = records?.find(({ id }) => id === placedSelection.id);
+    if (record) return { ...placedSelection, label: record.label };
+  }, [scene, placedSelection]);
+  const selectedPart: ScenePart | undefined = placedPart ?? (hotspotId ? { kind: 'hotspot', id: hotspotId, label: hotspotLabel ?? hotspotId }
+    : entrance ? { kind: 'entrance', id: entrance.id, label: entrance.label }
+    : reference && reference.sceneId === scene?.id ? { kind: 'reference', id: '', label: '', index: reference.index }
+    : undefined);
+  const routeBundles = useMemo(() => gameScenes
+    ? bundleSceneRoutes(readSceneRoutes(gameScenes, game?.catalog ?? null), game?.game?.startSceneId) : [],
+  [gameScenes, game?.catalog, game?.game?.startSceneId]);
+  const explicitBundle = flowRoute && flowRoute.gameId === game?.id && flowRoute.sceneId === scene?.id
+    ? routeBundles.find(({ id }) => id === flowRoute.bundleId) : undefined;
+  const partRoutes = useMemo(() => {
+    const partHotspots = hotspotId ? [hotspotId] : placedPart?.kind === 'prop'
+      ? scene?.hotspots.filter((entry) => entry.propId === placedPart.id).map(({ id }) => id) ?? [] : [];
+    return routeBundles.flatMap((bundle) => bundle.routes.filter((route) => route.source === scene?.id &&
+      (route.kind === 'entrance' ? route.recordId === currentEntranceId : partHotspots.includes(route.recordId)))
+      .map((route) => ({ route, bundle })));
+  }, [routeBundles, scene, hotspotId, placedPart, currentEntranceId]);
+  const partBundleIds = useMemo(() => new Set(partRoutes.map(({ bundle }) => bundle.id)), [partRoutes]);
+  const onlyRoute = partRoutes.length === 1 ? partRoutes[0] : undefined;
+  const savedFlowBundle = explicitBundle ?? onlyRoute?.bundle;
   const currentFlowBundle = tab === 'Flow' ? savedFlowBundle : undefined;
-  const currentFlowRoute = currentFlowBundle?.routes.find(({ id }) => id === flowRoute?.routeId);
+  const currentFlowRoute = currentFlowBundle && (explicitBundle
+    ? explicitBundle.routes.find(({ id }) => id === flowRoute?.routeId) : onlyRoute?.route);
   const savedConnection = flowConnection?.gameId === game?.id &&
     game?.scenes?.some(({ id }) => id === flowConnection?.connection.source) &&
     game.scenes.some(({ id }) => id === flowConnection?.connection.target) ? flowConnection?.connection : undefined;
@@ -178,12 +214,31 @@ function Studio() {
     setFlowRoute({ gameId: flowGameId, bundleId: bundle.id, sceneId: flowSceneId });
     actions.revealInspector();
   }, [actions, flowGameId, flowSceneId]);
-  const currentEntranceId = entranceFocus?.gameId === game?.id && entranceFocus?.sceneId === scene?.id ? entranceFocus?.entranceId : undefined;
-  const placedPart = placedFocus?.gameId === game?.id && placedFocus?.sceneId === scene?.id ? placedFocus?.part : undefined;
-  const selectedPart: ScenePart | undefined = hotspotId ? { kind: 'hotspot', id: hotspotId, label: hotspotLabel ?? hotspotId }
-    : currentEntranceId ? { kind: 'entrance', id: currentEntranceId, label: currentEntranceId }
-    : reference && reference.sceneId === scene?.id ? { kind: 'reference', id: '', label: '', index: reference.index }
-    : placedPart;
+
+  function selectScenePart(record: Scene, part?: ScenePart, clickedHotspot?: string, center = false) {
+    if (!game) return;
+    setFlowRoute(undefined);
+    setFlowConnection(undefined);
+    setEntranceFocus(part?.kind === 'entrance' ? { gameId: game.id, sceneId: record.id, entranceId: part.id } : undefined);
+    setPlacedFocus(part?.kind === 'actor' || part?.kind === 'prop' ? { gameId: game.id, sceneId: record.id, part } : undefined);
+    let hotspot = clickedHotspot ?? (part?.kind === 'hotspot' ? part.id : undefined);
+    if (!hotspot && part?.kind === 'prop') {
+      const hotspots = record.hotspots.filter(({ propId }) => propId === part.id);
+      if (hotspots.length === 1) hotspot = hotspots[0]?.id;
+    }
+    actions.chooseScene(game.id, record.id, { hotspot,
+      ...(part?.kind === 'reference' && { reference: part.index }), inspect: !!part });
+    if (center && tab === 'Flow') sceneGraph.current?.centerScene(record.id);
+  }
+
+  function inspectExactRoute(route: SceneRoute, bundle: SceneRouteBundle) {
+    const source = gameScenes?.find(({ id }) => id === route.source);
+    if (!game || !source) return;
+    const part = route.kind === 'entrance' ? { kind: 'entrance' as const, id: route.recordId, label: route.label }
+      : hotspotSubject(source, route.recordId);
+    selectScenePart(source, part, route.kind === 'hotspot' ? route.recordId : undefined);
+    setFlowRoute({ gameId: game.id, bundleId: bundle.id, routeId: route.id, sceneId: source.id });
+  }
   const projectTitle = game?.title ?? snapshot?.games.find(({ id }) => id === pickerValue)?.title;
   const breadcrumbs = settingsOpen ? ['Settings', 'Appearance'] : projectTitle
     ? [projectTitle, sceneTools ? 'Scenes' : catalogView ? contentLabels[contentKind] : tab] : ['AIGDK Studio'];
@@ -196,7 +251,8 @@ function Studio() {
   else if (!settingsOpen && sceneTools && scene) {
     breadcrumbs.push(scene.title);
     if (sceneVariant) breadcrumbs.push(sceneVariant.label);
-    if (hotspotLabel) breadcrumbs.push(hotspotLabel);
+    const partLabel = placedPart?.label ?? entrance?.label ?? hotspotLabel;
+    if (partLabel) breadcrumbs.push(partLabel);
   }
   if (!settingsOpen && tab === 'Assets' && asset) breadcrumbs.push(assetTitle(asset));
   if (!settingsOpen && catalogView && content) breadcrumbs.push(content.title);
@@ -237,11 +293,9 @@ function Studio() {
       const record = game.catalog?.find(({ id }) => id === link.contentId);
       if (record) chooseContent(record);
     } else {
-      setFlowRoute(undefined);
-      setFlowConnection(undefined);
-      setEntranceFocus(undefined);
-      setPlacedFocus(undefined);
-      actions.chooseScene(game.id, link.sceneId, { ...(link.kind === 'hotspot' && { hotspot: link.hotspotId, openCanvas: true }) });
+      const record = gameScenes?.find(({ id }) => id === link.sceneId);
+      if (record) selectScenePart(record, link.kind === 'hotspot' ? hotspotSubject(record, link.hotspotId) : undefined,
+        link.kind === 'hotspot' ? link.hotspotId : undefined, true);
     }
   }
 
@@ -333,7 +387,6 @@ function Studio() {
             if (value === 'Scenes') actions.showScenes();
             else if (value === 'Game Content') actions.showGameContent();
             else if (value === 'Assets') actions.showAssets();
-            else if (value === 'Project') actions.showProject();
           }}>
           <div className="workspace-rail">
             <ScrollArea className="rail-scroll" horizontal={false}>
@@ -354,8 +407,18 @@ function Studio() {
                   </Tooltip.Root>;
                 })}
               </Tabs.List>
+              <div className="rail-group rail-playtest" role="group" aria-label="Playtest controls">
+                <PlaytestControl gameId={game?.id} />
+              </div>
             </ScrollArea>
             <div className="rail-group rail-settings">
+              <IconButton label="Project" side="right" aria-current={!settingsOpen && tab === 'Project' ? 'page' : undefined}
+                data-active={(!settingsOpen && tab === 'Project') || undefined} onClick={() => {
+                  actions.showProject();
+                  if (!navigationVisible) toggleSidebar('navigation');
+                }}>
+                <Box aria-hidden="true" />
+              </IconButton>
               <IconButton label="Settings" side="right" aria-pressed={settingsOpen} data-active={settingsOpen || undefined} onClick={actions.toggleSettings}>
                 <Settings aria-hidden="true" />
               </IconButton>
@@ -364,6 +427,9 @@ function Studio() {
           <aside id="workspace-sidebar" className="workspace-sidebar" aria-label="Workspace sidebar" hidden={!navigationVisible}>
           <header className="workspace-sidebar-header">
             <h2>{settingsOpen ? 'Settings' : sidebarView}</h2>
+            <ProjectsDialog activeId={pickerValue} {...(!settingsOpen && tab === 'Project' && {
+              trigger: <IconButton label="Switch project" side="bottom" size="icon-sm"><FolderOpen aria-hidden="true" /></IconButton>,
+            })} />
             {!settingsOpen && sceneTools && game?.scenes && <IconButton label="Add scene" side="bottom" size="icon-sm"
               onClick={() => actions.setCreation('scene')}><Plus aria-hidden="true" /></IconButton>}
             {!settingsOpen && catalogView && game?.catalog && <IconButton label={'New ' + contentSingular[contentKind]} side="bottom" size="icon-sm"
@@ -380,8 +446,8 @@ function Studio() {
           {settingsOpen && <nav className="sidebar-navigator" aria-label="Settings sections">
             <div aria-current="page" className="sidebar-row"><Palette aria-hidden="true" /><span className="sidebar-label">Appearance</span></div>
           </nav>}
-          <Tabs.Panel value="Project">{game && <ProjectNavigator selected={projectSection}
-            onSelect={(section) => actions.showProjectSection(section, sidebarsOverlay)} />}</Tabs.Panel>
+          {!settingsOpen && tab === 'Project' && game && <ProjectNavigator selected={projectSection}
+            onSelect={(section) => actions.showProjectSection(section, sidebarsOverlay)} />}
           <Tabs.Panel value="Game Content" keepMounted>{game && <SidebarSearch key={game.id} label="Search game content">
             {(query) => <ContentNavigator catalog={game.catalog} activeKind={contentKind} selected={contentId} query={query}
               pick={chooseContent} browse={browseContent} remove={(record) => requestRemoval({ kind: 'content', id: record.id }, record.title)} />}
@@ -405,14 +471,8 @@ function Studio() {
                 actions.chooseScene(game.id, id, { ...(variant !== undefined && { variant }) });
                 if (tab === 'Flow') sceneGraph.current?.centerScene(id);
               }} onPart={(id, part) => {
-                setFlowRoute(undefined);
-                setFlowConnection(undefined);
-                setEntranceFocus(part.kind === 'entrance' ? { gameId: game.id, sceneId: id, entranceId: part.id } : undefined);
-                setPlacedFocus(part.kind === 'actor' || part.kind === 'prop' ? { gameId: game.id, sceneId: id, part } : undefined);
-                actions.chooseScene(game.id, id, { openCanvas: part.kind === 'hotspot',
-                  hotspot: part.kind === 'hotspot' ? part.id : undefined,
-                  ...(part.kind === 'reference' && { reference: part.index }), inspect: true });
-                if (tab === 'Flow' && part.kind !== 'hotspot') sceneGraph.current?.centerScene(id);
+                const record = gameScenes.find((entry) => entry.id === id);
+                if (record) selectScenePart(record, part, undefined, true);
               }} />}
           </SidebarSearch>}</Tabs.Panel>
           </ScrollArea>
@@ -436,18 +496,7 @@ function Studio() {
             </ol>
           </nav>
           <div className="flex shrink-0 items-center gap-1">
-            <div className="flex items-center gap-1" role="group" aria-label="Project actions">
-              <Tooltip.Root>
-                <ProjectsDialog activeId={pickerValue}
-                  trigger={<Tooltip.Trigger render={<Button variant="ghost" size="icon" aria-label="Projects" />}>
-                    <FolderOpen aria-hidden="true" />
-                  </Tooltip.Trigger>} />
-                <RailTooltip side="bottom">Projects</RailTooltip>
-              </Tooltip.Root>
-              <PlaytestControl gameId={game?.id} />
-            </div>
             {game && !settingsOpen && <>
-              <span className="mx-0.5 h-4 w-px bg-border" aria-hidden="true" />
               <IconButton id="studio-tools-toggle" label="Toggle Inspector and Codex panel" className={sidebarToggleClass} aria-controls="studio-tools"
                 side="bottom" aria-expanded={toolsVisible} onClick={() => toggleSidebar('tools')}><PanelRight aria-hidden="true" /></IconButton>
             </>}
@@ -506,11 +555,7 @@ function Studio() {
                         inspectorTarget={inspectorTarget} openInspector={() => actions.showTool('inspector')}
                         revealInspector={actions.revealInspector}
                         prepareDrawing={() => actions.prepareDrawing(!sidebarsOverlay)}
-                        choose={(hotspot) => {
-                          setPlacedFocus(undefined);
-                          setEntranceFocus(undefined);
-                          actions.chooseScene(game.id, scene.id, { hotspot, inspect: !!hotspot });
-                        }}
+                        choose={(hotspot) => selectScenePart(scene, hotspot ? hotspotSubject(scene, hotspot) : undefined, hotspot)}
                         onSave={(scenes) => actions.acceptScenes(game.id, scenes)} />
                         : <p className="notice">Add a scene to open its canvas.</p>}
                     </div>
@@ -519,6 +564,7 @@ function Studio() {
                         <SceneGraph key={game.id} ref={sceneGraph} gameId={game.id} active={tab === 'Flow' && !settingsOpen}
                           cameras={flowCameras} layouts={flowLayouts} scenes={game.scenes}
                           catalog={game.catalog} startSceneId={game.game?.startSceneId} selected={scene?.id} selectedBundle={savedFlowBundle?.id}
+                          relatedBundles={hotspotId || currentEntranceId || placedPart?.kind === 'prop' ? partBundleIds : undefined}
                           preview={previewFlowScene}
                           choose={(sceneId) => {
                             setFlowRoute(undefined); setFlowConnection(undefined); setEntranceFocus(undefined); setPlacedFocus(undefined);
@@ -577,13 +623,15 @@ function Studio() {
               }}
               saved={(scenes) => { actions.acceptScenes(game.id, scenes); setFlowConnection(undefined); }} />}
             {currentFlowBundle && !currentFlowRoute && <SceneRouteList bundle={currentFlowBundle} game={game}
-              back={() => setFlowRoute(undefined)}
-              select={(route) => setFlowRoute({ gameId: game.id, bundleId: currentFlowBundle.id, routeId: route.id, sceneId: scene?.id })} />}
+              back={() => { if (scene) selectScenePart(scene); else setFlowRoute(undefined); }}
+              select={(route) => inspectExactRoute(route, currentFlowBundle)} />}
             {currentFlowRoute && <SceneRouteInspection route={currentFlowRoute} game={game}
               editLinked={(id) => openReference({ kind: 'content', contentId: id })}
               remove={() => requestRemoval({ kind: 'route', id: currentFlowRoute.recordId, sceneId: currentFlowRoute.source,
                 targetId: currentFlowRoute.target, routeKind: currentFlowRoute.kind }, currentFlowRoute.label)}
-              back={() => setFlowRoute((current) => current && { gameId: current.gameId, bundleId: current.bundleId, sceneId: current.sceneId })}
+              back={() => {
+                if (currentFlowBundle) setFlowRoute({ gameId: game.id, sceneId: scene?.id, bundleId: currentFlowBundle.id });
+              }}
               edit={() => {
                 setFlowRoute(undefined);
                 if (currentFlowRoute.kind === 'entrance') {
@@ -592,36 +640,45 @@ function Studio() {
                 } else actions.chooseScene(game.id, currentFlowRoute.source, { hotspot: currentFlowRoute.recordId, openCanvas: true, inspect: true });
               }}
               showScene={(sceneId) => {
-                setFlowRoute(undefined);
-                setEntranceFocus(undefined);
-                actions.chooseScene(game.id, sceneId, { inspect: true });
-                sceneGraph.current?.centerScene(sceneId);
+                const record = gameScenes?.find(({ id }) => id === sceneId);
+                if (record) selectScenePart(record, undefined, undefined, true);
               }} />}
             {sceneTools && scene ? <>
               <div className="scene-inspection" hidden={!!currentFlowBundle || !!currentConnection}>
               <header className="scene-inspection-heading">
-                {hotspotLabel && <Button variant="ghost" size="xs" onClick={() => actions.chooseScene(game.id, scene.id)}>
+                {(hotspotLabel || placedPart || entrance) && <Button variant="ghost" size="xs" onClick={() => selectScenePart(scene)}>
                   <ArrowLeft aria-hidden="true" />{scene.title}
                 </Button>}
-                <p>{hotspotLabel ? 'Hotspot' : sceneVariant ? 'Scene variant' : 'Scene'}</p>
+                <p>{placedPart ? placedPart.kind === 'prop' ? 'Placed prop' : 'Placed actor'
+                  : entrance ? 'Entrance' : hotspotLabel ? 'Hotspot' : sceneVariant ? 'Scene variant' : 'Scene'}</p>
                 <div className="flex w-full min-w-0 items-center justify-between gap-2">
-                  <h2>{hotspotLabel ?? (sceneVariant ? sceneVariant.label : scene.title)}</h2>
-                  <IconButton label={hotspotLabel ? 'Delete hotspot' : sceneVariant ? 'Delete variant' : 'Delete scene'}
+                  <h2>{placedPart?.label ?? entrance?.label ?? hotspotLabel ?? (sceneVariant ? sceneVariant.label : scene.title)}</h2>
+                  {!placedPart && !entrance && <IconButton label={hotspotLabel ? 'Delete hotspot' : sceneVariant ? 'Delete variant' : 'Delete scene'}
                     variant="destructive" size="icon-sm"
                     onClick={() => {
                       if (hotspotLabel && hotspotId) requestRemoval({ kind: 'hotspot', id: hotspotId, sceneId: scene.id }, hotspotLabel);
                       else if (sceneVariant) requestRemoval({ kind: 'variant', id: sceneVariant.id, sceneId: scene.id }, sceneVariant.label);
                       else requestRemoval({ kind: 'scene', id: scene.id }, scene.title);
-                    }}><Trash2 aria-hidden="true" /></IconButton>
+                    }}><Trash2 aria-hidden="true" /></IconButton>}
                 </div>
                 {sceneVariant && !hotspotLabel && <small>{scene.title}</small>}
               </header>
               <div className="hotspot-tools-slot" ref={setInspectorTarget} hidden={tab !== 'Scenes'} />
               {hotspotId && <RecordReferences game={game} references={references} record={{ kind: 'hotspot', sceneId: scene.id, hotspotId }}
                 direction="outgoing" navigate={openReference} />}
+              {tab === 'Flow' && partRoutes.length > 1 && <section className="reference-editor" aria-label="Related scene routes">
+                <header><h3>Routes</h3></header>
+                <ul>{partRoutes.map(({ route, bundle }) => <li key={route.id}>
+                  <Button variant="ghost" className="inspector-record" onClick={() => inspectExactRoute(route, bundle)}>
+                    <span className="truncate">{route.label} · {gameScenes?.find(({ id }) => id === route.target)?.title ?? route.target}</span>
+                    <ChevronRight aria-hidden="true" />
+                  </Button>
+                </li>)}</ul>
+              </section>}
+              {tab === 'Flow' && hotspotLabel && !partRoutes.length && <p className="notice">{hotspotLabel} has no authored scene transition.</p>}
               {tab === 'Flow' && hotspotLabel && <Button variant="outline" onClick={() =>
                 actions.chooseScene(game.id, scene.id, { hotspot: hotspotId, openCanvas: true, inspect: true })}>Open hotspot on canvas</Button>}
-              <div hidden={!!hotspotLabel}>
+              <div hidden={!!hotspotLabel && !placedPart}>
               <SceneInspector key={`${game.id}/${scene.id}`} game={game} scene={scene}
                 entranceId={currentEntranceId} variantId={sceneVariant?.id}
                 placedPart={placedPart}
@@ -633,7 +690,7 @@ function Studio() {
                       <li key={id}>
                         <RecordContextMenu label="Delete hotspot" remove={() => requestRemoval({ kind: 'hotspot', id, sceneId: scene.id }, label)}>
                           <Button type="button" variant="ghost" size="sm" className="inspector-record"
-                            onClick={() => actions.chooseScene(game.id, scene.id, { hotspot: id })}>{label}<ChevronRight aria-hidden="true" /></Button>
+                            onClick={() => selectScenePart(scene, { kind: 'hotspot', id, label })}>{label}<ChevronRight aria-hidden="true" /></Button>
                         </RecordContextMenu>
                       </li>)}</ul>
                   </section>}
@@ -729,7 +786,7 @@ function PlaytestControl({ gameId }: { gameId: string | undefined }) {
   const playing = preview && preview.gameId === gameId;
   const label = playPending ? 'Working…' : playing ? 'Stop playtest' : 'Playtest';
   return <>
-    <IconButton label={label} side="bottom"
+    <IconButton label={label} side="right"
       disabled={playPending || !gameId} onClick={() => void togglePlaytest()}>
       {playPending ? <Spinner /> : playing ? <>
         <span className="group-hover/button:hidden group-focus-visible/button:hidden"><Spinner /></span>
@@ -741,7 +798,7 @@ function PlaytestControl({ gameId }: { gameId: string | undefined }) {
         target="_blank" rel="noopener noreferrer" aria-label="Open playtest tab" />}>
         <ExternalLink size={15} aria-hidden="true" />
       </Tooltip.Trigger>
-      <RailTooltip side="bottom">Open playtest tab</RailTooltip>
+      <RailTooltip>Open playtest tab</RailTooltip>
     </Tooltip.Root>}
   </>;
 }

@@ -284,7 +284,7 @@ code { font-family: ui-monospace, Consolas, monospace; font-size: .86em; }
 .rail-scroll { flex: 1; min-height: 0; }
 .rail-group { display: flex; flex-direction: column; align-items: center; gap: .25rem; padding-block: .25rem; }
 .rail-toggle { justify-content: center; height: var(--workspace-bar-height); padding-block: 0; border-bottom: 1px solid var(--line); }
-.rail-views, .rail-settings { border-top: 1px solid var(--line); }
+.rail-views, .rail-playtest, .rail-settings { border-top: 1px solid var(--line); }
 .rail-settings { padding-block-end: var(--workspace-bottom-control-offset); }
 .rail-views button { display: grid; place-items: center; width: calc(var(--rail-width) - .6rem); aspect-ratio: 1; border-radius: var(--radius-ui); color: var(--muted); }
 .rail-views button:hover:not(:disabled) { color: var(--text); background: var(--hover); }

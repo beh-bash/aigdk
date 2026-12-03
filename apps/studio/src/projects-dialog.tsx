@@ -9,7 +9,7 @@ import { StudioDialog } from './studio-dialog.tsx';
 import { studioPost } from './studio-api.ts';
 import { useStudio } from './studio-store.ts';
 
-export function ProjectsDialog({ activeId, trigger }: { activeId: string; trigger: ReactElement }) {
+export function ProjectsDialog({ activeId, trigger }: { activeId: string; trigger?: ReactElement }) {
   const open = useStudio((state) => state.projectsOpen);
   const snapshot = useStudio((state) => state.snapshot);
   const loadError = useStudio((state) => state.error);
@@ -99,7 +99,7 @@ export function ProjectsDialog({ activeId, trigger }: { activeId: string; trigge
   }
 
   return <StudioDialog open={open} onOpenChange={close} title={creating ? 'New project' : 'Projects'}
-    className="projects-dialog" trigger={trigger}
+    className="projects-dialog" {...(trigger && { trigger })}
     description={creating ? <>Run <code>pnpm install</code> in the workspace before playtesting a new project.</> : undefined}
     footer={creating && <>
       <Button variant="ghost" disabled={pending} onClick={() => { setError(''); setCreating(false); }}>Back</Button>

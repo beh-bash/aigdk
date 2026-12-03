@@ -73,7 +73,7 @@ function centerScene(instance: ReactFlowInstance<SceneNode, RouteEdge> | null, i
   void instance.setCenter(x + width / 2, y + height / 2, { zoom: instance.getZoom(), duration });
 }
 
-export function SceneGraph({ ref, gameId, active, cameras, layouts, scenes, catalog, preview, startSceneId, selected, selectedBundle, choose, inspectBundle, openCanvas, connection, proposeConnection }: {
+export function SceneGraph({ ref, gameId, active, cameras, layouts, scenes, catalog, preview, startSceneId, selected, selectedBundle, relatedBundles, choose, inspectBundle, openCanvas, connection, proposeConnection }: {
   ref: Ref<SceneGraphHandle>;
   gameId: string;
   active: boolean;
@@ -85,6 +85,7 @@ export function SceneGraph({ ref, gameId, active, cameras, layouts, scenes, cata
   startSceneId: string | undefined;
   selected?: string | undefined;
   selectedBundle: string | undefined;
+  relatedBundles: ReadonlySet<string> | undefined;
   choose: (id: string) => void;
   inspectBundle: (bundle: SceneRouteBundle) => void;
   openCanvas: (id: string) => void;
@@ -155,7 +156,8 @@ export function SceneGraph({ ref, gameId, active, cameras, layouts, scenes, cata
 
   const hasFocus = selectedBundle !== undefined || selected !== undefined;
   const focusedRoutes = useMemo(() => new Set(bundles.filter(({ id, source, target }) =>
-    selectedBundle ? id === selectedBundle : source === selected || target === selected)), [bundles, selectedBundle, selected]);
+    selectedBundle ? id === selectedBundle : relatedBundles ? relatedBundles.has(id) : source === selected || target === selected)),
+  [bundles, selectedBundle, relatedBundles, selected]);
   // Keep the controlled graph data stable when only the visible pane changes.
   const nodes = useMemo<SceneNode[]>(() => {
     const focusedScenes = new Set([...focusedRoutes].flatMap(({ source, target }) => [source, target]));

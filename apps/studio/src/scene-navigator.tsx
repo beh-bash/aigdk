@@ -1,4 +1,4 @@
-import { useState, type DragEvent } from 'react';
+import { useEffect, useState, type DragEvent } from 'react';
 import { Collapsible } from '@base-ui/react/collapsible';
 import type { SceneManifest } from '@aigdk/schemas';
 import { Box, ChevronRight, Copy, Folder, Image, Link2, MousePointer } from './studio-icons.tsx';
@@ -57,6 +57,11 @@ export function SceneNavigator({ gameId, scenes, selected, selectedVariant, sele
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [collapsedGroups, setCollapsedGroups] = useState<string[]>([]);
+  const selectedGroup = scenes.find(({ id }) => id === selected)?.group;
+  useEffect(() => {
+    if (selectedGroup) setCollapsedGroups((current) =>
+      current.includes(selectedGroup) ? current.filter((name) => name !== selectedGroup) : current);
+  }, [selectedGroup, selected, selectedPart?.id, selectedPart?.kind]);
   const groups = new Map<string, SceneManifest>();
   const rootScenes: SceneManifest = [];
   const tree: (Scene | string)[] = [];
@@ -211,6 +216,12 @@ function SceneRow({ scene, selected, variant, part, draggable, dragging, dropEdg
   const variants = scene.variants ?? [];
   const parts = sceneParts(scene);
   const [variantsOpen, setVariantsOpen] = useState(selected);
+  const reveal = selected ? part ? part.kind + '/' + part.id : variant ?? 'scene' : undefined;
+  const [previousReveal, setPreviousReveal] = useState(reveal);
+  if (previousReveal !== reveal) {
+    setPreviousReveal(reveal);
+    if (reveal !== undefined) setVariantsOpen(true);
+  }
   const hasChildren = variants.length > 0 || parts.length > 0;
   const expanded = variantsOpen || !!query;
   const matchesScene = !query || matches(query, scene.title, scene.id, scene.group);

@@ -185,10 +185,10 @@ export function HotspotEditor({ game, scene, variant, selected, choose, onSave, 
             setLoadedImage({ id: image.id, aspect: event.currentTarget.naturalWidth / event.currentTarget.naturalHeight });
           }} onError={() => { setLoadedImage(undefined); setFailedImage(image.id); }} />
         {imageLoaded && scene.hotspots.map((hotspot) => {
-          const propAssetId = scene.props.find(({ id }) => id === hotspot.propId)?.assetId;
-          const propAsset = game.assets?.find(({ id, kind, runtime, delivery }) => id === propAssetId && kind === 'image' && (runtime || delivery));
+          const prop = scene.props.find(({ id }) => id === hotspot.propId);
+          const propAsset = game.assets?.find(({ id, kind, runtime, delivery }) => id === prop?.assetId && kind === 'image' && (runtime || delivery));
           return <button key={hotspot.id} type="button"
-            className="canvas-hotspot" aria-label={hotspot.label} aria-pressed={selected === hotspot.id}
+            className="canvas-hotspot" aria-label={prop ? prop.label : hotspot.label} title={hotspot.label} aria-pressed={selected === hotspot.id}
             disabled={!!draft} style={placement(hotspot.bounds, hotspot.points)} onClick={(event) => {
               if (pointMode && canvas.current) {
                 event.stopPropagation();
