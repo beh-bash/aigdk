@@ -26,4 +26,10 @@ jobs:
       - run: pnpm typecheck
       - run: pnpm test
       - run: pnpm studio:build
-      - run: pnpm game:validate signal-room
+      - name: Create and export a new game
+        run: |
+          pnpm game:create studio-smoke --title "Studio Smoke"
+          pnpm install --no-frozen-lockfile
+          pnpm game:validate studio-smoke
+          pnpm game:export studio-smoke
+          unzip -t exports/studio-smoke.zip

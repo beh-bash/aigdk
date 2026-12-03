@@ -1,10 +1,10 @@
 # Development and publishing roadmap
 
-Aim to ship a small standalone browser game with a complete ending in about one month. Use the first game to find what AI GDK needs to improve. Signal Room remains the public demo and a way to check the authoring loop.
+Aim to ship a small standalone browser game with a complete ending in about one month. Build it alongside the toolkit and use each playable milestone to find what AI GDK needs to improve.
 
 ## Before starting the first game
 
-- [ ] Verify the full Signal Room loop with Studio: edit a scene or interaction, Playtest it, export a production ZIP, and play the extracted build over HTTP. Fix problems that block the loop or put game data at risk.
+- [ ] Verify the authoring loop in a new project. Create and edit a scene in Studio, open it in Playtest, and run the extracted production ZIP over HTTP. Fix problems that block the loop or put game data at risk.
 - [ ] Set up the first game in its own project and chat. Use a private checkout for private content. Capture reproducible bugs, workarounds, and meaningful production time or token costs as they come up.
 
 ## First playable slice

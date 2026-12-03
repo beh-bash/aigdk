@@ -37,7 +37,7 @@ Use authored stills, sound, and state changes for mechanical depth without conti
 
 The shared runtime tracks scene, inventory, flags, puzzle completion, scene and content variants, and active dialogue or encounters. It evaluates typed conditions and effects and emits audio cues. Studio edits the same manifests used by the runtime and DevKit. Flow maps authored routes. A route can start as a draft interaction and gain a playable trigger when its clickable area is placed.
 
-A game supplies its own presentation, save policy, and mechanics beyond the shared runtime. Signal Room demonstrates the scene, item, puzzle, and variant loop using its own PixiJS and Howler adapters. See the [architecture](architecture.md) for package boundaries and the [authoring guide](../devkit/authoring/game-content.md) for current contracts.
+A game supplies its own presentation, save policy, and mechanics beyond the shared runtime. See the [architecture](architecture.md) for package boundaries and the [authoring guide](../devkit/authoring/game-content.md) for current contracts.
 
 ## Player character
 

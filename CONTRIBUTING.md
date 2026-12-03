@@ -41,8 +41,8 @@ With the signed-in GitHub CLI, push your branch with `git push -u origin HEAD` a
 
 Use the [roadmap](docs/roadmap.md#next-toolkit-release) to decide when to publish a GitHub prerelease. While the project is in `0.x`, use a patch version for fixes and a minor version for features or breaking changes. Call out any changes that require existing games to migrate. [Semantic Versioning](https://semver.org/)
 
-1. Choose a verified commit on `main`. Run the demo end to end and confirm a fresh clone can fetch its Git LFS media.
-2. Draft a GitHub Release with an annotated version tag for that commit. Include what changed, any upgrade steps, and known limitations. If you attach a playable Signal Room ZIP, build it from that same commit and test the extracted build over HTTP.
+1. Choose a verified commit on `main`. Create a game from a fresh checkout and verify the Studio-to-export workflow. If the release includes a game, check that its media is available and play it to the end.
+2. Draft a GitHub Release with an annotated version tag for that commit. Include what changed, any upgrade steps, and known limitations. Build any attached game ZIP from the tagged commit and test the extracted build over HTTP.
 3. Publish the draft when it is ready. Keep published tags stable. Fix a released bug in a new version.
 
 The release tag versions the AI GDK workspace. Keep the game schema version and workspace package versions tied to their own compatibility or publishing needs. [GitHub releases](https://docs.github.com/en/repositories/releasing-projects-on-github/about-releases)

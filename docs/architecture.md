@@ -4,7 +4,7 @@ AI GDK stands for **AI Game Development Kit**. Studio is the visual editor, DevK
 
 ## Package boundaries
 
-- **AI GDK Engine** spans `packages/engine`, `graphics`, `ui`, `audio`, and `schemas`. The Engine provides the pure scene, interaction, puzzle, dialogue, and encounter runtime. Schemas holds the shared Zod contracts. The UI package provides React building blocks including the dialogue panel. Signal Room uses PixiJS and Howler.js in its own view and audio adapter.
+- **AI GDK Engine** spans `packages/engine`, `graphics`, `ui`, `audio`, and `schemas`. The Engine provides the pure runtime for scenes, interactions, dialogue, and encounters. Schemas holds the shared Zod contracts. The UI package provides React building blocks including the dialogue panel.
 - **AI GDK DevKit** lives in `devkit/`. It gives Codex shared authoring workflows, templates, and small tools. It owns scaffolding, file validation, and ZIP export.
 - **AI GDK Studio** lives in `apps/studio/`. Its standalone React and Tailwind web app edits hotspots, visualizes scene connections, and hosts Codex chat. A loopback API reads and writes canonical game files through DevKit and streams Codex App Server events. Games depend on the Engine packages and export through DevKit.
 - **Games** live under `games/<id>/`. Each owns its content, assets, configuration, and mechanics. Source-exported ESM workspace packages let Vite watch shared edits directly. Tailwind scans game sources and shared UI explicitly.
@@ -15,7 +15,7 @@ A room's lock puzzle belongs to its game. Keeping hotspots aligned as a scene re
 
 Each game has a versioned `content/game.json` for its ID and title, and a `content/assets.json` for image and audio records. An asset has a stable ID, a media kind, provenance and rights, original file paths, and a delivery policy or a manually supplied runtime file. Scenes and props refer to asset IDs and describe their use locally. The schema requires portable lowercase paths.
 
-Games use `content/scenes.json` for playable views, variants, props, actors, links, and hotspots. The optional `content/catalog.json` holds World and Story records. Studio and DevKit validate links between the catalog, scenes, and media. The Engine reads the content and applies effects to session state. Signal Room uses the shared engine to move one key from the drawer to inventory and on to the lock. Its game-specific presentation and controls live with the game. See [game content authoring](../devkit/authoring/game-content.md).
+Games use `content/scenes.json` for playable views, variants, props, actors, and scene interactions. The optional `content/catalog.json` holds reusable Game Content, including characters, items, dialogue, and interactables. Studio and DevKit validate links between the catalog, scenes, and media. The Engine reads the content and applies effects to session state. See [game content authoring](../devkit/authoring/game-content.md).
 
 The empty shell updates its title in place on compatible manifest edits and reloads on an ID or schema version change. Vite updates imported modules and assets. Games can decide how to serialize session state into saved games.
 
