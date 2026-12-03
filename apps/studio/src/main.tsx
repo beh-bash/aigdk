@@ -39,7 +39,7 @@ import { ProjectNavigator, ProjectWorkspace } from './project-workspace.tsx';
 import { ProjectsDialog } from './projects-dialog.tsx';
 import { Badge, ErrorAlert, FlowLoading, Spinner } from './studio-feedback.tsx';
 import { studioPost } from './studio-api.ts';
-import { projectSections, recordHref, sidebarOverlayQuery, useStudio } from './studio-store.ts';
+import { projectSections, sidebarOverlayQuery, useStudio } from './studio-store.ts';
 import { ViewportControls } from './viewport-controls.tsx';
 import '@fontsource/ibm-plex-mono/latin-400.css';
 import '@fontsource/ibm-plex-mono/latin-500.css';
@@ -173,10 +173,14 @@ function Studio() {
   const placedSelection = placedFocus && placedFocus.gameId === game?.id && placedFocus.sceneId === scene?.id ? placedFocus.part : undefined;
   const placedPart = useMemo(() => {
     if (!scene || !placedSelection) return;
-    const records = placedSelection.kind === 'prop' ? scene.props : scene.actors;
-    const record = records?.find(({ id }) => id === placedSelection.id);
-    if (record) return { ...placedSelection, label: record.label };
+    const prop = placedSelection.kind === 'prop' ? scene.props.find(({ id }) => id === placedSelection.id) : undefined;
+    const actor = placedSelection.kind === 'actor' ? scene.actors?.find(({ id }) => id === placedSelection.id) : undefined;
+    const record = prop ?? actor;
+    if (record) return { ...placedSelection, label: record.label, assetId: record.assetId, contentId: prop?.itemId ?? actor?.actorId };
   }, [scene, placedSelection]);
+  const placedContent = placedPart?.contentId ? game?.catalog?.find(({ id }) => id === placedPart.contentId) : undefined;
+  const placedAssetId = placedPart?.assetId ?? placedContent?.variants[0]?.assetId;
+  const placedArtwork = placedAssetId ? game?.assets?.find(({ id, kind }) => id === placedAssetId && kind === 'image') : undefined;
   const selectedPart: ScenePart | undefined = placedPart ?? (hotspotId ? { kind: 'hotspot', id: hotspotId, label: hotspotLabel ?? hotspotId }
     : entrance ? { kind: 'entrance', id: entrance.id, label: entrance.label }
     : reference && reference.sceneId === scene?.id ? { kind: 'reference', id: '', label: '', index: reference.index }
@@ -539,7 +543,7 @@ function Studio() {
                         key={`${game.id}/${contentKind}/${contentId ?? ''}/${creatingContent ?? ''}`}
                         startCreating={creatingContent !== undefined}
                         backToCollection={() => browseContent(contentKind)}
-                        recordUrl={(record) => recordHref(game.id, record)}
+                        mediaUrl={(id) => assetPreviewUrl(game.id, id, refresh, undefined)}
                         remove={(record) => requestRemoval({ kind: 'content', id: record.id }, record.title)}
                         onSaved={(catalog, record) => {
                           setNewContent(undefined);
@@ -655,7 +659,7 @@ function Studio() {
                   <ArrowLeft aria-hidden="true" />{scene.title}
                 </Button>}
                 <p>{placedPart ? placedPart.kind === 'prop' ? 'Placed prop' : 'Placed actor'
-                  : entrance ? 'Entrance' : hotspotLabel ? 'Hotspot' : inspectedVariant ? 'Scene variant' : 'Scene'}</p>
+                  : entrance ? 'Entrance' : hotspotLabel ? 'Interaction' : inspectedVariant ? 'Scene variant' : 'Scene'}</p>
                 <div className="flex w-full min-w-0 items-center justify-between gap-2">
                   <h2>{placedPart?.label ?? entrance?.label ?? hotspotLabel ?? (inspectedVariant ? inspectedVariant.label : scene.title)}</h2>
                   {!placedPart && !entrance && <IconButton label={hotspotLabel ? 'Delete hotspot' : inspectedVariant ? 'Delete variant' : 'Delete scene'}
@@ -668,6 +672,19 @@ function Studio() {
                 </div>
                 {inspectedVariant && !hotspotLabel && <small>{scene.title}</small>}
               </header>
+              {placedPart && (placedArtwork || placedContent) && <section className="reference-editor content-artwork" aria-label="Object references">
+                <header><h3>References</h3></header>
+                {placedArtwork && <figure>
+                  <img src={assetPreviewUrl(game.id, placedArtwork.id, refresh, undefined)} alt={placedPart.label} />
+                  <figcaption><Button variant="link" onClick={() => openReference({ kind: 'asset', assetId: placedArtwork.id })}>
+                    {placedArtwork.title ?? placedArtwork.id}
+                  </Button></figcaption>
+                </figure>}
+                {placedContent && <Button variant="ghost" size="sm" className="inspector-record"
+                  onClick={() => openReference({ kind: 'content', contentId: placedContent.id })}>
+                  <span>{placedContent.title}</span><ChevronRight aria-hidden="true" />
+                </Button>}
+              </section>}
               <div className="hotspot-tools-slot" ref={setInspectorTarget} hidden={tab !== 'Scenes'} />
               {hotspotId && <RecordReferences game={game} references={references} record={{ kind: 'hotspot', sceneId: scene.id, hotspotId }}
                 direction="outgoing" navigate={openReference} />}
@@ -689,8 +706,8 @@ function Studio() {
                 placedPart={placedPart}
                 referenceIndex={reference?.sceneId === scene.id ? reference.index : undefined}
                 contents={<>
-                  {scene.hotspots.length > 0 && <section className="reference-editor" aria-label="Hotspots">
-                    <header><h3>Hotspots</h3></header>
+                  {scene.hotspots.length > 0 && <section className="reference-editor" aria-label="Interactions">
+                    <header><h3>Interactions</h3></header>
                     <ul>{scene.hotspots.map(({ id, label }) =>
                       <li key={id}>
                         <RecordContextMenu label="Delete hotspot" remove={() => requestRemoval({ kind: 'hotspot', id, sceneId: scene.id }, label)}>
@@ -719,8 +736,12 @@ function Studio() {
                     variant: returnToScene.variant ?? null });
                   setContentOrigin(undefined);
                 }}><ArrowLeft aria-hidden="true" />Back to scene</Button>}
-                <p className="notice">{content.summary}</p>
-                <RecordReferences game={game} references={references} record={{ kind: 'content', contentId: content.id }} navigate={openReference} />
+                <RecordReferences game={game} references={references} record={{ kind: 'content', contentId: content.id }}
+                  empty="No usages recorded." navigate={openReference} />
+                <RecordReferences game={game} references={references} record={{ kind: 'content', contentId: content.id }}
+                  direction="outgoing" navigate={openReference} />
+                {game.diagnostics.filter(({ target }) => target?.kind === 'content' && target.contentId === content.id)
+                  .map(({ message }, index) => <ErrorAlert key={index}>{message}</ErrorAlert>)}
               </> : tab === 'Assets' && asset ? <>
                 {assetOnCanvas && assetDetails}
                 <RecordReferences game={game} references={references} record={{ kind: 'asset', assetId: asset.id }} navigate={openReference} />

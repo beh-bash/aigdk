@@ -408,8 +408,15 @@ code { font-family: ui-monospace, Consolas, monospace; font-size: .86em; }
 .content-collection td:first-child { padding-inline: 0; }
 .content-form .content-checkbox { display: flex; align-items: center; gap: .5rem; }
 .content-json { font-family: var(--font-mono, monospace); white-space: pre; }
-.content-links { margin-block: .75rem; }
-.content-links h3 { margin-bottom: .25rem; }
+.content-workspace { container-type: inline-size; }
+.content-record-layout { display: grid; align-items: start; gap: 1.15rem; }
+.content-artwork figure { display: grid; gap: .35rem; margin: 0; color: var(--muted); font-size: .75rem; }
+.content-artwork img { width: 100%; max-height: 20rem; object-fit: contain; border-radius: var(--radius-ui); background: var(--canvas); }
+@container (min-width: 46rem) {
+  .content-record-layout:has(> .content-artwork) { grid-template-columns: minmax(0, 1fr) minmax(15rem, .65fr); }
+  .content-record-layout > .content-artwork { grid-area: 1 / 2; }
+  .content-record-layout > .content-form { grid-area: 1 / 1; }
+}
 .content-fields { min-width: 0; display: grid; gap: .55rem; padding: .65rem; border: 1px solid var(--line); }
 .content-fields legend { color: var(--muted); }
 .content-field-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr)); align-items: end; gap: .45rem; }

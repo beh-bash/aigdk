@@ -17,10 +17,13 @@ function nextId(existing: readonly { id: string }[], base: string) {
   return base + '-' + i;
 }
 
-export function VariantsEditor({ assets, value = [], label = 'Visual variants', name = 'variants', selectedId }: {
+export function VariantsEditor({ assets, value = [], label = 'Visual variants', name = 'variants', selectedId, onValueChange }: {
   assets: GameInspection['assets']; value?: Visual[] | undefined; label?: string; name?: string; selectedId?: string | undefined;
+  onValueChange?: (variants: Visual[]) => void;
 }) {
-  const [variants, setVariants] = useState(value);
+  const [draft, setDraft] = useState(value);
+  const variants = onValueChange ? value : draft;
+  const setVariants = onValueChange ?? setDraft;
   const images = assets?.filter(({ kind }) => kind === 'image') ?? [];
   return <fieldset className="content-fields">
     <legend>{label}</legend>
@@ -32,14 +35,14 @@ export function VariantsEditor({ assets, value = [], label = 'Visual variants', 
         onValueChange={(assetId) => change(index, { assetId })}
         options={images.map(({ id, title }) => ({ value: id, label: title ?? id }))} />
       <IconButton size="icon-sm" variant="destructive" label={`Remove variant ${index + 1}`}
-        onClick={() => setVariants((current) => current.filter((_, i) => index !== i))}><Trash2 aria-hidden="true" /></IconButton>
+        onClick={() => setVariants(variants.filter((_, i) => index !== i))}><Trash2 aria-hidden="true" /></IconButton>
     </div>)}
     <Button type="button" variant="outline" disabled={!images.length}
-      onClick={() => setVariants((current) => [...current, { id: nextId(current, 'look'), label: '', assetId: '' }])}><Plus />Add variant</Button>
+      onClick={() => setVariants([...variants, { id: nextId(variants, 'look'), label: '', assetId: '' }])}><Plus />Add variant</Button>
   </fieldset>;
 
   function change(index: number, patch: Partial<Visual>) {
-    setVariants((current) => current.map((variant, i) => i === index ? { ...variant, ...patch } : variant));
+    setVariants(variants.map((variant, i) => i === index ? { ...variant, ...patch } : variant));
   }
 }
 

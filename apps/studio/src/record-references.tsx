@@ -22,11 +22,12 @@ export function referenceLabel(game: GameInspection, link: RecordLink) {
   return game.assets?.find(({ id }) => id === link.assetId)?.title ?? link.assetId;
 }
 
-export function RecordReferences({ game, references, record, direction = 'incoming', navigate }: {
+export function RecordReferences({ game, references, record, direction = 'incoming', empty, navigate }: {
   game: GameInspection;
   references: ContentReference[];
   record: RecordLink;
   direction?: 'incoming' | 'outgoing';
+  empty?: string;
   navigate: (target: RecordLink) => void;
 }) {
   const incoming = direction === 'incoming';
@@ -35,14 +36,15 @@ export function RecordReferences({ game, references, record, direction = 'incomi
   for (const { from, to } of references) {
     const matches = incoming ? key(to) === recordKey : key(from) === recordKey ||
       (record.kind === 'scene' && from.kind === 'hotspot' && from.sceneId === record.sceneId);
-    if (!matches || (!incoming && to.kind !== 'content')) continue;
+    if (!matches || (!incoming && record.kind !== 'content' && to.kind !== 'content')) continue;
     const destination = incoming ? from : to;
     entries.set(key(destination), destination);
   }
-  if (!entries.size) return null;
-  const heading = incoming ? 'Used by' : 'Linked content';
+  if (!entries.size && !empty) return null;
+  const heading = incoming ? 'Used by' : record.kind === 'content' ? 'References' : 'Linked content';
   return <section className="reference-editor" aria-label={heading}>
     <header><h3>{heading}</h3></header>
+    {!entries.size && <p className="notice">{empty}</p>}
     <ul>{[...entries].map(([id, link]) => {
       const label = referenceLabel(game, link);
       if (!label) return null;

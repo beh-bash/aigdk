@@ -1,12 +1,13 @@
 import { useState } from 'react';
 import { ArrowLeft, Plus, Save, Trash2 } from './studio-icons.tsx';
 import { contentRecord } from '@aigdk/schemas';
-import type { ContentCatalog, ContentRecord, RecordLink } from '@aigdk/schemas';
+import type { ContentCatalog, ContentRecord } from '@aigdk/schemas';
 import { Button } from './button.tsx';
 import { Checkbox, Input, Textarea } from './form-controls.tsx';
 import { ErrorAlert, Spinner } from './studio-feedback.tsx';
 import { contentLabels, contentSingular as singular } from './content-kinds.ts';
 import { DialogueEditor, VariantsEditor } from './content-fields.tsx';
+import { ContentArtwork } from './content-artwork.tsx';
 import type { GameInspection } from './contracts.ts';
 import { studioPost } from './studio-api.ts';
 import { IconButton } from './icon-button.tsx';
@@ -20,10 +21,11 @@ const detailFields: Partial<Record<Kind, [string, string][]>> = {
   puzzle: [['steps', 'Puzzle steps']],
   encounter: [['participants', 'Participants'], ['outcomes', 'Outcomes']],
 };
+const visualKinds = new Set<Kind>(['character', 'creature', 'group', 'item', 'location']);
 
-export function ContentWorkspace({ game, kind, selected, recordUrl, onSaved, remove, backToCollection, startCreating = false }: {
+export function ContentWorkspace({ game, kind, selected, mediaUrl, onSaved, remove, backToCollection, startCreating = false }: {
   game: GameInspection; kind: Kind; selected: ContentRecord | undefined;
-  recordUrl: (target: RecordLink) => string; onSaved: (catalog: ContentCatalog, record: ContentRecord) => void;
+  mediaUrl: (assetId: string) => string; onSaved: (catalog: ContentCatalog, record: ContentRecord) => void;
   remove: (record: ContentRecord) => void;
   backToCollection: () => void;
   startCreating?: boolean;
@@ -32,6 +34,8 @@ export function ContentWorkspace({ game, kind, selected, recordUrl, onSaved, rem
   const [saving, setSaving] = useState(false);
   const [notice, setNotice] = useState<{ text: string; error: boolean }>();
   const [previous, setPrevious] = useState<ContentRecord | null>(selected ?? null);
+  const [variants, setVariants] = useState(startCreating ? [] : selected?.variants ?? []);
+  const [previewIndex, setPreviewIndex] = useState(0);
   const edit = creating ? undefined : previous ?? undefined;
   if (!game.catalog) return <p className="notice">The content catalog has errors. See Project → Validation for details.</p>;
   return <div className="content-workspace">
@@ -42,7 +46,7 @@ export function ContentWorkspace({ game, kind, selected, recordUrl, onSaved, rem
       <div><h2>{creating ? 'New ' + singular[kind] : selected?.title ?? contentLabels[kind]}</h2>
         {selected && !creating && <code>{selected.id}</code>}</div>
       {!creating && <div className="flex items-center gap-1">
-        <Button variant="outline" onClick={() => { setNotice(undefined); setCreating(true); }}>
+        <Button variant="outline" onClick={() => { setNotice(undefined); setVariants([]); setPreviewIndex(0); setCreating(true); }}>
           <Plus aria-hidden="true" />New {singular[kind]}
         </Button>
         {selected && <IconButton label={'Delete ' + singular[kind]} variant="destructive" onClick={() => remove(selected)}>
@@ -51,7 +55,10 @@ export function ContentWorkspace({ game, kind, selected, recordUrl, onSaved, rem
       </div>}
     </header>
     {notice && (notice.error ? <ErrorAlert>{notice.text}</ErrorAlert> : <p className="notice" role="status">{notice.text}</p>)}
-    {(creating || selected) && <form className="scene-inspector content-form" key={creating ? 'new' : edit?.id}
+    {(creating || selected) && <div className="content-record-layout">
+    {visualKinds.has(kind) && variants.length > 0 && <ContentArtwork variants={variants} assets={game.assets} mediaUrl={mediaUrl}
+      index={previewIndex} select={setPreviewIndex} />}
+    <form className="scene-inspector content-form" key={creating ? 'new' : edit?.id}
       onSubmit={async (event) => {
         event.preventDefault();
         if (saving) return;
@@ -89,7 +96,13 @@ export function ContentWorkspace({ game, kind, selected, recordUrl, onSaved, rem
       {kind === 'item' && <label className="content-checkbox"><Checkbox name="portable" aria-label="Can be carried"
         defaultChecked={edit?.kind === 'item' && edit.portable} /> Can be carried</label>}
       <JsonField name="references" label="Asset references" value={edit?.references} />
-      <VariantsEditor assets={game.assets} value={edit?.variants} />
+      <VariantsEditor assets={game.assets} value={variants} selectedId={visualKinds.has(kind) ? variants[previewIndex]?.id : undefined}
+        onValueChange={(next) => {
+          const current = variants[previewIndex];
+          const retained = current ? next.indexOf(current) : -1;
+          setVariants(next);
+          setPreviewIndex(retained >= 0 ? retained : Math.min(previewIndex, Math.max(0, next.length - 1)));
+        }} />
       {kind === 'dialogue' && <DialogueEditor game={game} recordId={edit?.id} value={edit?.kind === 'dialogue' ? edit.lines : undefined} />}
       {detailFields[kind]?.filter(([key]) => key !== 'lines').map(([key, label]) => <JsonField name={key} label={label} key={key}
         value={edit ? edit[key as keyof typeof edit] : undefined} />)}
@@ -100,11 +113,10 @@ export function ContentWorkspace({ game, kind, selected, recordUrl, onSaved, rem
         </Button>
         {creating && <Button type="button" variant="ghost" disabled={saving} onClick={() => {
           if (startCreating) backToCollection();
-          else { setCreating(false); setNotice(undefined); }
+          else { setCreating(false); setNotice(undefined); setVariants(previous?.variants ?? []); setPreviewIndex(0); }
         }}>Cancel</Button>}
       </div>
-    </form>}
-    {!creating && selected && <RecordLinks record={selected} recordUrl={recordUrl} />}
+    </form></div>}
   </div>;
 }
 
@@ -118,17 +130,4 @@ export function JsonField({ name, label, value, onChange }: {
 function parseField(value: FormDataEntryValue | null, label: string): unknown {
   try { return JSON.parse(String(value ?? '[]')); }
   catch { throw new Error(label + ' must be valid JSON.'); }
-}
-
-function RecordLinks({ record, recordUrl }: {
-  record: ContentRecord; recordUrl: (target: RecordLink) => string;
-}) {
-  const media = [...new Set([...record.references.map(({ assetId }) => assetId), ...record.variants.map(({ assetId }) => assetId)])];
-  if (!media.length) return null;
-  return <section className="content-links">
-    <h3>Linked records</h3>
-    <ul>
-      {media.map((assetId) => <li key={'asset:' + assetId}><a className="record-link" href={recordUrl({ kind: 'asset', assetId })}>{assetId}</a></li>)}
-    </ul>
-  </section>;
 }

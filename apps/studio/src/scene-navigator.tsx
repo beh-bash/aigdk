@@ -1,4 +1,4 @@
-import { useEffect, useState, type DragEvent } from 'react';
+import { useEffect, useState, type DragEvent, type ReactNode } from 'react';
 import { Collapsible } from '@base-ui/react/collapsible';
 import type { SceneManifest } from '@aigdk/schemas';
 import { Box, ChevronRight, Copy, Folder, Image, Link2, MousePointer } from './studio-icons.tsx';
@@ -8,16 +8,16 @@ import { Badge, ErrorAlert } from './studio-feedback.tsx';
 import { RecordContextMenu } from './record-context-menu.tsx';
 
 type Scene = SceneManifest[number];
-export type ScenePart = { kind: 'hotspot' | 'entrance' | 'actor' | 'prop'; id: string; label: string }
+type PlacedScenePart = { kind: 'hotspot' | 'entrance' | 'actor' | 'prop'; id: string; label: string };
+export type ScenePart = PlacedScenePart
   | { kind: 'reference'; id: string; index: number; label: string };
 
-function sceneParts(scene: Scene): ScenePart[] {
+function sceneParts(scene: Scene): PlacedScenePart[] {
   return [
     ...scene.hotspots.map(({ id, label }) => ({ kind: 'hotspot' as const, id, label })),
     ...scene.entrances.map(({ id, label }) => ({ kind: 'entrance' as const, id, label })),
     ...(scene.actors ?? []).map(({ id, label }) => ({ kind: 'actor' as const, id, label })),
     ...scene.props.map(({ id, label }) => ({ kind: 'prop' as const, id, label })),
-    ...scene.references.map(({ assetId, role }, index) => ({ kind: 'reference' as const, id: assetId, index, label: role })),
   ];
 }
 
@@ -197,6 +197,31 @@ export function SceneNavigator({ gameId, scenes, selected, selectedVariant, sele
   </nav>;
 }
 
+function SceneItemsGroup({ label, icon: Icon, reveal, searching, initiallyOpen = false, children }: {
+  label: string;
+  icon: typeof Box;
+  reveal: string | undefined;
+  searching: boolean;
+  initiallyOpen?: boolean;
+  children: ReactNode;
+}) {
+  const [open, setOpen] = useState(initiallyOpen || !!reveal);
+  const [previousReveal, setPreviousReveal] = useState(reveal);
+  if (previousReveal !== reveal) {
+    setPreviousReveal(reveal);
+    if (reveal) setOpen(true);
+  }
+  return <li>
+    <Collapsible.Root open={open || searching} onOpenChange={(next) => { if (!searching) setOpen(next); }}>
+      <Collapsible.Trigger render={<Button variant="ghost" size="sm" className="sidebar-row" />}>
+        <ChevronRight className="sidebar-chevron" aria-hidden="true" />
+        <Icon aria-hidden="true" /><span className="sidebar-label">{label}</span>
+      </Collapsible.Trigger>
+      <Collapsible.Panel><ul className="sidebar-branch">{children}</ul></Collapsible.Panel>
+    </Collapsible.Root>
+  </li>;
+}
+
 function SceneRow({ scene, selected, variant, part, inspectScene, draggable, dragging, dropEdge, dropEvents, startDrag, endDrag, choose, choosePart, query, reorder, remove }: {
   scene: Scene;
   selected: boolean;
@@ -227,6 +252,25 @@ function SceneRow({ scene, selected, variant, part, inspectScene, draggable, dra
   const hasChildren = variants.length > 0 || parts.length > 0;
   const expanded = variantsOpen || !!query;
   const matchesScene = !query || matches(query, scene.title, scene.id, scene.group);
+  const looks = [{ id: null, label: variants.length ? 'Default' : 'Scene canvas' }, ...variants]
+    .filter(({ id, label }) => matchesScene || matches(query, id ?? undefined, label))
+    .map(({ id, label }) => {
+      const Icon = id === null ? Image : Copy;
+      const button = <Button variant="ghost" size="sm" className="sidebar-row" title={label} onClick={() => choose(id)}
+          aria-current={selected && !inspectScene && !part && (variant ?? null) === id ? 'true' : undefined}>
+        <Icon aria-hidden="true" /><span className="sidebar-label">{label}</span>
+      </Button>;
+      const record = variants.find((entry) => entry.id === id);
+      return <li key={id ?? 'default'}>
+        {record ? <RecordContextMenu label="Delete variant" remove={() => remove(record)}>{button}</RecordContextMenu> : button}
+      </li>;
+    });
+  const visibleParts = parts.filter(({ id, label }) => matchesScene || matches(query, id, label));
+  const groups = [
+    { label: 'Objects', icon: Box, entries: visibleParts.filter(({ kind }) => kind === 'actor' || kind === 'prop') },
+    { label: 'Interactions', icon: MousePointer, entries: visibleParts.filter(({ kind }) => kind === 'hotspot') },
+    { label: 'Entrances', icon: Link2, entries: visibleParts.filter(({ kind }) => kind === 'entrance') },
+  ];
   const button = <Button variant="ghost" size="sm" className="sidebar-row" title={scene.title}
       onClick={hasChildren ? undefined : () => choose()}
       id={'scene-row-' + scene.id} draggable={draggable} data-scene-drag
@@ -252,28 +296,18 @@ function SceneRow({ scene, selected, variant, part, inspectScene, draggable, dra
     {heading}
     <Collapsible.Panel>
       <ul className="sidebar-branch">
-        {[{ id: null, label: variants.length ? 'Default' : 'Scene canvas' }, ...variants].filter(({ id, label }) =>
-          matchesScene || matches(query, id ?? undefined, label)).map(({ id, label }) => {
-          const Icon = id === null ? Image : Copy;
-          const button = <Button variant="ghost" size="sm" className="sidebar-row" title={label} onClick={() => choose(id)}
-              aria-current={selected && !inspectScene && !part && (variant ?? null) === id ? 'true' : undefined}>
-              <Icon aria-hidden="true" /><span className="sidebar-label">{label}</span>
-            </Button>;
-          const record = variants.find((entry) => entry.id === id);
-          return <li key={id ?? 'default'}>
-            {record ? <RecordContextMenu label="Delete variant" remove={() => remove(record)}>{button}</RecordContextMenu> : button}
-          </li>;
-        })}
-        {parts.filter(({ id, label }) => matchesScene || matches(query, id, label)).map((entry) => {
-          const Icon = entry.kind === 'hotspot' ? MousePointer : entry.kind === 'entrance' || entry.kind === 'reference' ? Link2 : Box;
-          const current = entry.kind === 'reference' ? part?.kind === 'reference' && part.index === entry.index
-            : part?.kind === entry.kind && part.id === entry.id;
-          return <li key={entry.kind + '/' + (entry.kind === 'reference' ? entry.index : entry.id)}>
-            <Button variant="ghost" size="sm" className="sidebar-row" title={entry.kind + ' · ' + entry.label}
-              aria-current={selected && current ? 'true' : undefined} onClick={() => choosePart(entry)}>
-              <Icon aria-hidden="true" /><span className="sidebar-label">{entry.label}</span>
-            </Button>
-          </li>;
+        {looks.length > 0 && (variants.length ? <SceneItemsGroup label="Variations" icon={Copy} searching={!!query}
+          initiallyOpen reveal={selected && !part && !inspectScene ? variant ?? 'default' : undefined}>{looks}</SceneItemsGroup> : looks)}
+        {groups.filter(({ entries }) => entries.length > 0).map(({ label, icon: Icon, entries }) => {
+          const current = selected && entries.find(({ kind, id }) => part?.kind === kind && part.id === id);
+          return <SceneItemsGroup key={label} label={label} icon={Icon} searching={!!query} reveal={current ? current.kind + '/' + current.id : undefined}>
+            {entries.map((entry) => <li key={entry.kind + '/' + entry.id}>
+              <Button variant="ghost" size="sm" className="sidebar-row" title={entry.label}
+                aria-current={current === entry ? 'true' : undefined} onClick={() => choosePart(entry)}>
+                <Icon aria-hidden="true" /><span className="sidebar-label">{entry.label}</span>
+              </Button>
+            </li>)}
+          </SceneItemsGroup>;
         })}
       </ul>
     </Collapsible.Panel>
