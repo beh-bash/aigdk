@@ -6,6 +6,7 @@
 - Run `pnpm typecheck` and `pnpm test`. Smoke-test the production ZIP when build or export behavior changes.
 - Read the [architecture guide](docs/architecture.md) before changing package boundaries. Keep shared runtime rules in Engine, game mechanics in each game, and authoring tools in DevKit or Studio. Ship each game as its own browser build.
 - Follow [DevKit authoring guidance](devkit/authoring/README.md) and preserve approved source assets. Surface reuse opportunities when they would prevent errors, reduce repeated work, or unblock another game.
+- Use the [roadmap](docs/roadmap.md) for agreed milestones and [design direction](docs/design-direction.md) for decisions and candidate ideas. When work changes either, update the relevant doc in the same change. Mark a milestone done after verifying its outcome and record the evidence. Add new ideas to the design direction until they are agreed roadmap work.
 
 ## Studio interface consistency
 

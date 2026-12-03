@@ -39,6 +39,8 @@ To build a playable ZIP of the demo, run `pnpm game:export signal-room`. The ZIP
 
 Studio and Codex edit the same project files. Read the [architecture](docs/architecture.md) for the package boundaries and the [authoring guides](devkit/authoring/README.md) for asset reuse, image prompting, and writing.
 
+See [design direction](docs/design-direction.md) for the kinds of games AIGDK is built for and the [roadmap](docs/roadmap.md) for current milestones.
+
 ## Game commands
 
 Replace `<id>` with a lowercase game ID such as `my-game`. After creating a game, run `pnpm install` to link its dependencies and update the shared lockfile.
