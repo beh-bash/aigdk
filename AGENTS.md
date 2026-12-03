@@ -4,7 +4,7 @@
 
 - Work in the [standalone Studio web app](apps/studio/README.md). Launch Studio in an external browser when requested. Start game previews through Studio’s Playtest control or on explicit request.
 - Use the Studio guides for [shared client state](apps/studio/state-management.md) and [sidebar navigation](apps/studio/README.md#sidebar-navigation). Follow [Contributing](CONTRIBUTING.md) for Git and releases.
-- Keep the maintainer as Git author. Include one `Co-authored-by: Codex <noreply@openai.com>` trailer on commits Codex materially helped create, including prepared squash commits.
+- For changes Codex primarily writes, set the Git author to `Codex <noreply@openai.com>` and use the configured maintainer as committer. Keep the human as author on human-written changes and credit material co-authors once.
 - Use pnpm and workspace imports. Use kebab-case for project files, folders, packages, and content IDs. Keep standard filenames and TypeScript identifier conventions.
 - Run `pnpm typecheck` and `pnpm test`. Smoke-test the production ZIP when build or export behavior changes.
 - Read the [architecture guide](docs/architecture.md) before changing package boundaries. Keep shared runtime rules in Engine, game mechanics in each game, and authoring tools in DevKit or Studio. Ship each game as its own browser build.
