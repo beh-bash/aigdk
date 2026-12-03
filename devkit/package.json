@@ -4,6 +4,7 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./content-diagnostics": "./src/content-diagnostics.ts",
     "./game-dev": "./src/game-dev.ts",
     "./media": "./src/media.ts",
     "./media-plugin": "./src/media-plugin.ts",
@@ -15,6 +16,7 @@
   "dependencies": {
     "@aigdk/schemas": "workspace:*",
     "proper-lockfile": "4.1.2",
+    "saxes": "6.0.0",
     "sharp": "0.35.6",
     "vite": "catalog:",
     "yazl": "3.3.1",

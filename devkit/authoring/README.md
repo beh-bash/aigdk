@@ -1,4 +1,4 @@
-# Authoring with AIGDK
+# Authoring with AI GDK
 
 Use Codex chat to establish creative direction, propose changes, and act on feedback. In Studio, edit a scene's clickable areas by hand and send a selected hotspot to Codex to implement its behavior. Use the same project files for manual edits and agent work. Keep each game playable outside Studio and Codex.
 

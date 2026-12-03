@@ -1,34 +1,34 @@
 import { create } from 'zustand';
 import type { ContentCatalog, ContentRecord, RecordLink, SceneManifest } from '@aigdk/schemas';
+import type { RecordRemoval, RemovalResult } from '@aigdk/devkit/project';
 import type { AssetSelection } from './asset-navigator.tsx';
 import type { StudioWorkspace } from './contracts.ts';
 import type { Creation, UploadResult } from './record-creation.tsx';
-import { worldKind } from './content-kinds.ts';
+import { contentKinds } from './content-kinds.ts';
 
-export const workspaceTabs = ['Project', 'Scenes', 'Flow', 'World', 'Story', 'Assets'] as const;
+const workspaceTabs = ['Project', 'Scenes', 'Flow', 'Content', 'Assets'] as const;
 export const projectSections = {
   summary: 'Summary',
   'visual-direction': 'Visual direction',
   validation: 'Validation',
 } as const;
 export type ProjectSection = keyof typeof projectSections;
-const navigationWidthKey = 'aigdk-studio-navigation-width';
+const toolsWidthKey = 'aigdk-studio-tools-width';
 const recentProjectsKey = 'aigdk-studio-recent-projects';
 export const minNavigationWidth = 176;
 export const maxNavigationWidth = 360;
 export const sidebarOverlayQuery = '(max-width: 1049px)';
-const defaultNavigationWidth = 208;
 
 export function clampNavigationWidth(width: number) {
   return Math.round(Math.min(maxNavigationWidth, Math.max(minNavigationWidth, width)));
 }
 
-function readNavigationWidth() {
+function readToolsWidth() {
   try {
-    const width = Number(localStorage.getItem(navigationWidthKey));
-    return width > 0 && Number.isFinite(width) ? clampNavigationWidth(width) : defaultNavigationWidth;
+    const width = Number(localStorage.getItem(toolsWidthKey));
+    if (width > 0 && Number.isFinite(width)) return width;
   } catch {
-    return defaultNavigationWidth;
+    // Use the responsive default when browser storage is unavailable.
   }
 }
 function readRecentProjects(): string[] {
@@ -43,8 +43,8 @@ function saveRecentProjects(projects: string[]) {
     // Recent projects are still available for this visit.
   }
 }
-export type AssetView = 'image' | 'audio' | 'files';
 type WorkspaceTab = (typeof workspaceTabs)[number];
+type SceneView = Extract<WorkspaceTab, 'Scenes' | 'Flow'>;
 type ToolTab = 'inspector' | 'codex';
 type Reference = { sceneId: string; index: number };
 type Preview = { gameId: string; url: string };
@@ -59,14 +59,15 @@ type StudioState = {
   contentId?: string | undefined;
   contentKind: ContentRecord['kind'];
   assetSelection?: AssetSelection | undefined;
-  assetView: AssetView;
   tab: WorkspaceTab;
+  sceneView: SceneView;
   projectSection: ProjectSection;
   settingsOpen: boolean;
   sidebarsOverlay: boolean;
   toolsOpen: boolean;
   navigationOpen: boolean;
-  navigationWidth: number;
+  navigationWidth: number | undefined;
+  toolsWidth: number | undefined;
   toolTab: ToolTab;
   projectsOpen: boolean;
   recentProjects: string[];
@@ -89,7 +90,6 @@ type StudioActions = {
   showContentKind: (gameId: string, kind: ContentRecord['kind']) => void;
   chooseContent: (gameId: string, record: ContentRecord) => void;
   acceptCatalog: (gameId: string, catalog: ContentCatalog, record: ContentRecord) => void;
-  showAssetView: (gameId: string, view: AssetView) => void;
   chooseScene: (gameId: string, sceneId: string, options?: {
     hotspot?: string | undefined;
     variant?: string | null;
@@ -97,19 +97,27 @@ type StudioActions = {
     reference?: number;
     inspect?: boolean;
   }) => void;
-  showView: (tab: WorkspaceTab) => void;
+  showProject: () => void;
+  showScenes: () => void;
+  showGameContent: () => void;
+  showAssets: () => void;
+  showSceneView: (view: SceneView) => void;
   showProjectSection: (section: ProjectSection, closeNavigation: boolean) => void;
   toggleSettings: () => void;
   showTool: (tool: ToolTab) => void;
+  revealInspector: () => void;
   prepareDrawing: (showTools: boolean) => void;
   setSidebarLayout: (overlay: boolean) => void;
   toggleNavigation: () => void;
   resizeNavigation: (width: number) => void;
+  resizeTools: (width: number) => void;
   toggleTools: () => void;
   setProjectsOpen: (open: boolean) => void;
   setCreation: (kind: Creation['kind'] | undefined) => void;
   completeCreation: (gameId: string, record: Creation, askCodex: boolean) => void;
   draftAuthoring: (gameId: string, kind: Creation['kind'], id: string) => void;
+  draftConnection: (gameId: string, sourceId: string, targetId: string) => void;
+  acceptRemoval: (gameId: string, record: RecordRemoval, result: RemovalResult) => void;
   acceptScenes: (gameId: string, scenes: SceneManifest, clearReference?: boolean) => void;
   acceptAssets: (gameId: string, result: Pick<UploadResult, 'assets' | 'scenes'>) => void;
   startPlaytestRequest: () => void;
@@ -131,8 +139,8 @@ export function recordHref(gameId: string, record: RecordLink): string {
 function authoringDraft(gameId: string, kind: Creation['kind'], id: string) {
   const directory = 'games/' + gameId;
   const text = kind === 'scene'
-    ? `Create the scene artwork for the existing scene "${id}" in ${directory}/content/scenes.json. Follow the game's visual direction. Save the original in assets/masters, register it with automatic delivery, and add the scene reference.`
-    : `Create the media for the existing asset "${id}" in ${directory}/content/assets.json. Follow its description, type, and the game's visual direction. Save the original in assets/masters and attach it to the same record with automatic delivery.`;
+    ? `Create the scene artwork for the existing scene "${id}" in ${directory}/content/scenes.json. Follow the game's visual direction. Save the original in assets/masters/images, register it with automatic delivery, and add the scene reference.`
+    : `Create the media for the existing asset "${id}" in ${directory}/content/assets.json. Follow its description, type, and the game's visual direction. Save the original in the matching assets/masters subfolder and attach it to the same record with automatic delivery.`;
   return { chatDraft: { text }, toolTab: 'codex', toolsOpen: true } as const;
 }
 
@@ -141,6 +149,7 @@ const assetId = initialQuery.get('asset');
 const sceneId = initialQuery.get('scene');
 const hotspotId = initialQuery.get('hotspot');
 const contentId = initialQuery.get('record') ?? undefined;
+const collection = contentKinds.find((kind) => kind === initialQuery.get('collection'));
 
 export const useStudio = create<StudioState & { actions: StudioActions }>()((set, get) => {
   const startsWithOverlays = window.matchMedia(sidebarOverlayQuery).matches;
@@ -154,11 +163,11 @@ export const useStudio = create<StudioState & { actions: StudioActions }>()((set
     const url = new URL(window.location.href);
     if (id) url.searchParams.set('game', id);
     else url.searchParams.delete('game');
-    for (const key of ['asset', 'file', 'scene', 'hotspot', 'variant', 'record']) url.searchParams.delete(key);
+    for (const key of ['asset', 'file', 'scene', 'hotspot', 'variant', 'record', 'collection']) url.searchParams.delete(key);
     window.history.replaceState(null, '', url);
     return {
-      requested: id, target: null, variantId: undefined, assetSelection: undefined, assetView: 'image' as const,
-      contentId: undefined, contentKind: get().tab === 'Story' ? 'dialogue' as const : 'location' as const,
+      requested: id, target: null, variantId: undefined, assetSelection: undefined,
+      contentId: undefined, contentKind: 'location' as const,
       chatDraft: undefined, reference: undefined, creation: undefined, projectSection: 'summary' as const, settingsOpen: false, error: '',
     };
   }
@@ -171,16 +180,17 @@ export const useStudio = create<StudioState & { actions: StudioActions }>()((set
     variantId: !assetId && sceneId ? initialQuery.get('variant') ?? undefined : undefined,
     assetSelection: assetId ? { id: assetId, path: initialQuery.get('file') ?? undefined } : undefined,
     contentId,
-    contentKind: 'location',
-    assetView: initialQuery.has('file') ? 'files' : 'image',
-    tab: assetId ? 'Assets' : contentId ? 'World' : 'Scenes',
+    contentKind: collection ?? 'location',
+    tab: assetId ? 'Assets' : contentId || collection ? 'Content' : 'Scenes',
+    sceneView: 'Scenes',
     projectSection: 'summary',
     settingsOpen: false,
     toolTab: 'inspector',
     sidebarsOverlay: startsWithOverlays,
     toolsOpen: !startsWithOverlays,
     navigationOpen: !startsWithOverlays,
-    navigationWidth: readNavigationWidth(),
+    navigationWidth: undefined,
+    toolsWidth: readToolsWidth(),
     projectsOpen: false,
     recentProjects: readRecentProjects(),
     error: '',
@@ -191,14 +201,13 @@ export const useStudio = create<StudioState & { actions: StudioActions }>()((set
       receiveWorkspace(requested, revision, snapshot) {
         const current = get();
         if (current.requested !== requested || current.refresh !== revision) return;
-        const linked = !current.snapshot && snapshot.selected?.assets?.find(({ id }) => id === current.assetSelection?.id);
         const record = !current.snapshot && snapshot.selected?.catalog?.find(({ id }) => id === current.contentId);
         const selectedId = snapshot.selected?.id;
         const recentProjects = selectedId && selectedId !== current.recentProjects[0]
           ? [selectedId, ...current.recentProjects.filter((id) => id !== selectedId)].slice(0, 5) : current.recentProjects;
         if (recentProjects !== current.recentProjects) saveRecentProjects(recentProjects);
-        set({ snapshot, error: '', recentProjects, ...(linked && current.assetView !== 'files' && { assetView: linked.kind }),
-          ...(record && { tab: worldKind(record.kind) ? 'World' : 'Story', contentKind: record.kind }) });
+        set({ snapshot, error: '', recentProjects,
+          ...(record && { tab: 'Content', contentKind: record.kind }) });
       },
       failWorkspace(requested, revision, error) {
         const current = get();
@@ -230,33 +239,20 @@ export const useStudio = create<StudioState & { actions: StudioActions }>()((set
       },
       showContentKind(gameId, kind) {
         if (!acceptsGame(gameId)) return;
-        window.history.replaceState(null, '', '?' + new URLSearchParams({ game: gameId }));
-        set({ contentId: undefined, contentKind: kind });
+        window.history.replaceState(null, '', '?' + new URLSearchParams({ game: gameId, collection: kind }));
+        set({ contentId: undefined, contentKind: kind, tab: 'Content' });
       },
       chooseContent(gameId, record) {
         if (!acceptsGame(gameId)) return;
         window.history.replaceState(null, '', recordHref(gameId, { kind: 'content', contentId: record.id }));
-        set({ contentId: record.id, contentKind: record.kind, tab: worldKind(record.kind) ? 'World' : 'Story' });
+        set({ contentId: record.id, contentKind: record.kind, tab: 'Content' });
       },
       acceptCatalog(gameId, catalog, record) {
         const { snapshot, refresh } = get();
         if (!acceptsGame(gameId) || !snapshot?.selected) return;
         window.history.replaceState(null, '', recordHref(gameId, { kind: 'content', contentId: record.id }));
         set({ snapshot: { ...snapshot, selected: { ...snapshot.selected, catalog } }, refresh: refresh + 1,
-          contentId: record.id, contentKind: record.kind, tab: worldKind(record.kind) ? 'World' : 'Story' });
-      },
-      showAssetView(gameId, assetView) {
-        if (!acceptsGame(gameId)) return;
-        const { snapshot, assetSelection } = get();
-        const assets = snapshot?.selected?.assets;
-        const selected = assets?.find(({ id }) => id === assetSelection?.id);
-        if (assetView === 'files' || (selected?.kind === assetView && !assetSelection?.path)) {
-          set({ assetView });
-          return;
-        }
-        const next = selected?.kind === assetView ? selected : assets?.find(({ kind }) => kind === assetView);
-        window.history.replaceState(null, '', next ? recordHref(gameId, { kind: 'asset', assetId: next.id }) : '?' + new URLSearchParams({ game: gameId }));
-        set({ assetView, assetSelection: next ? { id: next.id } : undefined });
+          contentId: record.id, contentKind: record.kind, tab: 'Content' });
       },
       chooseScene(gameId, sceneId, { hotspot, variant, openCanvas, reference, inspect } = {}) {
         if (!acceptsGame(gameId)) return;
@@ -271,21 +267,56 @@ export const useStudio = create<StudioState & { actions: StudioActions }>()((set
           target,
           variantId,
           reference: reference === undefined ? undefined : { sceneId, index: reference },
-          ...(openCanvas && { tab: 'Scenes' }),
-          ...(inspect && { toolTab: 'inspector', toolsOpen: true }),
+          tab: openCanvas ? 'Scenes' : current.sceneView,
+          ...(openCanvas && { sceneView: 'Scenes' }),
+          ...(inspect && current.toolTab === 'inspector' && { toolsOpen: true }),
         });
       },
-      showView: (tab) => set(({ contentKind }) => ({
-        tab, settingsOpen: false,
-        ...(tab === 'World' && !worldKind(contentKind) && { contentKind: 'location', contentId: undefined }),
-        ...(tab === 'Story' && worldKind(contentKind) && { contentKind: 'dialogue', contentId: undefined }),
-      })),
+      showProject: () => set({ tab: 'Project', settingsOpen: false }),
+      showScenes() {
+        const { snapshot, target, reference, sceneView, actions } = get();
+        const game = snapshot?.selected;
+        const scene = game?.scenes?.find(({ id }) => id === target?.sceneId) ?? game?.scenes?.[0];
+        if (game && scene) actions.chooseScene(game.id, scene.id, {
+          hotspot: target?.kind === 'hotspot' && target.sceneId === scene.id ? target.hotspotId : undefined,
+          ...(reference?.sceneId === scene.id && { reference: reference.index }),
+        });
+        set({ tab: sceneView, settingsOpen: false });
+      },
+      showGameContent() {
+        const { snapshot, contentId, contentKind, actions } = get();
+        const game = snapshot?.selected;
+        if (game) {
+          const record = game.catalog?.find(({ id }) => id === contentId);
+          if (record) actions.chooseContent(game.id, record);
+          else actions.showContentKind(game.id, contentKind);
+        }
+        set({ tab: 'Content', settingsOpen: false });
+      },
+      showAssets() {
+        const { snapshot, assetSelection, actions } = get();
+        const game = snapshot?.selected;
+        if (game?.assets?.some(({ id }) => id === assetSelection?.id) && assetSelection) {
+          actions.chooseAsset(game.id, assetSelection);
+        } else if (game?.assets?.[0]) {
+          actions.chooseAsset(game.id, { id: game.assets[0].id });
+        } else if (game) {
+          window.history.replaceState(null, '', '?' + new URLSearchParams({ game: game.id }));
+        }
+        set({ tab: 'Assets', settingsOpen: false });
+      },
+      showSceneView: (sceneView) => set({ tab: sceneView, sceneView, settingsOpen: false }),
       showProjectSection: (projectSection, closeNavigation) => set({
         projectSection, ...(closeNavigation && { navigationOpen: false }),
       }),
       toggleSettings: () => set(({ settingsOpen }) => ({ settingsOpen: !settingsOpen })),
       showTool: (toolTab) => set({ toolTab, toolsOpen: true }),
-      prepareDrawing: (toolsOpen) => set({ tab: 'Scenes', toolTab: 'inspector', toolsOpen }),
+      revealInspector: () => {
+        if (get().toolTab === 'inspector') set({ toolsOpen: true });
+      },
+      prepareDrawing: (toolsOpen) => set(({ toolTab }) => ({
+        tab: 'Scenes', sceneView: 'Scenes', ...(toolTab === 'inspector' && { toolsOpen }),
+      })),
       setSidebarLayout(sidebarsOverlay) {
         const { sidebarsOverlay: current, navigationOpen, toolsOpen } = get();
         if (sidebarsOverlay === current) return;
@@ -293,10 +324,10 @@ export const useStudio = create<StudioState & { actions: StudioActions }>()((set
         set({ sidebarsOverlay, ...(sidebarsOverlay ? { navigationOpen: false, toolsOpen: false } : dockedSidebars) });
       },
       toggleNavigation: () => set(({ navigationOpen }) => ({ navigationOpen: !navigationOpen })),
-      resizeNavigation(width) {
-        const navigationWidth = clampNavigationWidth(width);
-        set({ navigationWidth });
-        try { localStorage.setItem(navigationWidthKey, String(navigationWidth)); } catch {
+      resizeNavigation: (width) => set({ navigationWidth: clampNavigationWidth(width) }),
+      resizeTools(width) {
+        set({ toolsWidth: width });
+        try { localStorage.setItem(toolsWidthKey, String(width)); } catch {
           // The width stays available while Studio is open.
         }
       },
@@ -316,15 +347,39 @@ export const useStudio = create<StudioState & { actions: StudioActions }>()((set
           refresh: refresh + 1,
           creation: undefined,
           ...(scene
-            ? { target: scene, variantId: undefined, reference: undefined, tab: 'Scenes', toolTab: 'inspector', toolsOpen: true }
-            : { assetSelection: { id: record.id }, assetView: record.kind === 'asset'
-              ? record.assets.find(({ id }) => id === record.id)?.kind ?? 'image' : 'image', tab: 'Assets' }),
+            ? { target: scene, variantId: undefined, reference: undefined, tab: 'Scenes', sceneView: 'Scenes',
+              ...(get().toolTab === 'inspector' && { toolsOpen: true }) }
+            : { assetSelection: { id: record.id }, tab: 'Assets' }),
           ...(askCodex && authoringDraft(gameId, record.kind, record.id)),
         });
       },
       draftAuthoring(gameId, kind, id) {
         if (!acceptsGame(gameId)) return;
         set(authoringDraft(gameId, kind, id));
+      },
+      draftConnection(gameId, sourceId, targetId) {
+        if (!acceptsGame(gameId)) return;
+        const text = `Help connect scene "${sourceId}" to "${targetId}" in games/${gameId}. Review the existing hotspots, interactions, and game rules. Confirm with me what should trigger the transition before editing it.`;
+        set({ chatDraft: { text }, toolTab: 'codex', toolsOpen: true });
+      },
+      acceptRemoval(gameId, removal, result) {
+        const { snapshot, refresh, target, variantId, assetSelection, contentId } = get();
+        if (!acceptsGame(gameId) || !snapshot?.selected) return;
+        set({ snapshot: { ...snapshot, selected: { ...snapshot.selected, ...result } }, refresh: refresh + 1 });
+        if (removal.kind === 'scene' && target?.sceneId === removal.id) {
+          set({ target: null, variantId: undefined, reference: undefined });
+        } else if (removal.kind === 'hotspot' && target?.kind === 'hotspot' && target.sceneId === removal.sceneId && target.hotspotId === removal.id) {
+          get().actions.chooseScene(gameId, removal.sceneId);
+          return;
+        } else if (removal.kind === 'variant' && target?.sceneId === removal.sceneId && variantId === removal.id) {
+          get().actions.chooseScene(gameId, removal.sceneId, { variant: null });
+          return;
+        } else if (removal.kind === 'asset' && assetSelection?.id === removal.id) {
+          set({ assetSelection: undefined });
+        } else if (removal.kind === 'content' && contentId === removal.id) {
+          set({ contentId: undefined });
+        } else return;
+        window.history.replaceState(null, '', '?' + new URLSearchParams({ game: gameId }));
       },
       acceptScenes(gameId, scenes, clearReference = false) {
         const { snapshot, refresh } = get();

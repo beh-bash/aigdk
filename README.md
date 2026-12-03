@@ -1,67 +1,59 @@
-# AIGDK
+# AI GDK
 
-**AIGDK (AI Game Development Kit)** is an open-source toolkit for building cinematic 2D adventures that run in the browser. Use Studio to draw clickable areas and connect scenes, use Codex to help author game content, and export a standalone web build.
+**AI GDK (AI Game Development Kit)** is an open-source toolkit for story-driven, point-and-click games that run in a browser. Build a game from illustrated scenes, close-ups, and conversations. A locked door might open with a key or after you persuade someone to let you in. Both routes can lead to the same room, and what you did to get there can change what happens inside.
 
-The repository includes **Signal Room**, a short point-and-click puzzle that demonstrates scene variants, interactive hotspots, inventory, and linked scenes.
+Developed by Behdad Bashiripour with OpenAI Codex from the project's first commit.
 
-![AIGDK Studio showing the Signal Room drawer scene, clickable hotspots, and the scene Inspector](docs/studio-preview.jpg)
+## Start a game
 
-## Play Signal Room
-
-You’re in a coastal relay station. Explore the room, find the key, and unlock the exit. Download `signal-room.zip` from the [GitHub releases page](https://github.com/beh-bash/aigdk/releases), then extract it. If you have Python 3, run `python -m http.server 8000 --bind 127.0.0.1` from the extracted folder and open `http://127.0.0.1:8000` in your browser. To see how the puzzle is built, open the project in Studio below.
-
-## Run Studio from source
-
-Install [Node.js](https://nodejs.org/en/download) 24 or newer, [pnpm](https://pnpm.io/installation) 12.18.0, and [Git LFS](https://git-lfs.com/). pnpm is the supported package manager for the workspace and is used by GitHub Actions.
+Install [Node.js](https://nodejs.org/en/download) 24 or newer and [pnpm](https://pnpm.io/installation) 12.18.0.
 
 ```sh
 git clone https://github.com/beh-bash/aigdk.git
 cd aigdk
-git lfs install --local
-git lfs pull
 pnpm install --frozen-lockfile
+pnpm game:create my-game --title "My Game"
+pnpm install
 pnpm studio
 ```
 
-Open the URL printed by Studio and choose **Signal Room** from **Projects**. In **Scenes**, select a hotspot on the canvas and inspect its interaction. Open **Flow** to see how the scenes connect, or click **Playtest** to run the game in a new tab.
+Open the URL Studio prints and switch to **My Game** from **Project**. Add a scene, attach an image, and draw a clickable area in **Canvas**. Open **Flow** to see how scenes connect. **Playtest** opens the game in a new tab. A newly created game shows a starter screen until its game code reads and displays the authored scenes. [Game content guide](devkit/authoring/game-content.md)
 
-The editor, playtest, and export work without a Codex account. Studio’s optional chat requires a locally installed, signed-in Codex CLI. This is an early preview, so project formats and engine interfaces may change. [Studio guide](apps/studio/README.md)
+Use [Git LFS](https://git-lfs.com/) when tracking the game's source artwork and audio.
 
-To run the exact source for a release, add `--branch v0.1.0` to the clone command, replacing `v0.1.0` with the release tag you want.
+The editor, playtest, and export run without a Codex account. To use the optional Codex panel, install and sign in to the Codex CLI. [Studio guide](apps/studio/README.md)
 
-To build a playable ZIP of the demo, run `pnpm game:export signal-room`. The ZIP goes to `exports/signal-room.zip`.
+## How a game is put together
 
-## How it fits together
+- A **scene** is a playable viewpoint. It can be a room, a close-up, or another angle on the same place. A **variant** shows a different state of that view, such as a room after the lights go out.
+- A **scene interaction** is a trigger placed in a scene. A clickable light switch can call an **interactable**, which holds reusable rules for what happens. Puzzles can use several steps and share rules across scenes.
+- A **story beat** applies a named set of effects, such as changing the room variant and playing a sound. An **encounter** has participants and possible outcomes. The game supplies the rules for resolving a negotiation, chase, or fight.
 
-- **Studio** is the visual editor for game records, scene geometry, scene flow, and playtest.
-- **DevKit** owns game scaffolding, validation, asset preparation, export, and shared authoring guidance.
-- **Engine packages** provide the reusable runtime and content contracts. Each game owns its content, presentation, and game-specific mechanics.
+**Studio** edits scenes, game content, and assets. **DevKit** creates projects, validates content, prepares media, and exports browser builds. The **engine** handles shared rules such as scene travel, inventory, dialogue, and the effects of player choices. Each game supplies its own presentation and any mechanics it needs beyond those rules. [Architecture](docs/architecture.md) · [Authoring guide](devkit/authoring/README.md)
 
-Studio and Codex edit the same project files. Read the [architecture](docs/architecture.md) for the package boundaries and the [authoring guides](devkit/authoring/README.md) for asset reuse, image prompting, and writing.
+## Build and export
 
-## Game commands
-
-Replace `<id>` with a lowercase game ID such as `my-game`. After creating a game, run `pnpm install` to link its dependencies and update the shared lockfile.
-
-Keep private games in a separate private checkout. Studio currently discovers games under the current checkout’s `games/` directory. Use a private copy of the AIGDK workspace to develop those games with Studio.
+Run `pnpm game:export my-game` to create `exports/my-game.zip`. Extract the ZIP and serve the folder over HTTP to test it. For example, run `python -m http.server 8000 --bind 127.0.0.1` from the extracted folder and open `http://127.0.0.1:8000`.
 
 | Command | What it does |
 | --- | --- |
-| `pnpm game:create <id> --title "My Game"` | Creates an empty SPA and saves its editable visual direction. Use `--look <id>` for a saved look or `--look-file <file>` for a custom one. |
-| `pnpm look:list` | Lists the visual looks available for new games. |
-| `pnpm --silent scene:brief <id> <scene-id>` | Reads a scene's entrances, props, hotspots, visual direction, and linked asset records for authoring. |
-| `pnpm game:dev <id> [--port <port>]` | Starts or reuses the game's loopback dev server. New games get an available port from 5180 by default. An explicit port applies on startup and fails if busy. |
-| `pnpm game:validate <id>` | Checks game metadata, asset records, and referenced files. |
-| `pnpm game:test <id>` | Validates the game, then runs its Vitest suite. |
-| `pnpm game:build <id>` | Validates and type-checks the game, then builds to `games/<id>/dist/`. |
-| `pnpm game:export <id>` | Builds from fresh inputs and writes `exports/<id>.zip` with `index.html` at the archive root. |
+| `pnpm game:create <id> --title "My Game"` | Creates a blank game with editable visual direction. |
+| `pnpm look:list` | Lists the visual direction templates. Use `--look <id>` when creating a game to start from one. |
+| `pnpm --silent scene:brief <id> <scene-id>` | Prints the scene's interactions, props, visual direction, and linked assets. |
+| `pnpm game:dev <id>` | Starts the local game server. Use `--port <port>` to request a specific port. |
+| `pnpm game:validate <id>` | Checks game data, asset records, and referenced files. |
+| `pnpm game:test <id>` | Validates the game and runs its tests. |
+| `pnpm game:build <id>` | Builds the game to `games/<id>/dist/`. |
+| `pnpm game:export <id>` | Makes a fresh ZIP with `index.html` at its root. |
 
-To try the built game, run `pnpm --filter @aigdk-game/<id> preview`. To verify a ZIP, extract it, serve the extracted directory over HTTP, and open it in a browser. Use the HTML5 option when uploading to itch.io. [itch.io HTML5 publishing guide](https://itch.io/docs/creators/html5)
+Studio finds games in the checkout's `games/` directory. Develop private games in a private checkout of the toolkit.
 
-## Contributing
+## Project status
 
-Run `pnpm typecheck` and `pnpm test` before opening a pull request. See [Contributing](CONTRIBUTING.md) for how this project uses commits, pull requests, and releases.
+AI GDK is in development. Project formats and engine interfaces may change. The [design direction](docs/design-direction.md) explains what kind of game we're building toward. The [roadmap](docs/roadmap.md) tracks what the first playable game needs to prove.
+
+Run `pnpm typecheck` and `pnpm test` before opening a pull request. See [Contributing](CONTRIBUTING.md) for the Git workflow.
 
 ## License
 
-AIGDK and the example game code use the [MIT license](LICENSE). The Signal Room artwork and audio are available under the [demo media terms](games/signal-room/media-license.md).
+AI GDK is available under the [MIT license](LICENSE).

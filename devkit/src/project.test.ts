@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, expect, test } from 'vitest';
 import sharp from 'sharp';
 import { deliveryFile } from './media.ts';
-import { addScene, archiveGame, attachAssetFile, createGame, inspectGame, listGames, readGameVisualDirection, readProjectVisualDirection, saveGameVisualDirection, saveHotspot, saveSceneDetails, sceneBrief, validateGame } from './project.ts';
+import { addScene, archiveGame, attachAssetFile, createGame, inspectGame, listGames, organizeScene, organizeSceneGroup, readGameVisualDirection, readProjectVisualDirection, removeGameRecord, saveGameVisualDirection, saveHotspot, saveSceneDetails, sceneBrief, validateGame } from './project.ts';
 import { getVisualLook } from './visual-look.ts';
 
 let repository: string;
@@ -45,6 +45,37 @@ test('moves a project to workspace trash and preserves the files for recovery', 
   await expect(validateGame(repository, id)).resolves.toMatchObject({ title: 'Archive Fixture' });
 });
 
+test('places root scenes at either end of the explorer order', async () => {
+  await createGame(repository, id, 'Explorer Fixture');
+  for (const sceneId of ['first', 'second', 'third']) {
+    await addScene(repository, id, { id: sceneId, title: sceneId, summary: 'A room.', group: 'Rooms',
+      entrances: [], props: [], references: [], hotspots: [] });
+  }
+  const top = await organizeScene(repository, id, 'second', 'Rooms', undefined, { edge: 'before' });
+  expect(top?.map(({ id, group }) => [id, group])).toEqual([
+    ['second', undefined], ['first', 'Rooms'], ['third', 'Rooms'],
+  ]);
+  const bottom = await organizeScene(repository, id, 'second', undefined, undefined, { edge: 'after' });
+  expect(bottom?.map(({ id, group }) => [id, group])).toEqual([
+    ['first', 'Rooms'], ['third', 'Rooms'], ['second', undefined],
+  ]);
+});
+
+test('reorders whole scene folders alongside root entries', async () => {
+  await createGame(repository, id, 'Explorer Fixture');
+  for (const [sceneId, group] of [['first', 'Rooms'], ['root'], ['second', 'Rooms'], ['outside', 'Exterior']] as const) {
+    await addScene(repository, id, { id: sceneId, title: sceneId, summary: 'A room.', ...(group && { group }),
+      entrances: [], props: [], references: [], hotspots: [] });
+  }
+  const moved = await organizeSceneGroup(repository, id, 'first', 'Rooms', { anchorId: 'outside', edge: 'after' });
+  expect(moved?.map(({ id, group }) => [id, group])).toEqual([
+    ['root', undefined], ['outside', 'Exterior'], ['first', 'Rooms'], ['second', 'Rooms'],
+  ]);
+  const front = await organizeSceneGroup(repository, id, 'first', 'Rooms', { edge: 'before' });
+  expect(front?.map(({ id }) => id)).toEqual(['first', 'second', 'root', 'outside']);
+  await expect(organizeSceneGroup(repository, id, 'first', 'Rooms', { anchorId: 'second', edge: 'after' })).resolves.toBeNull();
+});
+
 test('creates visual direction for older projects and preserves newer edits on disk', async () => {
   const project = await createGame(repository, id, 'Look Fixture');
   await rm(join(project, 'design', 'visual-direction.json'));
@@ -69,7 +100,7 @@ test('keeps one source record and caches lossless browser media at its original 
     sceneId: 'room', kind: 'image', extension: 'png', data: png,
   });
   expect(assets).toEqual([asset]);
-  expect(asset).toMatchObject({ id: 'room-plate', delivery: 'auto', sourceFiles: ['assets/masters/room-plate.png'] });
+  expect(asset).toMatchObject({ id: 'room-plate', delivery: 'auto', sourceFiles: ['assets/masters/images/room-plate.png'] });
   expect(asset.runtime).toBeUndefined();
   expect(scenes?.[0]?.references[0]?.assetId).toBe(asset.id);
   const master = join(directory, ...asset.sourceFiles[0]!.split('/'));
@@ -94,6 +125,30 @@ test('rejects a missing game, unsafe ID, or mismatched metadata', async () => {
     schemaVersion: 1, id: 'different-id', title: 'Empty Fixture',
   }));
   await expect(validateGame(repository, id)).rejects.toThrow('must match directory');
+});
+
+test('registers a static SVG with its original bytes and credits', async () => {
+  const directory = await createGame(repository, id, 'Icon Fixture');
+  const newAsset = { id: 'icon-key', title: 'Key', purpose: 'icon' as const,
+    provenance: { source: 'Example artist', rights: 'Example license' } };
+  const data = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/></svg>');
+  const options = { newAsset, data, kind: 'image' as const, extension: 'svg' };
+  const { asset } = await attachAssetFile(repository, id, options);
+  expect(asset).toMatchObject({ ...newAsset, sourceFiles: ['assets/masters/icons/icon-key.svg'] });
+  const master = join(directory, 'assets/masters/icons/icon-key.svg');
+  expect(await readFile(master)).toEqual(data);
+  await expect(deliveryFile(directory, asset)).resolves.toBe(master);
+  await expect(attachAssetFile(repository, id, options)).rejects.toThrow('already in use');
+  await expect(attachAssetFile(repository, id, { ...options, newAsset: { ...newAsset, id: 'icon-invalid' },
+    data: Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"></svg>') })).rejects.toThrow('viewBox');
+  await expect(readFile(join(directory, 'assets/masters/icons/icon-invalid.svg'))).rejects.toMatchObject({ code: 'ENOENT' });
+  const illustration = await attachAssetFile(repository, id, { ...options,
+    newAsset: { id: 'vector-cover', title: 'Vector cover', provenance: newAsset.provenance } });
+  expect(illustration.asset.purpose).toBeUndefined();
+  expect(illustration.asset.sourceFiles).toEqual(['assets/masters/images/vector-cover.svg']);
+  const audio = await attachAssetFile(repository, id, { kind: 'audio', extension: 'wav', data: Buffer.from('audio bytes'),
+    newAsset: { id: 'room-tone', title: 'Room tone', provenance: newAsset.provenance } });
+  expect(audio.asset.sourceFiles).toEqual(['assets/masters/audio/room-tone.wav']);
 });
 
 test('checks asset references and detects an unretrieved LFS object', async () => {
@@ -164,4 +219,21 @@ test('saves normalized hotspots and rejects a stale edit without overwriting the
   ]);
   await expect(saveSceneDetails(repository, id, 'room', previousDetails, previousDetails)).resolves.toBeNull();
   await expect(validateGame(repository, id)).resolves.toMatchObject({ id });
+});
+
+test('protects linked scenes and removes a hotspot route without deleting the hotspot or its other effects', async () => {
+  const project = await createGame(repository, id, 'Route Fixture');
+  const file = join(project, 'content/scenes.json');
+  const room = { id: 'room', title: 'Room', summary: 'Start here.', entrances: [], props: [], references: [], hotspots: [
+    { id: 'door', label: 'Door', destinationSceneId: 'landing', bounds: { x: .1, y: .1, width: .2, height: .2 },
+      interaction: { type: 'effects', effects: [{ type: 'set-flag', id: 'door-used', value: true }, { type: 'go-to-scene', sceneId: 'landing' }] } },
+  ] };
+  await writeFile(file, JSON.stringify([room, { ...room, id: 'landing', title: 'Landing', hotspots: [] }]));
+
+  await expect(removeGameRecord(repository, id, { kind: 'scene', id: 'landing' })).rejects.toThrow('Scene "landing" does not exist');
+  const removed = await removeGameRecord(repository, id, { kind: 'route', id: 'door', sceneId: 'room', routeKind: 'hotspot', targetId: 'landing' });
+  const hotspot = removed?.scenes?.[0]?.hotspots[0];
+  expect(hotspot?.destinationSceneId).toBeUndefined();
+  expect(hotspot?.interaction).toEqual({ type: 'effects', effects: [{ type: 'set-flag', id: 'door-used', value: true }] });
+  await expect(removeGameRecord(repository, id, { kind: 'scene', id: 'landing' })).resolves.toMatchObject({ scenes: [{ id: 'room' }] });
 });

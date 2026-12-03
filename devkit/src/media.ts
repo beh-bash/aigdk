@@ -6,6 +6,7 @@ import { promisify } from 'node:util';
 import type { AssetManifest } from '@aigdk/schemas';
 import sharp from 'sharp';
 import { resolveAssetFile } from './project.ts';
+import { validateIconSvg } from './icon-svg.ts';
 
 type Asset = AssetManifest[number];
 const run = promisify(execFile);
@@ -19,13 +20,12 @@ async function encodeAudio(source: string, output: string) {
 }
 
 export async function deliveryFile(directory: string, asset: Asset): Promise<string | undefined> {
-  if (!asset.delivery) return asset.runtime ? resolveAssetFile(directory, asset.runtime) : undefined;
-  const master = asset.sourceFiles[0];
+  const master = asset.delivery ? asset.sourceFiles[0] : asset.runtime;
   if (!master) return undefined;
   const source = await resolveAssetFile(directory, master);
-  if (asset.delivery === 'original') return source;
-
   const extension = extname(master);
+  if (extension === '.svg') validateIconSvg(await readFile(source));
+  if (!asset.delivery || asset.delivery === 'original') return source;
   const image = asset.kind === 'image' && ['.png', '.jpg', '.jpeg'].includes(extension);
   const largeWave = asset.kind === 'audio' && extension === '.wav' && (await lstat(source)).size > 128 * 1024;
   if (!image && !largeWave) return source;

@@ -46,6 +46,14 @@ export interface ChatReferenceOption {
   reference: ChatReference;
 }
 
+export interface NumberedScenePoint {
+  sceneId: string;
+  variantId?: string;
+  x: number;
+  y: number;
+  number: number;
+}
+
 export interface ChatAttachmentContext {
   kind: ChatReferenceKind;
   id: string;
@@ -88,3 +96,19 @@ export type ChatEvent =
   | { type: 'activity'; text: string }
   | { type: 'done' }
   | { type: 'error'; text: string; code?: 'thread-busy' };
+export type CatalogIcon = {
+  pack: string;
+  name: string;
+  title: string;
+  library: string;
+  source: string;
+  license: string;
+  licenseUrl: string;
+  needsCredit: boolean;
+};
+
+export type IconCatalogPage = {
+  packs: { id: string; name: string }[];
+  icons: CatalogIcon[];
+  hasMore: boolean;
+};

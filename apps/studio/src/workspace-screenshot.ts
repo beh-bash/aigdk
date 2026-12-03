@@ -28,15 +28,12 @@ export async function captureWorkspace(element: HTMLElement, signal: AbortSignal
       cropTo?(target: object): Promise<void>;
     }) | undefined;
     if (!track?.cropTo || track.getSettings().displaySurface !== 'browser') {
-      throw new Error('Select the current Studio tab to capture its workspace.');
+      throw new Error('Select the current Studio tab to capture it.');
     }
-    // Region Capture includes anything painted over the target rectangle.
-    element.setAttribute('data-capturing-workspace', '');
     const frameSignal = AbortSignal.any([signal, AbortSignal.timeout(8000)]);
-    await waitForWorkspacePaint(frameSignal);
     const target = await CropTarget.fromElement(element);
     try { await track.cropTo(target); }
-    catch { throw new Error('Select the current Studio tab to capture its workspace.'); }
+    catch { throw new Error('Select the current Studio tab to capture it.'); }
 
     signal.throwIfAborted();
     video.muted = true;
@@ -62,27 +59,9 @@ export async function captureWorkspace(element: HTMLElement, signal: AbortSignal
     signal.throwIfAborted();
     return await encodeScreenshot(video, video.videoWidth, video.videoHeight);
   } finally {
-    element.removeAttribute('data-capturing-workspace');
     stream.getTracks().forEach((track) => track.stop());
     video.srcObject = null;
   }
-}
-
-function waitForWorkspacePaint(signal: AbortSignal): Promise<void> {
-  signal.throwIfAborted();
-  return new Promise((resolve, reject) => {
-    let frame = requestAnimationFrame(() => {
-      frame = requestAnimationFrame(() => {
-        signal.removeEventListener('abort', cancel);
-        resolve();
-      });
-    });
-    function cancel() {
-      cancelAnimationFrame(frame);
-      reject(signal.reason);
-    }
-    signal.addEventListener('abort', cancel, { once: true });
-  });
 }
 
 async function encodeScreenshot(source: CanvasImageSource, width: number, height: number): Promise<Blob> {

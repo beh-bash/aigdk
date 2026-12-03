@@ -8,6 +8,7 @@ import type { ZodType } from 'zod';
 import { getVisualLook, visualDirection } from './visual-look.ts';
 import type { VisualDirection } from './visual-look.ts';
 import { contentDiagnostics } from './content-diagnostics.ts';
+import { validateIconSvg } from './icon-svg.ts';
 
 const template = fileURLToPath(new URL('../templates/game/', import.meta.url));
 const visualDirectionPath = 'design/visual-direction.json';
@@ -227,16 +228,21 @@ async function editableAssets(directory: string) {
 export async function attachAssetFile(repository: string, game: string, options: {
   assetId?: string;
   sceneId?: string;
+  newAsset?: Pick<Asset, 'id' | 'title' | 'provenance' | 'purpose'>;
   kind: Asset['kind'];
   extension: string;
   data: Uint8Array;
 }): Promise<{ assets: AssetManifest; asset: Asset; scenes?: SceneManifest }> {
   const directory = await existingGameDirectory(repository, game);
   const { file, original, assets } = await editableAssets(directory);
-  const { sceneId, assetId, kind, extension, data } = options;
+  const { sceneId, assetId, newAsset, kind, extension, data } = options;
   if (!/^[a-z0-9]{1,5}$/.test(extension) || !data.byteLength) throw new Error('Choose a supported, non-empty media file.');
+  if (extension === 'svg') validateIconSvg(data);
   let asset: Asset;
-  if (sceneId) {
+  if (newAsset) {
+    if (assets.some(({ id }) => id === newAsset.id)) throw new Error('The asset ID is already in use.');
+    asset = { ...newAsset, id: gameId.parse(newAsset.id), kind, sourceFiles: [] };
+  } else if (sceneId) {
     const scene = (await readScenes(directory)).find(({ id }) => id === sceneId);
     if (!scene || kind !== 'image') throw new Error('Choose an image for an existing scene.');
     const base = scene.id.slice(0, 54).replace(/-$/, '') + '-plate';
@@ -251,8 +257,9 @@ export async function attachAssetFile(repository: string, game: string, options:
     if (existing.runtime || existing.delivery) throw new Error('This asset already has media.');
     asset = existing;
   }
-  const master = `assets/masters/${asset.id}.${extension}`;
-  for (const path of ['assets', 'assets/masters']) {
+  const category = asset.purpose === 'icon' ? 'icons' : kind === 'audio' ? 'audio' : 'images';
+  const master = `assets/masters/${category}/${asset.id}.${extension}`;
+  for (const path of ['assets', 'assets/masters', `assets/masters/${category}`]) {
     const folder = join(directory, path);
     await mkdir(folder).catch((error: NodeJS.ErrnoException) => { if (error.code !== 'EEXIST') throw error; });
     if (!(await lstat(folder)).isDirectory()) throw new Error('Expected a game asset folder.');
@@ -260,7 +267,7 @@ export async function attachAssetFile(repository: string, game: string, options:
   const destination = join(directory, master);
   asset = { ...asset, delivery: 'auto', sourceFiles: [master, ...asset.sourceFiles], provenance: asset.provenance.source === 'Pending creation'
     ? { ...asset.provenance, source: 'Uploaded in Studio' } : asset.provenance };
-  const next = assetManifest.parse(sceneId ? [...assets, asset] : assets.map((entry) => entry.id === asset.id ? asset : entry));
+  const next = assetManifest.parse(sceneId || newAsset ? [...assets, asset] : assets.map((entry) => entry.id === asset.id ? asset : entry));
   const handle = await open(destination, 'wx');
   let committed = false;
   try {
@@ -285,14 +292,16 @@ export async function saveHotspot(repository: string, id: string, sceneId: strin
   return editScene(repository, id, sceneId, (scene) => {
     const index = scene.hotspots.findIndex((record) => record.id === hotspot.id);
     if (JSON.stringify(scene.hotspots[index] ?? null) !== JSON.stringify(previous)) return false;
-    const { x, y, width, height } = hotspot.bounds;
-    if (!fitsScene(x, y, width, height)) throw new Error('Hotspot bounds must fit inside the image.');
-    if (hotspot.points && (hotspot.points.some((point) => point.x < x - 1e-9 || point.y < y - 1e-9 ||
-      point.x > x + width + 1e-9 || point.y > y + height + 1e-9) ||
-      Math.abs(hotspot.points.reduce((area, point, i, points) => {
-        const next = points[(i + 1) % points.length]!;
-        return area + point.x * next.y - next.x * point.y;
-      }, 0)) < 1e-8)) throw new Error('Draw a polygon with an area inside the hotspot bounds.');
+    if (hotspot.bounds) {
+      const { x, y, width, height } = hotspot.bounds;
+      if (!fitsScene(x, y, width, height)) throw new Error('Hotspot bounds must fit inside the image.');
+      if (hotspot.points && (hotspot.points.some((point) => point.x < x - 1e-9 || point.y < y - 1e-9 ||
+        point.x > x + width + 1e-9 || point.y > y + height + 1e-9) ||
+        Math.abs(hotspot.points.reduce((area, point, i, points) => {
+          const next = points[(i + 1) % points.length]!;
+          return area + point.x * next.y - next.x * point.y;
+        }, 0)) < 1e-8)) throw new Error('Draw a polygon with an area inside the hotspot bounds.');
+    }
     if (index < 0) scene.hotspots.push(hotspot);
     else scene.hotspots[index] = hotspot;
     return true;
@@ -318,31 +327,189 @@ export async function addScene(repository: string, id: string, scene: SceneManif
 }
 
 export async function connectScenes(repository: string, id: string, sourceId: string, targetId: string,
-  hotspotId?: string): Promise<SceneManifest | null> {
+  hotspotId?: string, legacyId?: string): Promise<SceneManifest | null> {
   return updateScenes(repository, id, (scenes) => {
     const source = scenes.find(({ id }) => id === sourceId);
     const target = scenes.find(({ id }) => id === targetId);
     if (!source || !target || source === target) return false;
     if (hotspotId) {
       const hotspot = source.hotspots.find(({ id }) => id === hotspotId);
-      if (!hotspot) return false;
+      if (!hotspot?.bounds) return false;
+      if (hotspot.interaction) throw new Error('This hotspot already runs an interaction. Edit that interaction or choose another hotspot.');
+      if (hotspot.destinationSceneId && hotspot.destinationSceneId !== targetId) {
+        throw new Error('This hotspot already has a destination. Edit that route or choose another hotspot.');
+      }
       hotspot.destinationSceneId = targetId;
-    } else if (!source.entrances.some(({ destinationSceneId }) => destinationSceneId === targetId)) {
+    } else {
+      const legacy = source.entrances.find(({ id, destinationSceneId }) => id === legacyId && destinationSceneId === targetId);
+      if (legacyId && !legacy) return false;
+      if (!legacy && source.hotspots.some(({ bounds, destinationSceneId }) => !bounds && destinationSceneId === targetId)) return true;
       const base = targetId.slice(0, 54).replace(/-$/, '');
-      let entranceId = `to-${base}`;
-      for (let suffix = 2; source.entrances.some(({ id }) => id === entranceId); suffix++) entranceId = `to-${base}-${suffix}`;
-      source.entrances.push({ id: entranceId, label: `To ${target.title}`, destinationSceneId: targetId });
+      let draftId = legacy?.id ?? `to-${base}`;
+      for (let suffix = 2; source.hotspots.some(({ id }) => id === draftId); suffix++) draftId = `to-${base}-${suffix}`;
+      source.hotspots.push({ id: draftId, label: legacy?.label ?? `To ${target.title}`, destinationSceneId: targetId });
+      if (legacy) source.entrances = source.entrances.filter(({ id }) => id !== legacy.id);
     }
+    return true;
+  });
+}
+
+export type RecordRemoval =
+  | { kind: 'scene' | 'asset' | 'content'; id: string }
+  | { kind: 'hotspot' | 'variant' | 'entrance'; id: string; sceneId: string }
+  | { kind: 'route'; id: string; sceneId: string; targetId: string; routeKind: 'entrance' | 'hotspot' };
+
+export type RemovalResult = { scenes?: SceneManifest; catalog?: ContentCatalog; assets?: AssetManifest };
+
+export async function removeGameRecord(repository: string, game: string, removal: RecordRemoval): Promise<RemovalResult | null> {
+  const { kind, id } = removal;
+  const directory = await existingGameDirectory(repository, game);
+  if (kind === 'asset' || kind === 'content') {
+    const scenes = await readScenes(directory);
+    if (kind === 'asset') {
+      const { file, original, assets } = await editableAssets(directory);
+      const next = assets.filter((entry) => entry.id !== id);
+      const catalog = await readCatalog(directory);
+      checkNewLinks(contentDiagnostics(catalog, scenes, assets), contentDiagnostics(catalog, scenes, next));
+      return next.length === assets.length || await replaceManifest(file, original, next) ? { assets: next } : null;
+    }
+    const file = await resolveGameFile(directory, catalogPath);
+    if (relative(join(directory, catalogPath), file) !== '' || (await lstat(file)).nlink !== 1) {
+      throw new Error('Expected a regular content catalog.');
+    }
+    const original = await readFile(file, 'utf8');
+    const catalog = contentCatalog.parse(JSON.parse(original));
+    const next = catalog.filter((entry) => entry.id !== id);
+    const assets = await readManifest(directory, 'content/assets.json', assetManifest);
+    checkNewLinks(contentDiagnostics(catalog, scenes, assets), contentDiagnostics(next, scenes, assets));
+    return next.length === catalog.length || await replaceManifest(file, original, next) ? { catalog: next } : null;
+  }
+  const scenes = await updateScenes(repository, game, async (records, directory) => {
+    if (kind === 'scene') {
+      if ((await readGame(directory, game)).startSceneId === id) throw new Error('Choose a different game start scene before deleting this one.');
+      const index = records.findIndex((scene) => scene.id === id);
+      if (index >= 0) records.splice(index, 1);
+      return true;
+    }
+    if (!('sceneId' in removal)) return false;
+    const scene = records.find(({ id }) => id === removal.sceneId);
+    if (!scene) return false;
+    if (kind === 'variant') {
+      if (scene.variants) scene.variants = scene.variants.filter((variant) => variant.id !== id);
+    } else if (kind === 'hotspot') {
+      scene.hotspots = scene.hotspots.filter((hotspot) => hotspot.id !== id);
+    } else if (kind === 'entrance') {
+      scene.entrances = scene.entrances.filter((entrance) => entrance.id !== id);
+    } else if (kind === 'route' && removal.routeKind === 'entrance') {
+      scene.entrances = scene.entrances.filter((entrance) => entrance.id !== id || entrance.destinationSceneId !== removal.targetId);
+    } else if (kind === 'route') {
+      const hotspot = scene.hotspots.find((entry) => entry.id === id);
+      if (!hotspot) return true;
+      const action = hotspot.interaction;
+      if (action?.type === 'puzzle' || action?.type === 'beat') {
+        const catalog = await readCatalog(directory);
+        const effects = catalog.flatMap((record) => {
+          if (action.type === 'beat' && record.kind === 'beat' && record.id === action.beatId) return record.effects;
+          if (action.type === 'puzzle' && record.kind === 'puzzle' && record.id === action.puzzleId) {
+            return record.steps.find(({ id }) => id === action.stepId)?.effects ?? [];
+          }
+          return [];
+        });
+        if (effects.some((effect) => effect.type === 'go-to-scene' && effect.sceneId === removal.targetId)) {
+          throw new Error('This route is defined by a shared puzzle or story beat. Edit the linked content to remove it.');
+        }
+      }
+      if (hotspot.destinationSceneId === removal.targetId) {
+        if (!hotspot.bounds && !action) scene.hotspots = scene.hotspots.filter((entry) => entry !== hotspot);
+        else delete hotspot.destinationSceneId;
+      }
+      if (action?.type === 'effects') {
+        action.effects = action.effects.filter((effect) => effect.type !== 'go-to-scene' || effect.sceneId !== removal.targetId);
+      }
+    }
+    return true;
+  });
+  return scenes ? { scenes } : null;
+}
+
+type ScenePlacement = { anchorId?: string; edge: 'before' | 'after' };
+
+export async function organizeSceneGroup(repository: string, id: string, sceneId: string,
+  group: string, { anchorId, edge }: ScenePlacement): Promise<SceneManifest | null> {
+  return updateScenes(repository, id, (scenes) => {
+    const members = scenes.filter((scene) => scene.group === group);
+    if (!members.some((scene) => scene.id === sceneId)) return false;
+    const anchor = anchorId === undefined ? undefined : scenes.find((scene) => scene.id === anchorId);
+    if (anchorId !== undefined && (!anchor || anchor.group === group)) return false;
+    const remaining = scenes.filter((scene) => scene.group !== group);
+    let position = edge === 'before' ? 0 : remaining.length;
+    if (anchor) {
+      position = remaining.findIndex((scene) => anchor.group === undefined ? scene === anchor : scene.group === anchor.group);
+      if (edge === 'after') {
+        position += 1;
+        while (anchor.group !== undefined && remaining[position]?.group === anchor.group) position += 1;
+      }
+    }
+    remaining.splice(position, 0, ...members);
+    scenes.splice(0, scenes.length, ...remaining);
+    return true;
+  });
+}
+
+function moveSceneToGroup(scenes: SceneManifest, scene: SceneManifest[number], group: string | undefined) {
+  if (scene.group === group) return;
+  const lastSibling = scenes.filter((entry) => entry.group === group).at(-1);
+  scene.group = group;
+  if (!lastSibling) return;
+  scenes.splice(scenes.indexOf(scene), 1);
+  scenes.splice(scenes.indexOf(lastSibling) + 1, 0, scene);
+}
+
+export async function organizeScene(repository: string, id: string, sceneId: string,
+  previousGroup: string | undefined, group: string | undefined, placement?: ScenePlacement): Promise<SceneManifest | null> {
+  return updateScenes(repository, id, (scenes) => {
+    const scene = scenes.find((entry) => entry.id === sceneId);
+    if (!scene || (scene.group !== previousGroup && scene.group !== group)) return false;
+    if (!placement) {
+      moveSceneToGroup(scenes, scene, group);
+      return true;
+    }
+    if (placement.anchorId === undefined) {
+      if (group !== undefined) return false;
+      scenes.splice(scenes.indexOf(scene), 1);
+      scene.group = undefined;
+      scenes.splice(placement.edge === 'before' ? 0 : scenes.length, 0, scene);
+      return true;
+    }
+    const siblings = scenes.filter((entry) => entry !== scene && entry.group === group);
+    const anchorIndex = siblings.findIndex(({ id }) => id === placement.anchorId);
+    if (anchorIndex === -1) return false;
+    const offset = placement.edge === 'after' ? 1 : 0;
+    if (scene.group === group) {
+      siblings.splice(anchorIndex + offset, 0, scene);
+      let siblingIndex = 0;
+      for (let index = 0; index < scenes.length; index++) {
+        if (scenes[index]?.group === group) scenes[index] = siblings[siblingIndex++]!;
+      }
+      return true;
+    }
+    const anchor = siblings[anchorIndex]!;
+    scenes.splice(scenes.indexOf(scene), 1);
+    scene.group = group;
+    scenes.splice(scenes.indexOf(anchor) + offset, 0, scene);
     return true;
   });
 }
 
 export async function saveSceneDetails(repository: string, id: string, sceneId: string,
   details: SceneDetails, previous: SceneDetails): Promise<SceneManifest | null> {
-  return editScene(repository, id, sceneId, async (scene, directory) => {
+  return updateScenes(repository, id, async (scenes, directory) => {
+    const scene = scenes.find((entry) => entry.id === sceneId);
+    if (!scene) return false;
     const { title, summary, group, references, locationId, backgroundAssetId, actors, onEnter, variants } = scene;
     const current = sceneDetails.parse({ title, summary, group, references, locationId, backgroundAssetId, actors, onEnter, variants,
-      props: previous.props === undefined && details.props === undefined ? undefined : scene.props });
+      props: previous.props === undefined && details.props === undefined ? undefined : scene.props,
+      entrances: previous.entrances === undefined && details.entrances === undefined ? undefined : scene.entrances });
     if (JSON.stringify(current) !== JSON.stringify(previous)) return false;
     if (JSON.stringify(references) !== JSON.stringify(details.references)) {
       const assets = await readManifest(directory, 'content/assets.json', assetManifest);
@@ -350,10 +517,17 @@ export async function saveSceneDetails(repository: string, id: string, sceneId: 
         throw new Error('Choose references from the game’s asset registry.');
       }
     }
-    const { props, ...settings } = details;
+    if (details.entrances?.some((entry) => entry.destinationSceneId &&
+        !scene.entrances.some(({ id, destinationSceneId }) => id === entry.id && destinationSceneId === entry.destinationSceneId) &&
+        !scenes.some(({ id }) => id === entry.destinationSceneId))) {
+      throw new Error('Choose an existing scene for each entrance destination.');
+    }
+    const { props, entrances, group: nextGroup, ...settings } = details;
+    moveSceneToGroup(scenes, scene, nextGroup);
     Object.assign(scene, settings);
     if (props !== undefined) scene.props = props;
-    for (const key of ['group', 'locationId', 'backgroundAssetId', 'actors', 'onEnter', 'variants'] as const) {
+    if (entrances !== undefined) scene.entrances = entrances;
+    for (const key of ['locationId', 'backgroundAssetId', 'actors', 'onEnter', 'variants'] as const) {
       if (details[key] === undefined) delete scene[key];
     }
     return true;
@@ -475,6 +649,9 @@ export async function inspectGame(repository: string, id: string) {
   } catch (error) {
     diagnostics.push({ message: error instanceof Error ? error.message : String(error) });
   }
+  if (game?.startSceneId && scenes && !scenes.some(({ id: sceneId }) => sceneId === game.startSceneId)) {
+    diagnostics.push({ message: `The game start points to missing scene "${game.startSceneId}".` });
+  }
   try {
     catalog = await readCatalog(directory);
     diagnostics.push(...contentDiagnostics(catalog, scenes, assets));
@@ -502,30 +679,12 @@ export async function inspectGame(repository: string, id: string) {
           target: { kind: 'scene', sceneId: scene.id } });
       }
     }
-    for (const { id, destinationSceneId } of scene.entrances) {
-      if (destinationSceneId && !scenes?.some((record) => record.id === destinationSceneId)) {
-        diagnostics.push({
-          message: `Entrance "${id}" references missing destination scene "${destinationSceneId}".`,
-          target: { kind: 'scene', sceneId: scene.id },
-        });
-      }
-    }
-    for (const { assetId } of scene.references) {
-      if (assets && !assets.some((asset) => asset.id === assetId)) {
-        diagnostics.push({
-          message: `Scene "${scene.id}" references missing asset "${assetId}".`,
-          target: { kind: 'scene', sceneId: scene.id },
-        });
-      }
-    }
     for (const hotspot of scene.hotspots) {
+      if (!hotspot.bounds) continue;
       const { x, y, width, height } = hotspot.bounds;
       const target = { kind: 'hotspot', sceneId: scene.id, hotspotId: hotspot.id } as const;
       if (!fitsScene(x, y, width, height)) {
         diagnostics.push({ message: `Hotspot "${hotspot.id}" must fit within the scene bounds.`, target });
-      }
-      if (hotspot.destinationSceneId && !scenes?.some(({ id }) => id === hotspot.destinationSceneId)) {
-        diagnostics.push({ message: `Hotspot "${hotspot.id}" links to a missing scene.`, target });
       }
     }
   }

@@ -8,7 +8,6 @@ import type { Plugin, ViteDevServer } from 'vite';
 import { localHost, studioPort } from './local-addresses.ts';
 import { gameDirectory, validateGame } from './project.ts';
 
-const defaultPort = 5180;
 const healthPath = '/__aigdk/dev-session';
 
 async function liveSession(record: string): Promise<{ url: string; stopToken?: string } | undefined> {
@@ -69,7 +68,7 @@ function gameIdentity(token: string, stopToken: string, close: () => Promise<voi
 
 export async function startGameDev(repository: string, id: string, port?: number): Promise<string> {
   gameId.parse(id);
-  if (port === studioPort) throw new Error(`Port ${studioPort} is reserved for AIGDK Studio.`);
+  if (port === studioPort) throw new Error(`Port ${studioPort} is reserved for AI GDK Studio.`);
 
   const cache = join(repository, 'ui-output', 'dev-servers');
   await mkdir(cache, { recursive: true });
@@ -123,7 +122,8 @@ async function serveGame(repository: string, id: string, port: number | undefine
       plugins: [gameIdentity(token, stopToken, () => closing ??= (async () => {
         try { await server?.close(); } finally { await release(); }
       })())],
-      server: { host: localHost, port: port ?? defaultPort, strictPort: port !== undefined },
+      // Automatic playtests use an OS-assigned port, avoiding excluded ranges.
+      server: { host: localHost, port: port ?? 0, strictPort: true },
     });
     await server.listen();
     const url = server.resolvedUrls?.local.find((address) => new URL(address).hostname === localHost);
@@ -136,6 +136,9 @@ async function serveGame(repository: string, id: string, port: number | undefine
       await server?.close();
     } finally {
       await release();
+    }
+    if (port !== undefined && (error as NodeJS.ErrnoException).code === 'EACCES') {
+      throw new Error(`The operating system did not allow Playtest to listen on ${localHost}:${port}. Choose another port or omit --port.`, { cause: error });
     }
     throw error;
   }

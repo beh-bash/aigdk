@@ -7,6 +7,7 @@ export const gameManifest = z.strictObject({
   schemaVersion: z.literal(1),
   id: gameId,
   title: z.string().trim().min(1),
+  startSceneId: gameId.optional(),
 });
 
 const mediaSegment = /^[a-z0-9_-]+(?:\.[a-z0-9_-]+)*$/;
@@ -20,6 +21,7 @@ const portablePath = z.string().refine(
 export const assetRecord = z.strictObject({
   id: gameId,
   kind: z.enum(['image', 'audio']),
+  purpose: z.literal('icon').optional(),
   title: z.string().trim().min(1).max(120).optional(),
   description: z.string().trim().min(1).max(2000).optional(),
   provenance: z.strictObject({
@@ -32,6 +34,9 @@ export const assetRecord = z.strictObject({
     (path) => path.startsWith('assets/masters/') || path.startsWith('assets/references/'),
   )),
 }).superRefine((asset, context) => {
+  if (asset.purpose === 'icon' && asset.kind !== 'image') {
+    context.addIssue({ code: 'custom', path: ['purpose'], message: 'An icon must be an image asset.' });
+  }
   if (asset.delivery && (asset.runtime || !asset.sourceFiles[0]?.startsWith('assets/masters/'))) {
     context.addIssue({ code: 'custom', path: ['delivery'], message: 'Managed delivery needs a primary master and no manual runtime file.' });
   }
@@ -59,9 +64,9 @@ export const hotspotRecord = namedRecord.extend({
   propId: gameId.optional(),
   destinationSceneId: gameId.optional(),
   interaction: z.lazy(() => interactionRecord).optional(),
-  bounds: z.strictObject({ x: z.number(), y: z.number(), width: z.number(), height: z.number() }),
+  bounds: z.strictObject({ x: z.number(), y: z.number(), width: z.number(), height: z.number() }).optional(),
   points: z.array(z.strictObject({ x: normalized, y: normalized })).min(3).max(24).optional(),
-});
+}).refine(({ bounds, points }) => !points || !!bounds, { path: ['bounds'], message: 'A polygon requires bounds.' });
 
 function uniqueIds<T extends { id: string }>(schema: z.ZodType<T>) {
   return z.array(schema).superRefine((records, context) => {
@@ -173,7 +178,7 @@ export const sceneManifest = uniqueIds(sceneRecord);
 export const sceneDetails = sceneRecord.pick({
   title: true, summary: true, group: true, references: true, locationId: true, backgroundAssetId: true,
   onEnter: true, actors: true, variants: true,
-}).extend({ props: sceneRecord.shape.props.optional() });
+}).extend({ props: sceneRecord.shape.props.optional(), entrances: sceneRecord.shape.entrances.optional() });
 
 export type SceneManifest = z.infer<typeof sceneManifest>;
 export type SceneDetails = z.infer<typeof sceneDetails>;

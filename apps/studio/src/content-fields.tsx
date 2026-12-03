@@ -6,6 +6,7 @@ import { Button } from './button.tsx';
 import { IconButton } from './icon-button.tsx';
 import { Input, Textarea } from './form-controls.tsx';
 import { SelectField } from './select.tsx';
+import { DialoguePreview } from './dialogue-preview.tsx';
 
 type Line = Extract<ContentRecord, { kind: 'dialogue' }>['lines'][number];
 type Visual = ContentRecord['variants'][number];
@@ -16,33 +17,36 @@ function nextId(existing: readonly { id: string }[], base: string) {
   return base + '-' + i;
 }
 
-export function VariantsEditor({ assets, value = [], label = 'Visual variants', name = 'variants' }: {
-  assets: GameInspection['assets']; value?: Visual[] | undefined; label?: string; name?: string;
+export function VariantsEditor({ assets, value = [], label = 'Visual variants', name = 'variants', selectedId, onValueChange }: {
+  assets: GameInspection['assets']; value?: Visual[] | undefined; label?: string; name?: string; selectedId?: string | undefined;
+  onValueChange?: (variants: Visual[]) => void;
 }) {
-  const [variants, setVariants] = useState(value);
+  const [draft, setDraft] = useState(value);
+  const variants = onValueChange ? value : draft;
+  const setVariants = onValueChange ?? setDraft;
   const images = assets?.filter(({ kind }) => kind === 'image') ?? [];
   return <fieldset className="content-fields">
     <legend>{label}</legend>
     <input type="hidden" name={name} value={JSON.stringify(variants)} />
-    {variants.map((variant, index) => <div className="content-field-row" key={index}>
+    {variants.map((variant, index) => <div className="content-field-row" key={index} data-current={variant.id === selectedId || undefined}>
       <label>Variant ID<Input required value={variant.id} onChange={(event) => change(index, { id: event.target.value })} /></label>
       <label>Label<Input required value={variant.label} onChange={(event) => change(index, { label: event.target.value })} /></label>
       <SelectField label="Image" required placeholder="Choose image" value={variant.assetId || null}
         onValueChange={(assetId) => change(index, { assetId })}
         options={images.map(({ id, title }) => ({ value: id, label: title ?? id }))} />
       <IconButton size="icon-sm" variant="destructive" label={`Remove variant ${index + 1}`}
-        onClick={() => setVariants((current) => current.filter((_, i) => index !== i))}><Trash2 aria-hidden="true" /></IconButton>
+        onClick={() => setVariants(variants.filter((_, i) => index !== i))}><Trash2 aria-hidden="true" /></IconButton>
     </div>)}
     <Button type="button" variant="outline" disabled={!images.length}
-      onClick={() => setVariants((current) => [...current, { id: nextId(current, 'look'), label: '', assetId: '' }])}><Plus />Add variant</Button>
+      onClick={() => setVariants([...variants, { id: nextId(variants, 'look'), label: '', assetId: '' }])}><Plus />Add variant</Button>
   </fieldset>;
 
   function change(index: number, patch: Partial<Visual>) {
-    setVariants((current) => current.map((variant, i) => i === index ? { ...variant, ...patch } : variant));
+    setVariants(variants.map((variant, i) => i === index ? { ...variant, ...patch } : variant));
   }
 }
 
-export function DialogueEditor({ game, value = [] }: { game: GameInspection; value?: Line[] | undefined }) {
+export function DialogueEditor({ game, value = [], recordId }: { game: GameInspection; value?: Line[] | undefined; recordId?: string | undefined }) {
   const [lines, setLines] = useState(value);
   const speakers = game.catalog?.filter(({ kind }) => kind === 'character' || kind === 'group') ?? [];
   const actors = game.catalog?.filter(({ kind }) => kind === 'character' || kind === 'group' || kind === 'creature') ?? [];
@@ -53,6 +57,7 @@ export function DialogueEditor({ game, value = [] }: { game: GameInspection; val
   return <fieldset className="content-fields">
     <legend>Dialogue lines</legend>
     <input type="hidden" name="lines" value={JSON.stringify(lines)} />
+    <DialoguePreview key={JSON.stringify(lines)} game={game} lines={lines} recordId={recordId} />
     {lines.map((line, index) => {
       function changePortrait(position: Line['portraits'][number]['position'], actorId: string, variantId?: string) {
         const portraits = line.portraits.filter((entry) => entry.position !== position);

@@ -1,8 +1,6 @@
-import { useEffect, useState, type ReactNode } from 'react';
-import { useShallow } from 'zustand/react/shallow';
-import { CaseSensitive, Code, Type } from 'lucide-react';
-import { Monitor, Moon, Settings, Sun } from './studio-icons.tsx';
-import { baseColors, iconLibraries, layouts, modes, styles, themes, useAppearance, type Appearance, type IconLibrary } from './appearance-store.ts';
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { CaseSensitive, ChevronRight, Code, Folder, LayoutPanelLeft, Monitor, Moon, Plus, Settings, Sun, Type } from './studio-icons.tsx';
+import { baseColors, defaultAppearance, layouts, modes, styles, themes, useAppearance, type Appearance } from './appearance-store.ts';
 import { fonts, loadStudioFont, type StudioFont } from './studio-fonts.ts';
 import { Button } from './button.tsx';
 import { Input } from './form-controls.tsx';
@@ -20,23 +18,34 @@ const fontGroups = ([
   .map((font) => ({ value: font, label: fonts[font].label })) }));
 const fontItems = fontGroups.flatMap(({ items }) => items);
 
-export function AppearanceEffects() {
-  const effective = useAppearance(useShallow(({ appearance, preview }) => ({ ...appearance, ...preview })));
-  const { mode, baseColor, theme, style, layout, font, fontHeading } = effective;
-
+function useColorMode(mode: Appearance['mode']) {
+  const [systemDark, setSystemDark] = useState(() => window.matchMedia('(prefers-color-scheme: dark)').matches);
   useEffect(() => {
-    const root = document.documentElement;
     const system = window.matchMedia('(prefers-color-scheme: dark)');
-    function applyMode() {
-      root.dataset.theme = mode === 'system' ? (system.matches ? 'dark' : 'light') : mode;
-    }
-    applyMode();
-    system.addEventListener('change', applyMode);
-    return () => system.removeEventListener('change', applyMode);
-  }, [mode]);
+    const update = () => setSystemDark(system.matches);
+    update();
+    system.addEventListener('change', update);
+    return () => system.removeEventListener('change', update);
+  }, []);
+  return mode === 'system' ? (systemDark ? 'dark' : 'light') : mode;
+}
+
+function useAppearanceFonts({ font, fontHeading }: Appearance) {
+  useEffect(() => {
+    loadStudioFont(font);
+    if (fontHeading !== 'inherit') loadStudioFont(fontHeading);
+  }, [font, fontHeading]);
+}
+
+export function AppearanceEffects() {
+  const appearance = useAppearance(({ appearance }) => appearance);
+  const { baseColor, theme, style, layout, font, fontHeading } = appearance;
+  const colorMode = useColorMode(appearance.mode);
+  useAppearanceFonts(appearance);
 
   useEffect(() => {
     const root = document.documentElement;
+    root.dataset.theme = colorMode;
     root.dataset.baseColor = baseColor;
     root.dataset.accentTheme = theme;
     root.dataset.studioStyle = style;
@@ -45,9 +54,7 @@ export function AppearanceEffects() {
     root.dataset.studioHeadingFont = fontHeading;
     root.style.setProperty('--appearance-font', fonts[font].family);
     root.style.setProperty('--appearance-heading-font', fontHeading === 'inherit' ? '' : fonts[fontHeading].family);
-    loadStudioFont(font);
-    if (fontHeading !== 'inherit') loadStudioFont(fontHeading);
-  }, [baseColor, theme, style, layout, font, fontHeading]);
+  }, [baseColor, theme, style, layout, font, fontHeading, colorMode]);
 
   return null;
 }
@@ -55,17 +62,21 @@ export function AppearanceEffects() {
 export function AppearanceSettings() {
   const appearance = useAppearance((state) => state.appearance);
   const updateAppearance = useAppearance((state) => state.updateAppearance);
-  const previewAppearance = useAppearance((state) => state.previewAppearance);
-  const [previewStyle, setPreviewStyle] = useState<Appearance['style']>();
-  const sampleStyle = previewStyle ?? appearance.style;
-
-  useEffect(() => () => previewAppearance(), [previewAppearance]);
+  const [draft, setDraft] = useState(appearance);
+  const [hovered, setHovered] = useState<Partial<Appearance>>();
+  const sample = { ...draft, ...hovered };
+  const colorMode = useColorMode(sample.mode);
+  const hasChanges = Object.keys(draft).some((key) => draft[key as keyof Appearance] !== appearance[key as keyof Appearance]);
+  useAppearanceFonts(sample);
 
   function field<K extends keyof Appearance>(name: K) {
     return {
-      value: appearance[name],
-      onChange: (value: Appearance[K]) => updateAppearance({ [name]: value }),
-      onPreview: (value?: Appearance[K]) => previewAppearance(value === undefined ? undefined : { [name]: value }),
+      value: draft[name],
+      onChange: (value: Appearance[K]) => {
+        setHovered(undefined);
+        setDraft((current) => ({ ...current, [name]: value }));
+      },
+      onPreview: (value?: Appearance[K]) => setHovered(value === undefined ? undefined : { [name]: value }),
     };
   }
 
@@ -74,38 +85,89 @@ export function AppearanceSettings() {
       <h1 className="text-lg font-semibold">Appearance</h1>
       <div className="appearance-settings-body">
         <div className="settings-fields">
-          <Preference label="Style" options={styles} {...field('style')} onPreview={setPreviewStyle} />
-          <Preference label="Workspace layout" options={layouts} value={appearance.layout}
-            onChange={(layout) => updateAppearance({ layout })} />
-          <Preference label="Base color" options={baseColors} {...field('baseColor')}
-            labelFor={(color) => color === 'neutral-oled' ? 'Neutral OLED' : capitalize(color)} />
-          <Preference label="Theme color" options={themes} {...field('theme')} marker={(value) =>
-            <span aria-hidden="true" className="size-3.5 shrink-0 border border-border bg-(--accent)" data-accent-swatch={value} />} />
-          <Preference label="Mode" options={modes} {...field('mode')} marker={(value) => {
-            const Icon = modeIcons[value];
-            return <Icon aria-hidden="true" />;
-          }} />
-          <FontPreference label="Font" value={appearance.font} onChange={(font) => updateAppearance({ font })} />
-          <FontPreference label="Heading font" value={appearance.fontHeading} allowInherit
-            onChange={(fontHeading) => updateAppearance({ fontHeading })} />
-          <Preference label="Icon library" options={Object.keys(iconLibraries) as IconLibrary[]}
-            labelFor={(iconLibrary) => iconLibraries[iconLibrary]} {...field('iconLibrary')} />
+          <fieldset className="appearance-group">
+            <legend>Theme</legend>
+            <Preference label="Mode" options={modes} {...field('mode')} marker={(value) => {
+              const Icon = modeIcons[value];
+              return <Icon aria-hidden="true" />;
+            }} />
+            <Preference label="Base color" options={baseColors} {...field('baseColor')}
+              labelFor={(color) => color === 'neutral-oled' ? 'Neutral OLED' : capitalize(color)} />
+            <Preference label="Theme color" options={themes} {...field('theme')} marker={(value) =>
+              <span aria-hidden="true" className="size-3.5 shrink-0 border border-border bg-(--accent)" data-accent-swatch={value} />} />
+          </fieldset>
+          <fieldset className="appearance-group">
+            <legend>Workspace</legend>
+            <Preference label="Workspace layout" options={layouts} {...field('layout')} />
+            <Preference label="Style" options={styles} {...field('style')} />
+          </fieldset>
+          <fieldset className="appearance-group">
+            <legend>Typography</legend>
+            <FontPreference label="Font" {...field('font')} />
+            <FontPreference label="Heading font" {...field('fontHeading')} allowInherit />
+          </fieldset>
         </div>
         <section className="appearance-preview" aria-label="Studio preview">
-          <div className="flex items-center justify-between gap-3">
-            <h2 className="font-medium">Preview</h2>
-            <span className="text-xs text-muted-foreground">{capitalize(sampleStyle)}</span>
-          </div>
-          <div inert data-studio-style={sampleStyle} className="appearance-preview-controls grid gap-3 p-3">
-            <span className="font-medium">New scene</span>
-            <Input value="Scene title" readOnly />
-            <div className="flex flex-wrap gap-2">
-              <Button><Settings aria-hidden="true" />Create scene</Button>
-              <Button variant="outline">Cancel</Button>
+          <h2 className="font-medium">Preview</h2>
+          <div inert data-studio-style={sample.style} data-layout={sample.layout} data-theme={colorMode}
+            data-base-color={sample.baseColor} data-accent-theme={sample.theme} className="appearance-preview-controls"
+            style={{
+              '--appearance-font': fonts[sample.font].family,
+              '--appearance-heading-font': fonts[sample.fontHeading === 'inherit' ? sample.font : sample.fontHeading].family,
+            } as CSSProperties}>
+            <div className="appearance-preview-pane appearance-preview-rail">
+              <LayoutPanelLeft aria-hidden="true" className="size-4" />
+              <Folder aria-hidden="true" className="size-4" />
+              <Settings aria-hidden="true" className="mt-auto size-4" />
+            </div>
+            <div className="appearance-preview-pane">
+              <div className="appearance-preview-bar">Scenes</div>
+              <div className="grid gap-1 p-2 text-xs">
+                <div className="sidebar-row" aria-current="page"><span className="sidebar-label">Relay station</span></div>
+                <div className="sidebar-row"><span className="sidebar-label">Service landing</span></div>
+              </div>
+            </div>
+            <div className="appearance-preview-pane">
+              <div className="appearance-preview-bar">
+                <span>Scenes</span><ChevronRight aria-hidden="true" className="size-3" /><span>Relay station</span>
+              </div>
+              <div className="grid gap-4 p-3">
+                <div>
+                  <h3 className="font-semibold" style={{ fontFamily: 'var(--appearance-heading-font)' }}>Relay station</h3>
+                  <p className="text-xs text-muted-foreground">A lookout on the coast.</p>
+                </div>
+                <div className="appearance-preview-stage">
+                  <span className="absolute inset-1/4 rounded-(--radius-ui) border border-ring bg-secondary" />
+                </div>
+                <label className="grid gap-1.5 text-xs font-medium">
+                  Scene title
+                  <Input value="Relay station" readOnly />
+                </label>
+                <div className="flex flex-wrap gap-2">
+                  <Button><Plus aria-hidden="true" />New scene</Button>
+                  <Button variant="outline">Cancel</Button>
+                </div>
+              </div>
             </div>
           </div>
         </section>
       </div>
+      <footer className="mt-6 flex flex-wrap items-center justify-between gap-2 border-t border-border pt-4">
+        <Button variant="destructive" type="button" onClick={() => {
+          setHovered(undefined);
+          setDraft(defaultAppearance);
+        }}>Reset appearance</Button>
+        <div className="flex flex-wrap gap-2">
+          <Button variant="outline" type="button" disabled={!hasChanges} onClick={() => {
+            setHovered(undefined);
+            setDraft(appearance);
+          }}>Discard changes</Button>
+          <Button type="button" disabled={!hasChanges} onClick={() => {
+            setHovered(undefined);
+            updateAppearance(draft);
+          }}>Apply appearance</Button>
+        </div>
+      </footer>
     </div>
   </ScrollArea>;
 }
@@ -137,16 +199,25 @@ function FontPreference({ label, value, onChange, allowInherit }: {
   label: string;
 } & ({ allowInherit?: false; value: StudioFont; onChange: (font: StudioFont) => void }
   | { allowInherit: true; value: Appearance['fontHeading']; onChange: (font: Appearance['fontHeading']) => void })) {
+  const viewport = useRef<HTMLDivElement>(null);
+  const pointerOpen = useRef(false);
   return <div className="grid min-w-0 gap-1.5">
     <Select<Appearance['fontHeading']> items={allowInherit ? [{ value: 'inherit', label: 'Inherit' }, ...fontItems] : fontItems} value={value}
-      onOpenChange={(open) => { if (open) fontOptions.forEach(loadStudioFont); }}
+      onOpenChange={(open, { event }) => {
+        if (!open) return;
+        pointerOpen.current = event instanceof MouseEvent && event.detail > 0;
+        fontOptions.forEach(loadStudioFont);
+      }}
+      onOpenChangeComplete={(open) => {
+        if (open && allowInherit && pointerOpen.current && viewport.current) viewport.current.scrollTop = 0;
+      }}
       onValueChange={(font) => {
         if (font === 'inherit') { if (allowInherit) onChange(font); }
         else if (font) onChange(font);
       }}>
       <SelectLabel className="text-sm leading-none font-medium">{label}</SelectLabel>
       <SelectTrigger className="w-full min-w-0"><SelectValue className="truncate" /></SelectTrigger>
-      <SelectContent>
+      <SelectContent viewportRef={viewport}>
         {allowInherit && <SelectItem value="inherit">Inherit</SelectItem>}
         {fontGroups.map(({ id, label, Icon, items }) => <SelectGroup key={id}>
           <SelectGroupLabel className="px-2 py-1 text-xs text-muted-foreground">{label}</SelectGroupLabel>

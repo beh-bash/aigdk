@@ -49,6 +49,20 @@ const records = contentCatalog.parse([
 const runtime = createGameRuntime(scenes, records);
 
 describe('shared game runtime', () => {
+  it('ignores an unplaced interaction until it has a clickable area', () => {
+    const route = { id: 'exit', label: 'Exit', destinationSceneId: 'street' };
+    const hall = scenes[0]!;
+    const street = scenes[1]!;
+    const draft = createGameRuntime([{ ...hall, hotspots: [route] }, street], records);
+    const initial = draft.start('hall').state;
+    expect(draft.clickHotspot(initial, 'exit').state).toBe(initial);
+
+    const ready = createGameRuntime([{ ...hall, hotspots: [
+      { ...route, bounds: { x: 0, y: 0, width: .2, height: .2 } },
+    ] }, street], records);
+    expect(ready.clickHotspot(initial, 'exit').state.sceneId).toBe('street');
+  });
+
   it('requires the item, completes the puzzle once, and remembers a scene variant', () => {
     const initial = runtime.start('hall').state;
     expect(runtime.clickHotspot(initial, 'window').state).toBe(initial);

@@ -6,6 +6,7 @@ export default defineConfig({
       'packages/*/src/**/*.test.ts',
       'devkit/src/**/*.test.ts',
       'games/*/src/**/*.test.{ts,tsx}',
+      'apps/studio/src/**/*.test.{ts,tsx}',
     ],
   },
 });
