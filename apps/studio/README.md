@@ -1,10 +1,10 @@
-# AIGDK Studio
+# AI GDK Studio
 
-Studio is the local web app for editing AIGDK games with Codex. Run `pnpm studio` and open `http://127.0.0.1:5574/` in your browser. Choose a game with **Switch project** in the **Project** sidebar header.
+Studio is the local web app for editing AI GDK games with Codex. Run `pnpm studio` and open `http://127.0.0.1:5574/` in your browser. Choose a game with **Switch project** in the **Project** sidebar header.
 
 **Projects** lists recent games and supports search and creation. Run `pnpm install` in the workspace before playtesting a new project. **Move to trash** moves the project into `.aigdk-trash/` and shows its saved path. To recover it, move that folder back to `games/<original-id>/`.
 
-The left rail has the navigation toggle, **Scenes**, **Game Content**, **Assets**, and **Playtest**. **Project** and **Settings** sit at the bottom. On wide windows, drag the inner edge of either sidebar or focus its divider and use the arrow keys. Navigation opens at 16 rem and resizing it only affects the current session. Studio remembers the right panel's width and limits how far it can grow to leave room for the workspace. The breadcrumb bar shows your current selection on the left and the **Inspector** and **Codex** panel toggle on the right. Use **Canvas** and **Flow** at the top left of the scene workspace. Studio checks for file changes automatically and shows **Retry** if it cannot read the workspace.
+The left rail starts with the navigation toggle and **Project**, followed by **Scenes**, **Game Content**, **Assets**, and **Playtest**. **Settings** sits at the bottom. The sidebar keeps the Studio title and version, section actions, and search above the scrolling results. On wide windows, drag the inner edge of either sidebar or focus its divider and use the arrow keys. Navigation opens at 16 rem and resizing it only affects the current session. Studio remembers the right panel's width and limits how far it can grow to leave room for the workspace. The breadcrumb bar shows your current selection on the left and the **Inspector** and **Codex** panel toggle on the right. Use **Canvas** and **Flow** at the top left of the scene workspace. Studio checks for file changes automatically and shows **Retry** if it cannot read the workspace.
 
 Open **Project** and choose **Summary**, **Visual direction**, or **Validation** from the left sidebar. In **Visual direction**, edit the game's own `design/visual-direction.json` or load a DevKit template as a starting point. **Save visual direction** writes the draft to the game. **Save as template** copies the draft into the DevKit library under a new ID. If Codex or another editor changes the file while you work, reload the file before saving again.
 
@@ -12,7 +12,7 @@ Open **Project** and choose **Summary**, **Visual direction**, or **Validation**
 
 Use the [game content guide](../../devkit/authoring/game-content.md) to author related records. In a dialogue, pick speakers, portrait positions, poses, and choices. Click a scene with variants to expand or collapse its row, then choose **Default** or a named variant to preview its artwork. Open a link in Inspector to jump from a hotspot to its puzzle, dialogue, or encounter.
 
-Use **Inspector → Scene** for title, summary, group, and location, **Contents** for hotspots and entrances, and **Media** for the background, variants, and asset references. Selecting a hotspot shows its settings in Inspector. Selections update Inspector while keeping the active tool tab. Selecting a route in Flow shows its source, destination, and known requirements, with an action to edit the entrance or open the hotspot on Canvas.
+Use **Inspector → Scene** for title, summary, group, and location, **Contents** for interactions, and **Media** for the background, variants, and asset references. Selecting a hotspot shows its settings in Inspector. Selections update Inspector while keeping the active tool tab. Selecting a route in Flow shows its source, destination, and known requirements, with an action to open the draft or hotspot on Canvas.
 
 **Settings → Appearance** lets you switch between Vega, Nova, Maia, Lyra, Mira, Luma, Sera, and Rhea, and choose a base color and accent independently. Light, Dark, and System apply to the workspace, including the scene graph. Studio defaults to Lyra, Neutral for both colors, Geist Mono for body text, JetBrains Mono for headings, and Lucide icons. Studio remembers your choices in your browser.
 
@@ -50,7 +50,7 @@ Use **Generate with Codex** or **Add scene** to create a record before it has me
 
 ## Codex connection
 
-Embedded chat needs the Codex CLI installed and signed in under the Windows user running Studio. Run `codex login status` to check. If the executable is outside PATH, set `AIGDK_CODEX_BIN` to its path before starting Studio.
+Embedded chat needs the Codex CLI installed and signed in under the Windows user running Studio. Run `codex login status` to check. If the executable is outside PATH, set `aigdk_codex_bin` to its path before starting Studio.
 
 **Recent chats** lists saved Codex conversations for this workspace. Studio remembers your selected chat per game in the browser and restores its transcript after refresh. **Open in Codex Desktop** opens that conversation. Return to Studio to read saved changes from Desktop. **New chat** clears the selection and starts a separate conversation on the next send.
 

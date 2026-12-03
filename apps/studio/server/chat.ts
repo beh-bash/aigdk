@@ -3,6 +3,7 @@ import type { ServerResponse } from 'node:http';
 import { relative } from 'node:path';
 import { createInterface } from 'node:readline';
 import type { ChatEvent, ChatExchange, ChatHistory, ChatThread } from '../src/contracts.ts';
+import { studioTitle, studioVersion } from '../studio-info.ts';
 
 interface StoredTurn {
   items?: { type: string; text?: string; content?: { type: string; text?: string }[] }[];
@@ -37,10 +38,12 @@ interface RpcMessage {
   };
 }
 
-const clientInfo = { name: 'aigdk-studio', title: 'AIGDK Studio', version: '0.1.0' };
+const clientInfo = { name: 'aigdk-studio', title: studioTitle, version: studioVersion };
+const codexBinVariable = 'aigdk_codex_bin';
 
 function openCodex(repository: string) {
-  const child = spawn(process.env.AIGDK_CODEX_BIN || 'codex', ['app-server', '--listen', 'stdio://'], {
+  const executable = process.env[codexBinVariable] || process.env[codexBinVariable.toUpperCase()] || 'codex';
+  const child = spawn(executable, ['app-server', '--listen', 'stdio://'], {
     cwd: repository, windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'],
   });
   const lines = createInterface({ input: child.stdout });
@@ -70,7 +73,7 @@ function openCodex(repository: string) {
 }
 
 function selectionMessage(text: string): Pick<ChatExchange, 'text' | 'context'> {
-  const match = /^AIGDK Studio (?:selection|references) when this message was sent:\n([^\n]+)(?:\n\nScreenshot images follow in screenshot number order\. Marker coordinates are percentages from the image top-left\.)?\n\nUser request:\n([\s\S]*)$/.exec(text);
+  const match = /^AI ?GDK Studio (?:selection|references) when this message was sent:\n([^\n]+)(?:\n\nScreenshot images follow in screenshot number order\. Marker coordinates are percentages from the image top-left\.)?\n\nUser request:\n([\s\S]*)$/.exec(text);
   if (!match?.[1] || match[2] === undefined) return { text };
   try {
     const selection = JSON.parse(match[1]) as {
@@ -235,7 +238,7 @@ export class StudioChat {
             threadId, cwd: repository, approvalPolicy: 'never',
             sandboxPolicy: { type: 'workspaceWrite', writableRoots: [repository], networkAccess: false },
             input: [
-              { type: 'text', text: 'AIGDK Studio references when this message was sent:\n' + context + '\n\nUser request:\n' + prompt },
+              { type: 'text', text: studioTitle + ' references when this message was sent:\n' + context + '\n\nUser request:\n' + prompt },
               ...images.map((url) => ({ type: 'image' as const, url })),
             ],
           } });

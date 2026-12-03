@@ -1,10 +1,10 @@
-# AIGDK
+# AI GDK
 
-**AIGDK (AI Game Development Kit)** is an open-source toolkit for building cinematic 2D adventures that run in the browser. Use Studio to draw clickable areas and connect scenes, use Codex to help author game content, and export a standalone web build.
+**AI GDK (AI Game Development Kit)** is an open-source toolkit for building cinematic 2D adventures that run in the browser. Use Studio to draw clickable areas and connect scenes, use Codex to help author game content, and export a standalone web build.
 
 The repository includes **Signal Room**, a short point-and-click puzzle that demonstrates scene variants, interactive hotspots, inventory, and linked scenes.
 
-![AIGDK Studio showing the Signal Room drawer scene, clickable hotspots, and the scene Inspector](docs/studio-preview.jpg)
+![AI GDK Studio showing the Signal Room drawer scene, clickable hotspots, and the scene Inspector](docs/studio-preview.jpg)
 
 ## Play Signal Room
 
@@ -39,13 +39,13 @@ To build a playable ZIP of the demo, run `pnpm game:export signal-room`. The ZIP
 
 Studio and Codex edit the same project files. Read the [architecture](docs/architecture.md) for the package boundaries and the [authoring guides](devkit/authoring/README.md) for asset reuse, image prompting, and writing.
 
-See [design direction](docs/design-direction.md) for the kinds of games AIGDK is built for and the [roadmap](docs/roadmap.md) for current milestones.
+See [design direction](docs/design-direction.md) for the kinds of games AI GDK is built for and the [roadmap](docs/roadmap.md) for current milestones.
 
 ## Game commands
 
 Replace `<id>` with a lowercase game ID such as `my-game`. After creating a game, run `pnpm install` to link its dependencies and update the shared lockfile.
 
-Keep private games in a separate private checkout. Studio currently discovers games under the current checkout’s `games/` directory. Use a private copy of the AIGDK workspace to develop those games with Studio.
+Keep private games in a separate private checkout. Studio currently discovers games under the current checkout’s `games/` directory. Use a private copy of the AI GDK workspace to develop those games with Studio.
 
 | Command | What it does |
 | --- | --- |
@@ -66,4 +66,4 @@ Run `pnpm typecheck` and `pnpm test` before opening a pull request. See [Contrib
 
 ## License
 
-AIGDK and the example game code use the [MIT license](LICENSE). The Signal Room artwork and audio are available under the [demo media terms](games/signal-room/media-license.md).
+AI GDK and the example game code use the [MIT license](LICENSE). The Signal Room artwork and audio are available under the [demo media terms](games/signal-room/media-license.md).

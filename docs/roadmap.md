@@ -1,6 +1,6 @@
 # Development and publishing roadmap
 
-Aim to ship a small standalone browser game with a complete ending in about one month. Use the first game to find what AIGDK needs to improve. Signal Room remains the public demo and a way to check the authoring loop.
+Aim to ship a small standalone browser game with a complete ending in about one month. Use the first game to find what AI GDK needs to improve. Signal Room remains the public demo and a way to check the authoring loop.
 
 ## Before starting the first game
 

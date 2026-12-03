@@ -41,6 +41,7 @@ import { Badge, ErrorAlert, FlowLoading, Spinner } from './studio-feedback.tsx';
 import { studioPost } from './studio-api.ts';
 import { projectSections, sidebarOverlayQuery, useStudio } from './studio-store.ts';
 import { ViewportControls } from './viewport-controls.tsx';
+import { studioTitle, studioVersion } from '../studio-info.ts';
 import '@fontsource/ibm-plex-mono/latin-400.css';
 import '@fontsource/ibm-plex-mono/latin-500.css';
 import '@fontsource-variable/geist';
@@ -253,7 +254,7 @@ function Studio() {
   const explorerConnection = currentFlowBundle && !currentFlowRoute ? currentFlowBundle : undefined;
   const projectTitle = game?.title ?? snapshot?.games.find(({ id }) => id === pickerValue)?.title;
   const breadcrumbs = settingsOpen ? ['Settings', 'Appearance'] : projectTitle
-    ? [projectTitle, sceneTools ? 'Scenes' : catalogView ? contentLabels[contentKind] : tab] : ['AIGDK Studio'];
+    ? [projectTitle, sceneTools ? 'Scenes' : catalogView ? contentLabels[contentKind] : tab] : [studioTitle];
   if (!settingsOpen && projectTitle && tab === 'Project') breadcrumbs.push(projectSections[projectSection]);
   if (!settingsOpen && currentFlowRoute) breadcrumbs.push(currentFlowRoute.label);
   else if (!settingsOpen && currentFlowBundle && game) {
@@ -408,6 +409,15 @@ function Studio() {
                   <PanelLeft aria-hidden="true" />
                 </IconButton>
               </div>
+              <div className="rail-group rail-project">
+                <IconButton label="Project" side="right" aria-current={!settingsOpen && tab === 'Project' ? 'page' : undefined}
+                  data-active={(!settingsOpen && tab === 'Project') || undefined} onClick={() => {
+                    actions.showProject();
+                    if (!navigationVisible) toggleSidebar('navigation');
+                  }}>
+                  <Box aria-hidden="true" />
+                </IconButton>
+              </div>
               <Tabs.List className="rail-group rail-views" aria-label="Studio views">
                 {workspaceViews.map((view) => {
                   const Icon = viewIcons[view];
@@ -424,19 +434,16 @@ function Studio() {
               </div>
             </ScrollArea>
             <div className="rail-group rail-settings">
-              <IconButton label="Project" side="right" aria-current={!settingsOpen && tab === 'Project' ? 'page' : undefined}
-                data-active={(!settingsOpen && tab === 'Project') || undefined} onClick={() => {
-                  actions.showProject();
-                  if (!navigationVisible) toggleSidebar('navigation');
-                }}>
-                <Box aria-hidden="true" />
-              </IconButton>
               <IconButton label="Settings" side="right" aria-pressed={settingsOpen} data-active={settingsOpen || undefined} onClick={actions.toggleSettings}>
                 <Settings aria-hidden="true" />
               </IconButton>
             </div>
           </div>
           <aside id="workspace-sidebar" className="workspace-sidebar" aria-label="Workspace sidebar" hidden={!navigationVisible}>
+          <div className="workspace-sidebar-header">
+            <span className="truncate">{studioTitle}</span>
+            <span className="shrink-0 text-muted-foreground">v{studioVersion}</span>
+          </div>
           <header className="workspace-sidebar-header">
             <h2>{settingsOpen ? 'Settings' : sidebarView}</h2>
             <ProjectsDialog activeId={pickerValue} {...(!settingsOpen && tab === 'Project' && {
@@ -454,21 +461,22 @@ function Studio() {
               </IconButton>
             </div>}
           </header>
-          <ScrollArea className="sidebar-scroll" horizontal={false} viewport={{ 'aria-label': settingsOpen ? 'Settings navigation' : 'Navigation records' }}>
-          {settingsOpen && <nav className="sidebar-navigator" aria-label="Settings sections">
+          {(settingsOpen || tab === 'Project') && <ScrollArea className="sidebar-scroll" horizontal={false}
+            viewport={{ 'aria-label': settingsOpen ? 'Settings navigation' : 'Project navigation' }}>
+          {settingsOpen ? <nav className="sidebar-navigator" aria-label="Settings sections">
             <div aria-current="page" className="sidebar-row"><Palette aria-hidden="true" /><span className="sidebar-label">Appearance</span></div>
-          </nav>}
-          {!settingsOpen && tab === 'Project' && game && <ProjectNavigator selected={projectSection}
+          </nav> : game && <ProjectNavigator selected={projectSection}
             onSelect={(section) => actions.showProjectSection(section, sidebarsOverlay)} />}
-          <Tabs.Panel value="Game Content" keepMounted>{game && <SidebarSearch key={game.id} label="Search game content">
+          </ScrollArea>}
+          <Tabs.Panel value="Game Content" className="sidebar-view" keepMounted>{game && <SidebarSearch key={game.id} label="Search game content">
             {(query) => <ContentNavigator catalog={game.catalog} activeKind={contentKind} selected={contentId} query={query}
               pick={chooseContent} browse={browseContent} remove={(record) => requestRemoval({ kind: 'content', id: record.id }, record.title)} />}
           </SidebarSearch>}</Tabs.Panel>
-          <Tabs.Panel value="Assets" keepMounted>{game && gameAssets && <SidebarSearch key={game.id} label="Search assets">
+          <Tabs.Panel value="Assets" className="sidebar-view" keepMounted>{game && gameAssets && <SidebarSearch key={game.id} label="Search assets">
             {(query) => <AssetNavigator assets={gameAssets} selected={asset ? { id: asset.id, path: assetPath } : undefined}
               choose={chooseAsset} remove={removeAsset} query={query} />}
           </SidebarSearch>}</Tabs.Panel>
-          <Tabs.Panel value="Scenes" keepMounted>{game && gameScenes && <SidebarSearch key={game.id} label="Search scenes">
+          <Tabs.Panel value="Scenes" className="sidebar-view" keepMounted>{game && gameScenes && <SidebarSearch key={game.id} label="Search scenes">
             {(query) => <SceneNavigator gameId={game.id} scenes={gameScenes} selected={explorerConnection ? undefined : scene?.id}
               connection={explorerConnection}
               selectedPart={selectedPart} query={query} inspectScene={inspectingScene}
@@ -489,7 +497,6 @@ function Studio() {
                 if (record) selectScenePart(record, part, undefined, true);
               }} />}
           </SidebarSearch>}</Tabs.Panel>
-          </ScrollArea>
           </aside>
         </Tabs.Root>
       {navigationVisible && !sidebarsOverlay && !chatPointMode && <SidebarResizer side="navigation" />}

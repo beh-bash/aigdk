@@ -68,7 +68,7 @@ function gameIdentity(token: string, stopToken: string, close: () => Promise<voi
 
 export async function startGameDev(repository: string, id: string, port?: number): Promise<string> {
   gameId.parse(id);
-  if (port === studioPort) throw new Error(`Port ${studioPort} is reserved for AIGDK Studio.`);
+  if (port === studioPort) throw new Error(`Port ${studioPort} is reserved for AI GDK Studio.`);
 
   const cache = join(repository, 'ui-output', 'dev-servers');
   await mkdir(cache, { recursive: true });

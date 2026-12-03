@@ -1,6 +1,6 @@
 # Game design and engine direction
 
-AIGDK is an AI-assisted development kit for cinematic, scene-based adventure RPGs. The player moves between authored viewpoints, inspects the environment, talks to characters, and changes the world through choices and actions. Illustrated scenes can be rooms, close-ups, or alternate angles. This model supports first-person point-and-click exploration with inventory, dialogue, alternate solutions, and interconnected routes.
+AI GDK is an AI-assisted development kit for cinematic, scene-based adventure RPGs. The player moves between authored viewpoints, inspects the environment, talks to characters, and changes the world through choices and actions. Illustrated scenes can be rooms, close-ups, or alternate angles. This model supports first-person point-and-click exploration with inventory, dialogue, alternate solutions, and interconnected routes.
 
 ## Creative references
 

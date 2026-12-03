@@ -1,12 +1,12 @@
-# AIGDK architecture
+# AI GDK architecture
 
-AIGDK stands for **AI Game Development Kit**. Studio is the visual editor, DevKit supplies the authoring and build tools, and Engine provides the shared runtime that games use in the browser.
+AI GDK stands for **AI Game Development Kit**. Studio is the visual editor, DevKit supplies the authoring and build tools, and Engine provides the shared runtime that games use in the browser.
 
 ## Package boundaries
 
-- **AIGDK Engine** spans `packages/engine`, `graphics`, `ui`, `audio`, and `schemas`. The Engine provides the pure scene, interaction, puzzle, dialogue, and encounter runtime. Schemas holds the shared Zod contracts. The UI package provides React building blocks including the dialogue panel. Signal Room uses PixiJS and Howler.js in its own view and audio adapter.
-- **AIGDK DevKit** lives in `devkit/`. It gives Codex shared authoring workflows, templates, and small tools. It owns scaffolding, file validation, and ZIP export.
-- **AIGDK Studio** lives in `apps/studio/`. Its standalone React and Tailwind web app edits hotspots, visualizes scene connections, and hosts Codex chat. A loopback API reads and writes canonical game files through DevKit and streams Codex App Server events. Games depend on the Engine packages and export through DevKit.
+- **AI GDK Engine** spans `packages/engine`, `graphics`, `ui`, `audio`, and `schemas`. The Engine provides the pure scene, interaction, puzzle, dialogue, and encounter runtime. Schemas holds the shared Zod contracts. The UI package provides React building blocks including the dialogue panel. Signal Room uses PixiJS and Howler.js in its own view and audio adapter.
+- **AI GDK DevKit** lives in `devkit/`. It gives Codex shared authoring workflows, templates, and small tools. It owns scaffolding, file validation, and ZIP export.
+- **AI GDK Studio** lives in `apps/studio/`. Its standalone React and Tailwind web app edits hotspots, visualizes scene connections, and hosts Codex chat. A loopback API reads and writes canonical game files through DevKit and streams Codex App Server events. Games depend on the Engine packages and export through DevKit.
 - **Games** live under `games/<id>/`. Each owns its content, assets, configuration, and mechanics. Source-exported ESM workspace packages let Vite watch shared edits directly. Tailwind scans game sources and shared UI explicitly.
 
 A room's lock puzzle belongs to its game. Keeping hotspots aligned as a scene resizes is a candidate for shared graphics. If authors repeatedly find misaligned hotspots by hand, a DevKit validation check or a Studio overlay could catch the issue earlier. Keep a feature local while its shared purpose is unclear, then extract the smallest useful part when a concrete need emerges.

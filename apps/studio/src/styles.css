@@ -288,7 +288,7 @@ code { font-family: ui-monospace, Consolas, monospace; font-size: .86em; }
 .rail-settings { padding-block-end: var(--workspace-bottom-control-offset); }
 .rail-views button { display: grid; place-items: center; width: calc(var(--rail-width) - .6rem); aspect-ratio: 1; border-radius: var(--radius-ui); color: var(--muted); }
 .rail-views button:hover:not(:disabled) { color: var(--text); background: var(--hover); }
-.rail-views button[data-active], .rail-settings button[data-active] { color: var(--accent); background: var(--selected); box-shadow: inset 2px 0 var(--accent); }
+.rail-group button[data-active] { color: var(--accent); background: var(--selected); box-shadow: inset 2px 0 var(--accent); }
 .studio [data-slot="button"], .studio-dialog [data-slot="button"], .appearance-popover [data-slot="button"] {
   font-size: var(--control-font);
   letter-spacing: var(--control-tracking);
@@ -305,7 +305,11 @@ code { font-family: ui-monospace, Consolas, monospace; font-size: .86em; }
   border-right: 1px solid var(--line);
 }
 .workspace-sidebar:not([hidden]) { display: flex; flex-direction: column; }
+.sidebar-view:not([hidden]), .sidebar-search { display: flex; flex: 1; min-height: 0; flex-direction: column; }
 .workspace-sidebar .sidebar-scroll { flex: 1; min-height: 0; }
+.sidebar-scroll [data-slot="scroll-area-scrollbar"] { opacity: 0; }
+.sidebar-scroll:is(:hover, :focus-within) [data-slot="scroll-area-scrollbar"],
+.sidebar-scroll [data-slot="scroll-area-scrollbar"][data-scrolling] { opacity: 1; }
 .workspace-sidebar-header {
   flex-shrink: 0;
   display: flex;

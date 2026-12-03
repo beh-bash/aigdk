@@ -1,4 +1,4 @@
-# Contributing to AIGDK
+# Contributing to AI GDK
 
 ## Git setup
 
@@ -37,10 +37,10 @@ With the signed-in GitHub CLI, push your branch with `git push -u origin HEAD` a
 
 ## Publish a release
 
-Publish when there is a useful milestone for people who want to try AIGDK. Start with `v0.1.0` as a GitHub prerelease. While the project is in `0.x`, use the next patch (`v0.1.1`) for fixes and the next minor (`v0.2.0`) for features or breaking changes. Call out any changes that require existing games to migrate. [Semantic Versioning](https://semver.org/)
+Publish when there is a useful milestone for people who want to try AI GDK. Start with `v0.1.0` as a GitHub prerelease. While the project is in `0.x`, use the next patch (`v0.1.1`) for fixes and the next minor (`v0.2.0`) for features or breaking changes. Call out any changes that require existing games to migrate. [Semantic Versioning](https://semver.org/)
 
 1. Choose a verified commit on `main`. Run the demo end to end and confirm a fresh clone can fetch its Git LFS media.
 2. Draft a GitHub Release with an annotated version tag for that commit. Include what changed, any upgrade steps, and known limitations. If you attach a playable Signal Room ZIP, build it from that same commit and test the extracted build over HTTP.
 3. Publish the draft when it is ready. Keep published tags stable. Fix a released bug in a new version.
 
-The release tag versions the AIGDK workspace. Keep the game schema version and workspace package versions tied to their own compatibility or publishing needs. [GitHub releases](https://docs.github.com/en/repositories/releasing-projects-on-github/about-releases)
+The release tag versions the AI GDK workspace. Keep the game schema version and workspace package versions tied to their own compatibility or publishing needs. [GitHub releases](https://docs.github.com/en/repositories/releasing-projects-on-github/about-releases)

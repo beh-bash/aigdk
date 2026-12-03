@@ -1,4 +1,6 @@
-# AIGDK
+# AI GDK
+
+- Write the display name as **AI GDK**. Use lowercase `aigdk` for paths, packages, and other identifiers.
 
 - Work in the [standalone Studio web app](apps/studio/README.md). Launch Studio in an external browser when requested. Start game previews through Studio’s Playtest control or on explicit request.
 - Use the Studio guides for [shared client state](apps/studio/state-management.md) and [sidebar navigation](apps/studio/README.md#sidebar-navigation). Follow [Contributing](CONTRIBUTING.md) for Git and releases.
