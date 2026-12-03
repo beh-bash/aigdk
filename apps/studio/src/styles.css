@@ -888,6 +888,8 @@ button.polygon-vertex { cursor: move; }
   }
 }
 @media (max-width: 560px) {
+  .scene-view-switch button { padding-inline: .35rem; }
+  .scene-view-switch button span { display: none; }
   .icon-picker-columns { grid-template-columns: 1fr; grid-template-rows: minmax(0, 3fr) minmax(0, 2fr); }
   .icon-picker-details { border-inline-start: 0; padding-inline-start: 0; border-top: 1px solid var(--line); padding-top: .5rem; }
   .appearance-preview-controls { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); }

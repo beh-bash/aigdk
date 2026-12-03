@@ -44,6 +44,7 @@ function saveRecentProjects(projects: string[]) {
   }
 }
 type WorkspaceTab = (typeof workspaceTabs)[number];
+type SceneView = Extract<WorkspaceTab, 'Scenes' | 'Flow'>;
 type ToolTab = 'inspector' | 'codex';
 type Reference = { sceneId: string; index: number };
 type Preview = { gameId: string; url: string };
@@ -59,6 +60,7 @@ type StudioState = {
   contentKind: ContentRecord['kind'];
   assetSelection?: AssetSelection | undefined;
   tab: WorkspaceTab;
+  sceneView: SceneView;
   projectSection: ProjectSection;
   settingsOpen: boolean;
   sidebarsOverlay: boolean;
@@ -95,7 +97,9 @@ type StudioActions = {
     reference?: number;
     inspect?: boolean;
   }) => void;
-  showView: (tab: WorkspaceTab) => void;
+  showProject: () => void;
+  showScenes: () => void;
+  showSceneView: (view: SceneView) => void;
   showProjectSection: (section: ProjectSection, closeNavigation: boolean) => void;
   toggleSettings: () => void;
   showTool: (tool: ToolTab) => void;
@@ -176,6 +180,7 @@ export const useStudio = create<StudioState & { actions: StudioActions }>()((set
     contentId,
     contentKind: collection ?? 'location',
     tab: assetId ? 'Assets' : contentId || collection ? 'Content' : 'Scenes',
+    sceneView: 'Scenes',
     projectSection: 'summary',
     settingsOpen: false,
     toolTab: 'inspector',
@@ -260,11 +265,23 @@ export const useStudio = create<StudioState & { actions: StudioActions }>()((set
           target,
           variantId,
           reference: reference === undefined ? undefined : { sceneId, index: reference },
-          ...(openCanvas && { tab: 'Scenes' }),
+          tab: openCanvas ? 'Scenes' : current.sceneView,
+          ...(openCanvas && { sceneView: 'Scenes' }),
           ...(inspect && current.toolTab === 'inspector' && { toolsOpen: true }),
         });
       },
-      showView: (tab) => set({ tab, settingsOpen: false }),
+      showProject: () => set({ tab: 'Project', settingsOpen: false }),
+      showScenes() {
+        const { snapshot, target, reference, sceneView, actions } = get();
+        const game = snapshot?.selected;
+        const scene = game?.scenes?.find(({ id }) => id === target?.sceneId) ?? game?.scenes?.[0];
+        if (game && scene) actions.chooseScene(game.id, scene.id, {
+          hotspot: target?.kind === 'hotspot' && target.sceneId === scene.id ? target.hotspotId : undefined,
+          ...(reference?.sceneId === scene.id && { reference: reference.index }),
+        });
+        set({ tab: sceneView, settingsOpen: false });
+      },
+      showSceneView: (sceneView) => set({ tab: sceneView, sceneView, settingsOpen: false }),
       showProjectSection: (projectSection, closeNavigation) => set({
         projectSection, ...(closeNavigation && { navigationOpen: false }),
       }),
@@ -274,7 +291,7 @@ export const useStudio = create<StudioState & { actions: StudioActions }>()((set
         if (get().toolTab === 'inspector') set({ toolsOpen: true });
       },
       prepareDrawing: (toolsOpen) => set(({ toolTab }) => ({
-        tab: 'Scenes', ...(toolTab === 'inspector' && { toolsOpen }),
+        tab: 'Scenes', sceneView: 'Scenes', ...(toolTab === 'inspector' && { toolsOpen }),
       })),
       setSidebarLayout(sidebarsOverlay) {
         const { sidebarsOverlay: current, navigationOpen, toolsOpen } = get();
@@ -306,7 +323,7 @@ export const useStudio = create<StudioState & { actions: StudioActions }>()((set
           refresh: refresh + 1,
           creation: undefined,
           ...(scene
-            ? { target: scene, variantId: undefined, reference: undefined, tab: 'Scenes',
+            ? { target: scene, variantId: undefined, reference: undefined, tab: 'Scenes', sceneView: 'Scenes',
               ...(get().toolTab === 'inspector' && { toolsOpen: true }) }
             : { assetSelection: { id: record.id }, tab: 'Assets' }),
           ...(askCodex && authoringDraft(gameId, record.kind, record.id)),

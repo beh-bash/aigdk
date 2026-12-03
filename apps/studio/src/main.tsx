@@ -7,7 +7,7 @@ import { Tabs } from '@base-ui/react/tabs';
 import { Tooltip } from '@base-ui/react/tooltip';
 import { Toggle } from '@base-ui/react/toggle';
 import { ToggleGroup } from '@base-ui/react/toggle-group';
-import { ArrowLeft, Box, ChevronRight, ExternalLink, FolderOpen, GitFork, LayoutPanelLeft, MessageSquare, Palette, PanelLeft, PanelRight, Play, Plus, Settings, SlidersHorizontal, Sparkles, Square, Trash2 } from './studio-icons.tsx';
+import { ArrowLeft, Box, ChevronRight, ExternalLink, FolderOpen, GitFork, Image, LayoutPanelLeft, MessageSquare, Palette, PanelLeft, PanelRight, Play, Plus, Settings, SlidersHorizontal, Sparkles, Square, Trash2 } from './studio-icons.tsx';
 import { AssetImport } from './asset-import.tsx';
 import type { GameInspection, NumberedScenePoint, StudioWorkspace } from './contracts.ts';
 import { AppearanceEffects, AppearanceSettings } from './appearance.tsx';
@@ -45,8 +45,12 @@ import '@fontsource/ibm-plex-mono/latin-500.css';
 import '@fontsource-variable/geist';
 import './styles.css';
 
-const workspaceViews = ['Project', 'Explorer', 'Flow'] as const;
-const viewIcons = { Project: Box, Explorer: LayoutPanelLeft, Flow: GitFork };
+const workspaceViews = ['Project', 'Explorer'] as const;
+const viewIcons = { Project: Box, Explorer: LayoutPanelLeft };
+const sceneViews = [
+  { value: 'Scenes', label: 'Canvas', Icon: Image },
+  { value: 'Flow', label: 'Flow', Icon: GitFork },
+] as const;
 const sidebarToggleClass = 'aria-expanded:bg-transparent aria-expanded:hover:bg-muted';
 const loadSceneGraph = () => import('./scene-graph.tsx');
 const SceneGraph = lazy(() => loadSceneGraph().then(({ SceneGraph }) => ({ default: SceneGraph })));
@@ -161,7 +165,7 @@ function Studio() {
     : placedPart;
   const projectTitle = game?.title ?? snapshot?.games.find(({ id }) => id === pickerValue)?.title;
   const breadcrumbs = settingsOpen ? ['Settings', 'Appearance'] : projectTitle
-    ? [projectTitle, catalogView ? contentLabels[contentKind] : tab] : ['AIGDK Studio'];
+    ? [projectTitle, sceneTools ? 'Scenes' : catalogView ? contentLabels[contentKind] : tab] : ['AIGDK Studio'];
   if (!settingsOpen && projectTitle && tab === 'Project') breadcrumbs.push(projectSections[projectSection]);
   if (!settingsOpen && currentFlowRoute) breadcrumbs.push(currentFlowRoute.label);
   else if (!settingsOpen && currentFlowBundle && game) {
@@ -216,7 +220,7 @@ function Studio() {
       setFlowConnection(undefined);
       setEntranceFocus(undefined);
       setPlacedFocus(undefined);
-      actions.chooseScene(game.id, link.sceneId, { openCanvas: true, ...(link.kind === 'hotspot' && { hotspot: link.hotspotId }) });
+      actions.chooseScene(game.id, link.sceneId, { ...(link.kind === 'hotspot' && { hotspot: link.hotspotId, openCanvas: true }) });
     }
   }
 
@@ -303,10 +307,10 @@ function Studio() {
       {game && creation && <CreateRecord kind={creation} gameId={game.id} scenes={game.scenes ?? undefined} assetKind={tab === 'Assets' && asset?.kind === 'audio' ? 'audio' : 'image'}
         close={() => actions.setCreation(undefined)} created={completeCreation} />}
 
-        <Tabs.Root className="workspace-navigation" value={settingsOpen ? 'Settings' : tab === 'Project' || tab === 'Flow' ? tab : 'Explorer'} orientation="vertical" inert={chatPointMode}
+        <Tabs.Root className="workspace-navigation" value={settingsOpen ? 'Settings' : tab === 'Project' ? 'Project' : 'Explorer'} orientation="vertical" inert={chatPointMode}
           onValueChange={(value) => {
-            if (value === 'Explorer') actions.showView('Scenes');
-            else if (value === 'Project' || value === 'Flow') actions.showView(value);
+            if (value === 'Explorer') actions.showScenes();
+            else if (value === 'Project') actions.showProject();
           }}>
           <div className="workspace-rail">
             <ScrollArea className="rail-scroll" horizontal={false}>
@@ -337,15 +341,6 @@ function Studio() {
           <aside id="workspace-sidebar" className="workspace-sidebar" aria-label="Workspace sidebar" hidden={!navigationVisible}>
           <header className="workspace-sidebar-header">
             <h2>{settingsOpen ? 'Settings' : tab === 'Project' ? 'Project' : 'Explorer'}</h2>
-            {!settingsOpen && tab !== 'Project' && game?.scenes && <IconButton label="Add scene" side="bottom" size="icon-sm"
-              onClick={() => actions.setCreation('scene')}><Plus aria-hidden="true" /></IconButton>}
-            {!settingsOpen && tab !== 'Project' && game?.assets && <div className="flex shrink-0 items-center gap-1">
-              <AssetImport key={game.id} projectId={game.id} assets={game.assets}
-                accepted={(result) => actions.acceptAssets(game.id, result)} select={(id) => chooseAsset({ id })} />
-              <IconButton label="Generate with Codex" side="bottom" size="icon-sm" onClick={() => actions.setCreation('asset')}>
-                <Sparkles aria-hidden="true" />
-              </IconButton>
-            </div>}
           </header>
           <ScrollArea className="sidebar-scroll" horizontal={false} viewport={{ 'aria-label': settingsOpen ? 'Settings navigation' : 'Navigation records' }}>
           {settingsOpen && <nav className="sidebar-navigator" aria-label="Settings sections">
@@ -356,6 +351,16 @@ function Studio() {
           {!settingsOpen && tab !== 'Project' && game && <StudioExplorer key={game.id} catalog={game.catalog}
             selected={catalogView ? contentId : undefined} activeKind={catalogView ? contentKind : undefined}
             selectedAsset={tab === 'Assets' ? asset?.id : undefined} pick={chooseContent} browse={browseContent} create={createContent}
+            browseScenes={actions.showScenes}
+            sceneActions={game.scenes && <IconButton label="Add scene" side="bottom" size="icon-sm"
+              onClick={() => actions.setCreation('scene')}><Plus aria-hidden="true" /></IconButton>}
+            assetActions={game.assets && <div className="flex shrink-0 items-center gap-1">
+              <AssetImport projectId={game.id} assets={game.assets}
+                accepted={(result) => actions.acceptAssets(game.id, result)} select={(id) => chooseAsset({ id })} />
+              <IconButton label="Generate with Codex" side="bottom" size="icon-sm" onClick={() => actions.setCreation('asset')}>
+                <Sparkles aria-hidden="true" />
+              </IconButton>
+            </div>}
             remove={(record) => requestRemoval({ kind: 'content', id: record.id }, record.title)}
             matchesAssets={(query) => !!game.assets?.some((asset) => assetMatchesSearch(asset, query))}
             matchesScenes={(query) => !!game.scenes?.some((scene) => sceneMatchesSearch(scene, query))}
@@ -373,14 +378,14 @@ function Studio() {
                 setFlowConnection(undefined);
                 setEntranceFocus(undefined);
                 setPlacedFocus(undefined);
-                actions.chooseScene(game.id, id, { ...(variant !== undefined && { variant }), openCanvas: tab !== 'Flow' });
+                actions.chooseScene(game.id, id, { ...(variant !== undefined && { variant }) });
                 if (tab === 'Flow') sceneGraph.current?.centerScene(id);
               }} onPart={(id, part) => {
                 setFlowRoute(undefined);
                 setFlowConnection(undefined);
                 setEntranceFocus(part.kind === 'entrance' ? { gameId: game.id, sceneId: id, entranceId: part.id } : undefined);
                 setPlacedFocus(part.kind === 'actor' || part.kind === 'prop' ? { gameId: game.id, sceneId: id, part } : undefined);
-                actions.chooseScene(game.id, id, { openCanvas: part.kind === 'hotspot' || tab !== 'Flow',
+                actions.chooseScene(game.id, id, { openCanvas: part.kind === 'hotspot',
                   hotspot: part.kind === 'hotspot' ? part.id : undefined,
                   ...(part.kind === 'reference' && { reference: part.index }), inspect: true });
                 if (tab === 'Flow' && part.kind !== 'hotspot') sceneGraph.current?.centerScene(id);
@@ -400,11 +405,22 @@ function Studio() {
               {breadcrumbs.map((label, index) => <li key={index}>
                 {index > 0 && <ChevronRight aria-hidden="true" />}
                 {index === 0 && !settingsOpen && game && tab !== 'Project'
-                  ? <Button variant="ghost" size="xs" title={label} onClick={() => actions.showView('Project')}>{label}</Button>
+                  ? <Button variant="ghost" size="xs" title={label} onClick={actions.showProject}>{label}</Button>
                   : <span title={label} aria-current={index === breadcrumbs.length - 1 ? 'page' : undefined}>{label}</span>}
               </li>)}
             </ol>
           </nav>
+          {!settingsOpen && sceneTools && game?.scenes && <ToggleGroup aria-label="Scene view"
+            className="scene-view-switch flex shrink-0 items-center rounded-(--radius-ui) border border-border p-0.5"
+            value={[tab]} onValueChange={([view]) => {
+              if (view === 'Scenes' || view === 'Flow') actions.showSceneView(view);
+            }}>
+            {sceneViews.map(({ value, label, Icon }) =>
+              <Toggle key={value} value={value} aria-label={label} title={label}
+                className={buttonVariants({ variant: tab === value ? 'secondary' : 'ghost', size: 'xs' })}>
+                <Icon aria-hidden="true" /><span>{label}</span>
+              </Toggle>)}
+          </ToggleGroup>}
           <div className="flex shrink-0 items-center gap-1">
             <div className="flex items-center gap-1" role="group" aria-label="Project actions">
               <Tooltip.Root>
@@ -621,7 +637,7 @@ function Studio() {
               : catalogView && content ? <>
                 {returnToScene && <Button variant="ghost" size="xs" onClick={() => {
                   actions.chooseScene(game.id, returnToScene.sceneId, { hotspot: returnToScene.hotspot,
-                    variant: returnToScene.variant ?? null, openCanvas: true });
+                    variant: returnToScene.variant ?? null });
                   setContentOrigin(undefined);
                 }}><ArrowLeft aria-hidden="true" />Back to scene</Button>}
                 <p className="notice">{content.summary}</p>

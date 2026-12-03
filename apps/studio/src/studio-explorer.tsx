@@ -10,7 +10,8 @@ import { RecordContextMenu } from './record-context-menu.tsx';
 
 type Kind = ContentRecord['kind'];
 
-export function StudioExplorer({ catalog, selected, activeKind, selectedAsset, pick, browse, create, remove, scenes, assets, matchesScenes, matchesAssets }: {
+export function StudioExplorer({ catalog, selected, activeKind, selectedAsset, pick, browse, create, remove, scenes, assets, matchesScenes, matchesAssets,
+  browseScenes, sceneActions, assetActions }: {
   catalog: ContentRecord[] | null;
   selected: string | undefined;
   activeKind: Kind | undefined;
@@ -23,6 +24,9 @@ export function StudioExplorer({ catalog, selected, activeKind, selectedAsset, p
   assets: (query: string) => ReactNode;
   matchesScenes: (query: string) => boolean;
   matchesAssets: (query: string) => boolean;
+  browseScenes: () => void;
+  sceneActions: ReactNode;
+  assetActions: ReactNode;
 }) {
   const [search, setSearch] = useState('');
   const query = search.trim().toLocaleLowerCase();
@@ -41,7 +45,8 @@ export function StudioExplorer({ catalog, selected, activeKind, selectedAsset, p
         onChange={(event) => setSearch(event.currentTarget.value)} />
     </div>
     <ul className="sidebar-navigator explorer-sections">
-      <ExplorerBranch label="Scenes" icon={LayoutPanelLeft} initiallyOpen searchOpen={!!query} hidden={!showScenes}>{scenes(query)}</ExplorerBranch>
+      <ExplorerBranch label="Scenes" icon={LayoutPanelLeft} initiallyOpen searchOpen={!!query} hidden={!showScenes}
+        onBrowse={browseScenes} action={sceneActions} alwaysShowAction>{scenes(query)}</ExplorerBranch>
       <ExplorerBranch label="Game Content" icon={Box} searchOpen={!!query} hidden={!showContent} reveal={activeKind}>
         <ul className="sidebar-branch">
         {byKind.map(({ kind, label, records }) => <ExplorerBranch key={kind} label={label} icon={Folder}
@@ -64,13 +69,14 @@ export function StudioExplorer({ catalog, selected, activeKind, selectedAsset, p
         </ExplorerBranch>)}
         </ul>
       </ExplorerBranch>
-      <ExplorerBranch label="Assets" icon={MediaLibrary} searchOpen={!!query} hidden={!showAssets} reveal={selectedAsset}>{assets(query)}</ExplorerBranch>
+      <ExplorerBranch label="Assets" icon={MediaLibrary} searchOpen={!!query} hidden={!showAssets} reveal={selectedAsset}
+        action={assetActions} alwaysShowAction>{assets(query)}</ExplorerBranch>
     </ul>
     {query && !hasResults && <p className="rail-empty notice" role="status">No matching records.</p>}
   </nav>;
 }
 
-function ExplorerBranch({ label, icon: Icon, children, initiallyOpen = false, searchOpen, hidden, reveal, current, onBrowse, action }: {
+function ExplorerBranch({ label, icon: Icon, children, initiallyOpen = false, searchOpen, hidden, reveal, current, onBrowse, action, alwaysShowAction }: {
   label: string;
   icon: typeof Folder;
   children: ReactNode;
@@ -81,6 +87,7 @@ function ExplorerBranch({ label, icon: Icon, children, initiallyOpen = false, se
   current?: boolean;
   onBrowse?: () => void;
   action?: ReactNode;
+  alwaysShowAction?: boolean;
 }) {
   const [open, setOpen] = useState(initiallyOpen || !!reveal);
   const [previous, setPrevious] = useState(reveal);
@@ -95,7 +102,7 @@ function ExplorerBranch({ label, icon: Icon, children, initiallyOpen = false, se
           <ChevronRight className="sidebar-chevron" aria-hidden="true" /><Icon aria-hidden="true" />
           <span className="sidebar-label">{label}</span>
         </Collapsible.Trigger>
-        {(open || searchOpen) && action}
+        {(alwaysShowAction || open || searchOpen) && action}
       </div>
       <Collapsible.Panel keepMounted>{children}</Collapsible.Panel>
     </Collapsible.Root>
