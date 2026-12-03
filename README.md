@@ -2,7 +2,7 @@
 
 **AI GDK (AI Game Development Kit)** is an open-source toolkit for story-driven, point-and-click games that run in a browser. Build a game from illustrated scenes, close-ups, and conversations. A locked door might open with a key or after you persuade someone to let you in. Both routes can lead to the same room, and what you did to get there can change what happens inside.
 
-Developed by Behdad Bashiripour with OpenAI Codex from the project's first commit.
+OpenAI Codex has been the primary author of the code from the first commit. Behdad Bashiripour directs and maintains the project.
 
 ## Start a game
 
