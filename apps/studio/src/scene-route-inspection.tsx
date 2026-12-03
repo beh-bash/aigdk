@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef } from 'react';
 import type { GameCondition } from '@aigdk/schemas';
 import type { GameInspection } from './contracts.ts';
-import type { SceneRoute } from './scene-flow-layout.ts';
+import type { SceneRoute, SceneRouteBundle } from './scene-flow-layout.ts';
 import { ArrowLeft, ArrowRight, Pencil, Trash2 } from './studio-icons.tsx';
 import { Button } from './button.tsx';
 
@@ -12,6 +12,32 @@ function describe(condition: GameCondition, title: (id: string) => string) {
     case 'puzzle-complete': return 'Completed ' + title(condition.puzzleId);
     case 'in-scene': return 'In ' + title(condition.sceneId);
   }
+}
+
+export function SceneRouteList({ bundle, game, back, select }: {
+  bundle: SceneRouteBundle; game: GameInspection; back: () => void; select: (route: SceneRoute) => void;
+}) {
+  const panel = useRef<HTMLElement>(null);
+  useLayoutEffect(() => { panel.current?.focus(); }, [bundle.id]);
+  const sceneName = (id: string) => game.scenes?.find((scene) => scene.id === id)?.title ?? id;
+  const recordName = (id: string) => game.catalog?.find((record) => record.id === id)?.title ?? sceneName(id);
+  return <section ref={panel} tabIndex={-1} aria-label="Connection routes" className="scene-inspection">
+    <header className="scene-inspection-heading">
+      <Button variant="ghost" size="xs" onClick={back}><ArrowLeft aria-hidden="true" />Back to scene</Button>
+      <h2>{sceneName(bundle.source)} {bundle.twoWay ? '↔' : '→'} {sceneName(bundle.target)}</h2>
+    </header>
+    <ul className="grid gap-1">
+      {bundle.routes.map((route) => <li key={route.id}>
+        <Button variant="ghost" className="inspector-record h-auto py-2" onClick={() => select(route)}>
+          <span className="grid min-w-0 gap-1 whitespace-normal">
+            <strong>{route.label}</strong>
+            <small className="text-muted-foreground">{sceneName(route.source)} → {sceneName(route.target)} · {route.kind === 'entrance' ? 'Entrance' : 'Hotspot'}</small>
+            {route.conditions?.map((condition, index) => <small key={index}>{describe(condition, recordName)}</small>)}
+          </span><ArrowRight aria-hidden="true" />
+        </Button>
+      </li>)}
+    </ul>
+  </section>;
 }
 
 export function SceneRouteInspection({ route, game, showScene, back, edit, remove }: {
@@ -30,7 +56,7 @@ export function SceneRouteInspection({ route, game, showScene, back, edit, remov
 
   return <section ref={panel} tabIndex={-1} aria-label="Selected route" className="scene-inspection">
     <header className="scene-inspection-heading">
-      <Button variant="ghost" size="xs" onClick={back}><ArrowLeft aria-hidden="true" />Back to scene</Button>
+      <Button variant="ghost" size="xs" onClick={back}><ArrowLeft aria-hidden="true" />Back to routes</Button>
       <p>{route.kind === 'entrance' ? 'Entrance route' : 'Hotspot route'}</p>
       <h2>{route.label}</h2>
     </header>

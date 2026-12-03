@@ -51,24 +51,25 @@ function buildTree(assets: Assets, view: AssetView): Directory {
   return root;
 }
 
-function AssetEntries({ entries, parent, selected, choose, remove }: {
+function AssetEntries({ entries, parent, selected, choose, remove, searching }: {
   entries: Directory;
   parent: string;
   selected: AssetSelection | undefined;
   choose: (selection: AssetSelection) => void;
   remove: (id: string) => void;
+  searching: boolean;
 }) {
   return <ul className={parent ? 'sidebar-branch' : undefined}>
     {[...entries.folders.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([name, folder]) => {
       const path = parent ? `${parent}/${name}` : name;
       return <li key={name}>
-        <Collapsible.Root defaultOpen={!parent || path === 'assets/masters' || parent === 'assets/masters' || path.startsWith('src') ||
+        <Collapsible.Root defaultOpen={searching || !parent || path === 'assets/masters' || parent === 'assets/masters' || path.startsWith('src') ||
           !!selected?.path?.startsWith(`${path}/`)}>
           <Collapsible.Trigger className="sidebar-row sidebar-group" title={name}>
             <ChevronRight className="sidebar-chevron" aria-hidden="true" />
             <Folder aria-hidden="true" /><span className="sidebar-label">{name}</span>
           </Collapsible.Trigger>
-          <Collapsible.Panel><AssetEntries entries={folder} parent={path} selected={selected} choose={choose} remove={remove} /></Collapsible.Panel>
+          <Collapsible.Panel><AssetEntries entries={folder} parent={path} selected={selected} choose={choose} remove={remove} searching={searching} /></Collapsible.Panel>
         </Collapsible.Root>
       </li>;
     })}
@@ -89,27 +90,30 @@ export function assetTitle(asset: Assets[number]): string {
   return asset.title ?? asset.id.replaceAll('-', ' ').replace(/\b[a-z]/g, (letter) => letter.toUpperCase());
 }
 
-export function AssetNavigator({ assets, selected, choose, view, selectView, remove }: {
+export function AssetNavigator({ assets, selected, choose, view, selectView, remove, query = '' }: {
   assets: Assets;
   selected: AssetSelection | undefined;
   choose: (selection: AssetSelection) => void;
   view: AssetView;
   selectView: (view: AssetView) => void;
   remove: (id: string) => void;
+  query?: string;
 }) {
-  const tree = buildTree(assets, view);
+  const tree = buildTree(query ? assets.filter((asset) =>
+    [assetTitle(asset), asset.id, ...asset.sourceFiles, asset.runtime ?? ''].some((value) => value.toLocaleLowerCase().includes(query))) : assets,
+  query ? 'files' : view);
   return <nav className="sidebar-navigator" aria-label="Asset browser">
     <Tabs.Root value={view} onValueChange={selectView}>
-      <Tabs.List className="workspace-views asset-views" aria-label="Asset views">
+      {!query && <Tabs.List className="workspace-views asset-views" aria-label="Asset views">
         {assetViews.map((value) => {
           const { Icon, label } = viewInfo[value];
           return <Tabs.Tab key={value} value={value} title={label}><Icon size={14} aria-hidden="true" /><span className="max-w-full truncate">{label}</span></Tabs.Tab>;
         })}
-      </Tabs.List>
+      </Tabs.List>}
       <Tabs.Panel value={view} key={view}>
         {tree.files.length || tree.folders.size
-          ? <AssetEntries entries={tree} parent="" selected={selected} choose={choose} remove={remove} />
-          : <p className="rail-empty notice">{viewInfo[view].empty}</p>}
+          ? <AssetEntries key={query ? 'search' : 'browse'} entries={tree} parent="" selected={selected} choose={choose} remove={remove} searching={!!query} />
+          : <p className="rail-empty notice">{query ? 'No matching assets.' : viewInfo[view].empty}</p>}
       </Tabs.Panel>
     </Tabs.Root>
   </nav>;

@@ -376,6 +376,7 @@ code { font-family: ui-monospace, Consolas, monospace; font-size: .86em; }
 }
 .workspace-views button[data-active] { border-color: var(--accent); color: var(--text); background: var(--selected); }
 .sidebar-navigator { padding: .7rem .5rem; }
+.explorer-sections .sidebar-navigator:not(.scene-navigator) { padding-block: .15rem; }
 .rail-empty {
   margin: .3rem .5rem .65rem;
   color: var(--muted);
@@ -651,6 +652,18 @@ button.polygon-vertex { cursor: move; }
   border-radius: var(--xy-node-border-radius, var(--xy-node-border-radius-default));
   background: var(--xy-node-background-color, var(--xy-node-background-color-default));
   color: var(--xy-node-color, var(--xy-node-color-default));
+}
+.flow-folder {
+  position: absolute;
+  display: flex;
+  align-items: flex-start;
+  gap: .45rem;
+  padding: .8rem 1rem;
+  border: 1px solid var(--control-line);
+  border-radius: var(--radius-ui);
+  color: var(--muted);
+  font: .8rem var(--font-chrome);
+  pointer-events: none;
 }
 .flow-scene-card[data-selected="true"] {
   border-color: var(--accent);

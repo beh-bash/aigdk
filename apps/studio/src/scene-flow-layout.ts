@@ -41,6 +41,29 @@ export type SceneRoute = {
   shared?: true;
 };
 
+export type SceneRouteBundle = {
+  id: string;
+  source: string;
+  target: string;
+  twoWay: boolean;
+  routes: SceneRoute[];
+};
+
+export function bundleSceneRoutes(routes: SceneRoute[]): SceneRouteBundle[] {
+  const bundles = new Map<string, SceneRouteBundle>();
+  for (const route of routes) {
+    const id = 'connection/' + [route.source, route.target].sort().join('/');
+    const bundle = bundles.get(id);
+    if (bundle) {
+      bundle.routes.push(route);
+      if (route.source !== bundle.source) bundle.twoWay = true;
+    } else {
+      bundles.set(id, { id, source: route.source, target: route.target, twoWay: false, routes: [route] });
+    }
+  }
+  return [...bundles.values()];
+}
+
 export function readSceneRoutes(scenes: SceneManifest, catalog: ContentCatalog | null): SceneRoute[] {
   const sceneIds = new Set(scenes.map(({ id }) => id));
   const routes: SceneRoute[] = [];
@@ -77,31 +100,52 @@ export function readSceneRoutes(scenes: SceneManifest, catalog: ContentCatalog |
 export type FlowLayout = {
   nodes: Record<string, ElkPoint>;
   edges: Record<string, { path: string; label?: ElkPoint }>;
+  groups: { name: string; x: number; y: number; width: number; height: number }[];
 };
 
-export function layoutInput(scenes: SceneManifest, routes: SceneRoute[], startSceneId: string | undefined): ElkNode {
-  const ids = scenes.map(({ id }) => id).sort((a, b) => Number(b === startSceneId) - Number(a === startSceneId) || a.localeCompare(b, 'en'));
+const folderPrefix = 'folder/';
+
+export function layoutInput(scenes: SceneManifest, bundles: SceneRouteBundle[], startSceneId: string | undefined): ElkNode {
+  const children: ElkNode[] = [];
+  const folders = new Map<string, ElkNode[]>();
+  for (const { id, group } of scenes) {
+    const node: ElkNode = { id, width: sceneCardWidth, height: sceneCardHeight };
+    if (group === undefined) {
+      if (id === startSceneId) node.layoutOptions = { 'elk.layered.layering.layerConstraint': 'FIRST' };
+      children.push(node);
+      continue;
+    }
+    let members = folders.get(group);
+    if (!members) {
+      members = [];
+      folders.set(group, members);
+      children.push({ id: folderPrefix + group, children: members, layoutOptions: { 'elk.padding': '[top=44,left=24,bottom=24,right=24]' } });
+    }
+    members.push(node);
+  }
   return {
     id: 'flow',
     layoutOptions: {
       'elk.algorithm': 'layered',
       'elk.direction': 'RIGHT',
       'elk.edgeRouting': 'ORTHOGONAL',
+      'elk.hierarchyHandling': 'INCLUDE_CHILDREN',
       'elk.spacing.nodeNode': '60',
       'elk.layered.spacing.nodeNodeBetweenLayers': '100',
       'elk.layered.cycleBreaking.strategy': 'GREEDY_MODEL_ORDER',
+      'elk.layered.considerModelOrder.strategy': 'NODES_AND_EDGES',
     },
-    children: ids.map((id) => ({
-      id, width: sceneCardWidth, height: sceneCardHeight,
-      ...(id === startSceneId && { layoutOptions: { 'elk.layered.layering.layerConstraint': 'FIRST' } }),
-    })),
-    edges: routes.map(({ id, source, target, label }) => ({ id, sources: [source], targets: [target],
-      labels: [{ id: id + '/label', text: label, width: Math.min(196, Math.max(75, label.length * 7 + 16)), height: 24 }] })),
+    children,
+    edges: bundles.map(({ id, source, target, routes }) => {
+      const label = routes.length === 1 ? routes[0]!.label : routes.length + ' routes';
+      return { id, sources: [source], targets: [target],
+        labels: [{ id: id + '/label', text: label, width: Math.min(196, Math.max(75, label.length * 7 + 16)), height: 24 }] };
+    }),
   };
 }
 
 export async function arrangeFlow(input: ElkNode, signal: AbortSignal): Promise<FlowLayout> {
-  if (!input.children?.length) return { nodes: {}, edges: {} };
+  if (!input.children?.length) return { nodes: {}, edges: {}, groups: [] };
   const [{ default: ELK }, { default: workerUrl }] = await Promise.all([
     import('elkjs/lib/elk-api.js'), import('elkjs/lib/elk-worker.min.js?url'),
   ]);
@@ -116,8 +160,18 @@ export async function arrangeFlow(input: ElkNode, signal: AbortSignal): Promise<
   });
   try {
     const graph = await Promise.race([engine.layout(input), interrupted]);
+    const nodes: FlowLayout['nodes'] = {};
+    const groups: FlowLayout['groups'] = [];
+    for (const { id, x = 0, y = 0, width = 0, height = 0, children } of graph.children ?? []) {
+      if (!children) {
+        nodes[id] = { x, y };
+        continue;
+      }
+      groups.push({ name: id.slice(folderPrefix.length), x, y, width, height });
+      for (const member of children) nodes[member.id] = { x: x + (member.x ?? 0), y: y + (member.y ?? 0) };
+    }
     return {
-      nodes: Object.fromEntries((graph.children ?? []).map(({ id, x = 0, y = 0 }) => [id, { x, y }])),
+      nodes, groups,
       edges: Object.fromEntries((graph.edges ?? []).map(({ id, sections = [], labels }) => {
         const path = sections.map(({ startPoint, bendPoints = [], endPoint }) =>
           roundedPath([startPoint, ...bendPoints, endPoint])).join(' ');

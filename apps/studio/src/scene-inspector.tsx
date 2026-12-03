@@ -11,8 +11,9 @@ import { ErrorAlert, Spinner } from './studio-feedback.tsx';
 import { VariantsEditor } from './content-fields.tsx';
 import type { GameInspection } from './contracts.ts';
 import { studioPost } from './studio-api.ts';
+import type { ScenePart } from './scene-navigator.tsx';
 
-export function SceneInspector({ game, scene, contents, mediaActions, referenceIndex, entranceId, variantId, onSave }: {
+export function SceneInspector({ game, scene, contents, mediaActions, referenceIndex, entranceId, variantId, placedPart, onSave }: {
   game: GameInspection;
   scene: SceneManifest[number];
   contents: ReactNode;
@@ -20,6 +21,7 @@ export function SceneInspector({ game, scene, contents, mediaActions, referenceI
   referenceIndex?: number | undefined;
   entranceId?: string | undefined;
   variantId?: string | undefined;
+  placedPart?: ScenePart | undefined;
   onSave: (scenes: SceneManifest) => void;
 }) {
   const [draft, setDraft] = useState<{ previous: SceneDetails; next: SceneDetails }>();
@@ -28,24 +30,32 @@ export function SceneInspector({ game, scene, contents, mediaActions, referenceI
   const [notice, setNotice] = useState<{ text: string; error?: boolean }>();
   const focusedReference = useRef<HTMLDivElement>(null);
   const entranceTarget = useRef<HTMLDivElement>(null);
+  const advanced = useRef<HTMLDetailsElement>(null);
   const formRef = useRef<HTMLFormElement>(null);
   const { title, summary, group, references, locationId, backgroundAssetId, actors, props, onEnter, variants, entrances } = scene;
   const current = { title, summary, group, references, locationId, backgroundAssetId, actors, props, onEnter, variants, entrances };
   const details = draft?.next ?? current;
   const assets = game.assets ?? [];
   const assetOptions = assets.map(({ id, title }) => ({ value: id, label: title ?? id }));
-  const [section, setSection] = useState(entranceId ? 'contents' : variantId || referenceIndex !== undefined ? 'media' : 'scene');
+  const [section, setSection] = useState(entranceId || placedPart ? 'contents' : variantId || referenceIndex !== undefined ? 'media' : 'scene');
 
   useEffect(() => {
-    if (entranceId) setSection('contents');
+    if (entranceId || placedPart) setSection('contents');
     else if (variantId || referenceIndex !== undefined) setSection('media');
-  }, [referenceIndex, entranceId, variantId]);
+  }, [referenceIndex, entranceId, variantId, placedPart]);
 
   useEffect(() => {
     focusedReference.current?.scrollIntoView({ block: 'nearest' });
     entranceTarget.current?.querySelector('input')?.focus({ preventScroll: true });
     entranceTarget.current?.scrollIntoView({ block: 'nearest' });
   }, [referenceIndex, entranceId, section]);
+
+  useEffect(() => {
+    if (!placedPart || section !== 'contents' || !advanced.current) return;
+    advanced.current.open = true;
+    const field = advanced.current.querySelector<HTMLTextAreaElement>(placedPart.kind === 'actor' ? '[name="Actors"]' : '[name="Props"]');
+    field?.scrollIntoView({ block: 'nearest' });
+  }, [placedPart, section]);
 
   function change(next: SceneDetails) {
     setNotice(undefined);
@@ -179,7 +189,8 @@ export function SceneInspector({ game, scene, contents, mediaActions, referenceI
             </IconButton>
           </div>)}
         </section>
-        <details className="scene-details"><summary>Advanced scene data</summary>
+        <details className="scene-details" ref={advanced}><summary>Advanced scene data</summary>
+          {placedPart && <p className="notice">{placedPart.label}</p>}
           {([['Actors', actors], ['Props', props], ['Entry effects', onEnter]] as const).map(([label, value]) =>
             <label key={label}>{label}<Textarea className="content-json" name={label} spellCheck={false} rows={4}
               key={JSON.stringify([value, resetCount])} defaultValue={JSON.stringify(value ?? [], null, 2)} /></label>)}

@@ -1,12 +1,12 @@
 import { useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type Ref } from 'react';
-import { Background, BaseEdge, EdgeLabelRenderer, Handle, MarkerType, Position, ReactFlow, getSmoothStepPath,
+import { Background, BaseEdge, EdgeLabelRenderer, Handle, MarkerType, Position, ReactFlow, ViewportPortal, getSmoothStepPath,
   type Connection, type Edge, type EdgeProps, type Node, type NodeProps, type ReactFlowInstance, type Viewport } from '@xyflow/react';
-import { Image } from './studio-icons.tsx';
+import { Folder, Image } from './studio-icons.tsx';
 import type { ContentCatalog, SceneManifest } from '@aigdk/schemas';
 import { Button } from './button.tsx';
 import { ErrorAlert, FlowLoading } from './studio-feedback.tsx';
 import type { SceneConnection } from './scene-connection-draft.tsx';
-import { arrangeFlow, layoutInput, readSceneRoutes, sceneCardHeight, sceneCardWidth, type FlowLayout, type SceneRoute } from './scene-flow-layout.ts';
+import { arrangeFlow, bundleSceneRoutes, layoutInput, readSceneRoutes, sceneCardHeight, sceneCardWidth, type FlowLayout, type SceneRouteBundle } from './scene-flow-layout.ts';
 import { ViewportControls } from './viewport-controls.tsx';
 import '@xyflow/react/style.css';
 
@@ -34,29 +34,29 @@ function SceneCard({ data: { scene, start, muted, preview }, selected }: NodePro
 
 const nodeTypes = { scene: SceneCard };
 type RouteEdge = Edge<{
-  route: SceneRoute;
+  label: string;
   geometry: FlowLayout['edges'][string] | undefined;
   muted: boolean;
   showLabel: boolean;
   active: boolean;
   draft?: true;
-  inspect: (route: SceneRoute) => void;
+  inspect?: () => void;
 }, 'route'>;
 
-function RouteLine({ id, data, sourceX, sourceY, targetX, targetY, sourcePosition, targetPosition, markerEnd }: EdgeProps<RouteEdge>) {
+function RouteLine({ id, data, sourceX, sourceY, targetX, targetY, sourcePosition, targetPosition, markerStart, markerEnd }: EdgeProps<RouteEdge>) {
   const [path, x, y] = getSmoothStepPath({ sourceX, sourceY, targetX, targetY, sourcePosition, targetPosition });
   if (!data) return null;
-  const { route, geometry, muted, showLabel, active, inspect, draft } = data;
+  const { label, geometry, muted, showLabel, active, inspect, draft } = data;
   const position = geometry?.label ?? { x, y };
   return <>
-    <BaseEdge id={id} path={geometry?.path || path} {...(markerEnd && { markerEnd })}
+    <BaseEdge id={id} path={geometry?.path || path} {...(markerStart && { markerStart })} {...(markerEnd && { markerEnd })}
       style={{ stroke: active ? 'var(--accent)' : 'var(--muted)', opacity: muted ? .24 : 1, strokeWidth: active ? 2 : 1.5,
         ...(draft && { strokeDasharray: '6 5' }) }} />
     {showLabel && <EdgeLabelRenderer>
       <Button className="flow-route-label nodrag nopan" variant={active ? 'secondary' : 'outline'} size="xs"
-        aria-label={'Inspect ' + route.label} title={route.label}
+        aria-label={'Inspect ' + label} title={label}
         style={{ transform: `translate(-50%, -50%) translate(${position.x}px, ${position.y}px)` }}
-        onClick={(event) => { event.stopPropagation(); inspect(route); }}><span className="truncate">{route.label}</span></Button>
+        onClick={(event) => { event.stopPropagation(); inspect?.(); }}><span className="truncate">{label}</span></Button>
     </EdgeLabelRenderer>}
   </>;
 }
@@ -72,7 +72,7 @@ function centerScene(instance: ReactFlowInstance<SceneNode, RouteEdge> | null, i
   void instance.setCenter(x + width / 2, y + height / 2, { zoom: instance.getZoom(), duration });
 }
 
-export function SceneGraph({ ref, gameId, cameras, scenes, catalog, preview, startSceneId, selected, selectedRoute, choose, inspectRoute, openCanvas, connection, proposeConnection }: {
+export function SceneGraph({ ref, gameId, cameras, scenes, catalog, preview, startSceneId, selected, selectedBundle, choose, inspectBundle, openCanvas, connection, proposeConnection }: {
   ref: Ref<SceneGraphHandle>;
   gameId: string;
   cameras: Map<string, FlowCamera>;
@@ -81,9 +81,9 @@ export function SceneGraph({ ref, gameId, cameras, scenes, catalog, preview, sta
   preview: (scene: SceneManifest[number]) => string | undefined;
   startSceneId: string | undefined;
   selected?: string | undefined;
-  selectedRoute: string | undefined;
+  selectedBundle: string | undefined;
   choose: (id: string) => void;
-  inspectRoute: (route: SceneRoute) => void;
+  inspectBundle: (bundle: SceneRouteBundle) => void;
   openCanvas: (id: string) => void;
   connection: SceneConnection | undefined;
   proposeConnection: (connection: SceneConnection) => void;
@@ -98,8 +98,8 @@ export function SceneGraph({ ref, gameId, cameras, scenes, catalog, preview, sta
   const [layout, setLayout] = useState<FlowLayout>();
   const [layoutError, setLayoutError] = useState(false);
   const fitted = useRef(false);
-  const routes = readSceneRoutes(scenes, catalog);
-  const layoutKey = JSON.stringify(layoutInput(scenes, routes, startSceneId));
+  const bundles = bundleSceneRoutes(readSceneRoutes(scenes, catalog));
+  const layoutKey = JSON.stringify(layoutInput(scenes, bundles, startSceneId));
   const ready = initialized && (!!layout || layoutError);
 
   useEffect(() => {
@@ -140,13 +140,12 @@ export function SceneGraph({ ref, gameId, cameras, scenes, catalog, preview, sta
     centerScene: (id) => centerScene(flow.current, id),
   }), []);
 
-  const inspectedRoute = routes.find(({ id }) => id === selectedRoute);
-  const hasFocus = inspectedRoute !== undefined || selected !== undefined;
-  const focusedRoutes = new Set(hasFocus ? routes.filter(({ id, source, target }) =>
-    inspectedRoute ? id === inspectedRoute.id : source === selected || target === selected) : []);
+  const hasFocus = selectedBundle !== undefined || selected !== undefined;
+  const focusedRoutes = new Set(bundles.filter(({ id, source, target }) =>
+    selectedBundle ? id === selectedBundle : source === selected || target === selected));
   const focusedScenes = new Set([...focusedRoutes].flatMap(({ source, target }) => [source, target]));
-  if (selected && !inspectedRoute) focusedScenes.add(selected);
-  const nodes: SceneNode[] = [...scenes].sort((a, b) => a.id.localeCompare(b.id, 'en')).map((scene, index) => {
+  if (selected && !selectedBundle) focusedScenes.add(selected);
+  const nodes: SceneNode[] = scenes.map((scene, index) => {
     const artwork = preview(scene);
     return {
       id: scene.id,
@@ -155,23 +154,25 @@ export function SceneGraph({ ref, gameId, cameras, scenes, catalog, preview, sta
         ...(artwork && { preview: artwork }) },
       type: 'scene',
       width: sceneCardWidth, height: sceneCardHeight,
-      selected: !inspectedRoute && scene.id === selected,
+      selected: !selectedBundle && scene.id === selected,
     };
   });
-  const edges: RouteEdge[] = routes.map((route) => {
-    const inspected = inspectedRoute === route;
-    const active = focusedRoutes.has(route);
-    return { id: route.id, source: route.source, target: route.target, sourceHandle: 'scene', targetHandle: 'entrance',
-      type: 'route', zIndex: active ? 1 : 0, selected: inspected, ariaLabel: route.label,
+  const edges: RouteEdge[] = bundles.map((bundle) => {
+    const active = focusedRoutes.has(bundle);
+    const label = bundle.routes.length === 1 ? bundle.routes[0]!.label : bundle.routes.length + ' routes';
+    const marker = { type: MarkerType.ArrowClosed, width: 15, height: 15, color: active ? 'var(--accent)' : 'var(--muted)' };
+    const inspect = () => void showBundle(bundle);
+    return { id: bundle.id, source: bundle.source, target: bundle.target, sourceHandle: 'scene', targetHandle: 'entrance',
+      type: 'route', zIndex: active ? 1 : 0, selected: selectedBundle === bundle.id, ariaLabel: label,
       domAttributes: { onKeyDownCapture: (event) => {
         if (event.key !== 'Enter' && event.key !== ' ') return;
         event.preventDefault();
         event.stopPropagation();
-        void showRoute(route);
+        inspect();
       } },
-      markerEnd: { type: MarkerType.ArrowClosed, width: 15, height: 15, color: active ? 'var(--accent)' : 'var(--muted)' },
-      data: { route, geometry: layout?.edges[route.id], active, muted: hasFocus && !active,
-        showLabel: active, inspect: (route) => void showRoute(route) } };
+      markerEnd: marker, ...(bundle.twoWay && { markerStart: marker }),
+      data: { label, geometry: layout?.edges[bundle.id], active, muted: hasFocus && !active,
+        showLabel: active, inspect } };
   });
 
   if (connection) {
@@ -179,22 +180,22 @@ export function SceneGraph({ ref, gameId, cameras, scenes, catalog, preview, sta
     edges.push({ id: route.id, source: route.source, target: route.target, sourceHandle: 'scene', targetHandle: 'entrance',
       type: 'route', zIndex: 2, selectable: false, focusable: false, ariaLabel: route.label,
       markerEnd: { type: MarkerType.ArrowClosed, width: 15, height: 15, color: 'var(--accent)' },
-      data: { route, geometry: undefined, active: true, draft: true, muted: false, showLabel: false, inspect: inspectRoute } });
+      data: { label: route.label, geometry: undefined, active: true, draft: true, muted: false, showLabel: false } });
   }
   async function connect({ source, target }: Connection) {
     if (connection || source === target) return;
     if (document.fullscreenElement === graph.current) await document.exitFullscreen();
     proposeConnection({ source, target });
   }
-  async function showRoute(route: SceneRoute) {
+  async function showBundle(bundle: SceneRouteBundle) {
     if (document.fullscreenElement === graph.current) await document.exitFullscreen();
-    inspectRoute(route);
+    inspectBundle(bundle);
   }
 
   return <section className="scene-graph" aria-label="Scene graph" ref={graph}>
     <ReactFlow nodes={nodes} edges={edges} nodeTypes={nodeTypes} edgeTypes={edgeTypes} style={{ visibility: ready ? undefined : 'hidden' }}
       onNodeClick={(_, node) => choose(node.id)}
-      onEdgeClick={(_, edge) => { if (edge.data && !edge.data.draft) void showRoute(edge.data.route); }}
+      onEdgeClick={(_, edge) => edge.data?.inspect?.()}
       onNodeDoubleClick={(event, node) => {
         if (event.target instanceof Element && event.target.closest('button, .react-flow__handle')) return;
         openCanvas(node.id);
@@ -211,6 +212,12 @@ export function SceneGraph({ ref, gameId, cameras, scenes, catalog, preview, sta
       proOptions={{ hideAttribution: true }}
       minZoom={0.25} maxZoom={4} zoomOnScroll zoomOnDoubleClick={false}>
       <Background />
+      <ViewportPortal>
+        {layout?.groups.map(({ name, x, y, width, height }) =>
+          <div key={name} className="flow-folder" style={{ left: x, top: y, width, height }}>
+            <Folder aria-hidden="true" size={14} /><span className="truncate">{name}</span>
+          </div>)}
+      </ViewportPortal>
     </ReactFlow>
     {layoutError && <div className="flow-layout-error">
       <ErrorAlert>Automatic layout failed. Showing a grid layout.</ErrorAlert>

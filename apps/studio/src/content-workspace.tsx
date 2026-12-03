@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ChevronRight, Folder, Plus, Save, Trash2 } from './studio-icons.tsx';
 import { contentRecord } from '@aigdk/schemas';
 import type { ContentCatalog, ContentRecord, RecordLink, SceneManifest } from '@aigdk/schemas';
@@ -14,22 +14,37 @@ import { RecordContextMenu } from './record-context-menu.tsx';
 
 type Kind = ContentRecord['kind'];
 
-export function ContentNavigator({ game, world, kind, selected, pickKind, pick, remove }: {
+export function ContentNavigator({ game, world, kind, selected, pickKind, pick, remove, query = '' }: {
   game: GameInspection; world: boolean; kind: Kind; selected: string | undefined;
   pickKind: (kind: Kind) => void; pick: (record: ContentRecord) => void;
   remove: (record: ContentRecord) => void;
+  query?: string;
 }) {
   const categories = world ? worldKinds : storyKinds;
+  const [open, setOpen] = useState<Kind[]>(selected ? [kind] : []);
+  useEffect(() => {
+    if (selected) setOpen((current) => current.includes(kind) ? current : [...current, kind]);
+  }, [kind, selected]);
   return <nav className="sidebar-navigator" aria-label={world ? 'World records' : 'Story records'}>
     <ul>{categories.map((category) => {
-      const entries = game.catalog?.filter((record) => record.kind === category) ?? [];
+      const entries = game.catalog?.filter((record) => record.kind === category &&
+        (!query || [record.title, record.id, contentLabels[category]].some((value) => value.toLocaleLowerCase().includes(query)))) ?? [];
+      if (query && entries.length === 0) return null;
+      const expanded = !!query || open.includes(category);
       return <li key={category}>
-        <Button variant="ghost" size="sm" className="sidebar-row sidebar-group" aria-expanded={category === kind} onClick={() => pickKind(category)}>
+        <Button variant="ghost" size="sm" className="sidebar-row sidebar-group" aria-expanded={expanded} onClick={() => {
+          if (query || !expanded) {
+            if (category !== kind || selected === undefined) pickKind(category);
+            setOpen((current) => current.includes(category) ? current : [...current, category]);
+          } else {
+            setOpen((current) => current.filter((entry) => entry !== category));
+          }
+        }}>
           <ChevronRight aria-hidden="true" className="sidebar-chevron" /><Folder aria-hidden="true" />
           <span className="sidebar-label" title={contentLabels[category]}>{contentLabels[category]}</span>
           <Badge variant="ghost" className="sidebar-count">{entries.length}</Badge>
         </Button>
-        {kind === category && entries.length > 0 && <ul className="sidebar-branch">{entries.map((record) => <li key={record.id}>
+        {expanded && entries.length > 0 && <ul className="sidebar-branch">{entries.map((record) => <li key={record.id}>
           <RecordContextMenu label={'Delete ' + singular[record.kind]} remove={() => remove(record)}>
           <Button variant="ghost" size="sm" className="sidebar-row" title={record.title} aria-current={selected === record.id ? 'true' : undefined}
             onClick={() => pick(record)}><span className="sidebar-label">{record.title}</span></Button>

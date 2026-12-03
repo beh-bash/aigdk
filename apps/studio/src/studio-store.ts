@@ -239,7 +239,7 @@ export const useStudio = create<StudioState & { actions: StudioActions }>()((set
       showContentKind(gameId, kind) {
         if (!acceptsGame(gameId)) return;
         window.history.replaceState(null, '', '?' + new URLSearchParams({ game: gameId }));
-        set({ contentId: undefined, contentKind: kind });
+        set({ contentId: undefined, contentKind: kind, tab: worldKind(kind) ? 'World' : 'Story' });
       },
       chooseContent(gameId, record) {
         if (!acceptsGame(gameId)) return;
@@ -255,7 +255,8 @@ export const useStudio = create<StudioState & { actions: StudioActions }>()((set
       },
       showAssetView(gameId, assetView) {
         if (!acceptsGame(gameId)) return;
-        const { snapshot, assetSelection } = get();
+        const { snapshot, assetSelection, tab } = get();
+        if (tab !== 'Assets') { set({ assetView }); return; }
         const assets = snapshot?.selected?.assets;
         const selected = assets?.find(({ id }) => id === assetSelection?.id);
         if (assetView === 'files' || (selected && assetCategory(selected) === assetView)) {
