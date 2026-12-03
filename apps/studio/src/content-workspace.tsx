@@ -1,64 +1,17 @@
-import { useEffect, useState } from 'react';
-import { ChevronRight, Folder, Plus, Save, Trash2 } from './studio-icons.tsx';
+import { useState } from 'react';
+import { Plus, Save, Trash2 } from './studio-icons.tsx';
 import { contentRecord } from '@aigdk/schemas';
-import type { ContentCatalog, ContentRecord, RecordLink, SceneManifest } from '@aigdk/schemas';
+import type { ContentCatalog, ContentRecord, RecordLink } from '@aigdk/schemas';
 import { Button } from './button.tsx';
 import { Checkbox, Input, Textarea } from './form-controls.tsx';
-import { Badge, ErrorAlert, Spinner } from './studio-feedback.tsx';
-import { contentLabels, storyKinds, worldKinds } from './content-kinds.ts';
+import { ErrorAlert, Spinner } from './studio-feedback.tsx';
+import { contentLabels, contentSingular as singular } from './content-kinds.ts';
 import { DialogueEditor, VariantsEditor } from './content-fields.tsx';
 import type { GameInspection } from './contracts.ts';
 import { studioPost } from './studio-api.ts';
 import { IconButton } from './icon-button.tsx';
-import { RecordContextMenu } from './record-context-menu.tsx';
 
 type Kind = ContentRecord['kind'];
-
-export function ContentNavigator({ game, world, kind, selected, pickKind, pick, remove, query = '' }: {
-  game: GameInspection; world: boolean; kind: Kind; selected: string | undefined;
-  pickKind: (kind: Kind) => void; pick: (record: ContentRecord) => void;
-  remove: (record: ContentRecord) => void;
-  query?: string;
-}) {
-  const categories = world ? worldKinds : storyKinds;
-  const [open, setOpen] = useState<Kind[]>(selected ? [kind] : []);
-  useEffect(() => {
-    if (selected) setOpen((current) => current.includes(kind) ? current : [...current, kind]);
-  }, [kind, selected]);
-  return <nav className="sidebar-navigator" aria-label={world ? 'World records' : 'Story records'}>
-    <ul>{categories.map((category) => {
-      const entries = game.catalog?.filter((record) => record.kind === category &&
-        (!query || [record.title, record.id, contentLabels[category]].some((value) => value.toLocaleLowerCase().includes(query)))) ?? [];
-      if (query && entries.length === 0) return null;
-      const expanded = !!query || open.includes(category);
-      return <li key={category}>
-        <Button variant="ghost" size="sm" className="sidebar-row sidebar-group" aria-expanded={expanded} onClick={() => {
-          if (query || !expanded) {
-            if (category !== kind || selected === undefined) pickKind(category);
-            setOpen((current) => current.includes(category) ? current : [...current, category]);
-          } else {
-            setOpen((current) => current.filter((entry) => entry !== category));
-          }
-        }}>
-          <ChevronRight aria-hidden="true" className="sidebar-chevron" /><Folder aria-hidden="true" />
-          <span className="sidebar-label" title={contentLabels[category]}>{contentLabels[category]}</span>
-          <Badge variant="ghost" className="sidebar-count">{entries.length}</Badge>
-        </Button>
-        {expanded && entries.length > 0 && <ul className="sidebar-branch">{entries.map((record) => <li key={record.id}>
-          <RecordContextMenu label={'Delete ' + singular[record.kind]} remove={() => remove(record)}>
-          <Button variant="ghost" size="sm" className="sidebar-row" title={record.title} aria-current={selected === record.id ? 'true' : undefined}
-            onClick={() => pick(record)}><span className="sidebar-label">{record.title}</span></Button>
-          </RecordContextMenu>
-        </li>)}</ul>}
-      </li>;
-    })}</ul>
-  </nav>;
-}
-
-const singular: Record<Kind, string> = {
-  location: 'location', character: 'character', creature: 'creature', group: 'group', item: 'item',
-  dialogue: 'dialogue', beat: 'story beat', puzzle: 'puzzle', encounter: 'encounter',
-};
 
 const detailFields: Partial<Record<Kind, [string, string][]>> = {
   group: [['memberIds', 'Member IDs']],
@@ -68,12 +21,13 @@ const detailFields: Partial<Record<Kind, [string, string][]>> = {
   encounter: [['participants', 'Participants'], ['outcomes', 'Outcomes']],
 };
 
-export function ContentWorkspace({ game, kind, selected, recordUrl, onSaved, remove }: {
+export function ContentWorkspace({ game, kind, selected, recordUrl, onSaved, remove, startCreating = false }: {
   game: GameInspection; kind: Kind; selected: ContentRecord | undefined;
   recordUrl: (target: RecordLink) => string; onSaved: (catalog: ContentCatalog, record: ContentRecord) => void;
   remove: (record: ContentRecord) => void;
+  startCreating?: boolean;
 }) {
-  const [creating, setCreating] = useState(false);
+  const [creating, setCreating] = useState(startCreating);
   const [saving, setSaving] = useState(false);
   const [notice, setNotice] = useState<{ text: string; error: boolean }>();
   const [previous, setPrevious] = useState<ContentRecord | null>(selected ?? null);
@@ -132,7 +86,7 @@ export function ContentWorkspace({ game, kind, selected, recordUrl, onSaved, rem
         defaultChecked={edit?.kind === 'item' && edit.portable} /> Can be carried</label>}
       <JsonField name="references" label="Asset references" value={edit?.references} />
       <VariantsEditor assets={game.assets} value={edit?.variants} />
-      {kind === 'dialogue' && <DialogueEditor game={game} value={edit?.kind === 'dialogue' ? edit.lines : undefined} />}
+      {kind === 'dialogue' && <DialogueEditor game={game} recordId={edit?.id} value={edit?.kind === 'dialogue' ? edit.lines : undefined} />}
       {detailFields[kind]?.filter(([key]) => key !== 'lines').map(([key, label]) => <JsonField name={key} label={label} key={key}
         value={edit ? edit[key as keyof typeof edit] : undefined} />)}
       <div className="hotspot-list">
@@ -143,7 +97,7 @@ export function ContentWorkspace({ game, kind, selected, recordUrl, onSaved, rem
         {creating && <Button variant="ghost" disabled={saving} onClick={() => { setCreating(false); setNotice(undefined); }}>Cancel</Button>}
       </div>
     </form>}
-    {!creating && selected && <RecordLinks game={game} record={selected} recordUrl={recordUrl} />}
+    {!creating && selected && <RecordLinks record={selected} recordUrl={recordUrl} />}
   </div>;
 }
 
@@ -159,38 +113,15 @@ function parseField(value: FormDataEntryValue | null, label: string): unknown {
   catch { throw new Error(label + ' must be valid JSON.'); }
 }
 
-export function sceneRecordLinks(scene: SceneManifest[number], hotspotId?: string): string[] {
-  const actionLink = (action: SceneManifest[number]['hotspots'][number]['interaction']) => {
-    if (!action) return;
-    switch (action.type) {
-      case 'dialogue': return action.dialogueId;
-      case 'beat': return action.beatId;
-      case 'puzzle': return action.puzzleId;
-      case 'encounter': return action.encounterId;
-    }
-  };
-  const active = hotspotId ? scene.hotspots.find(({ id }) => id === hotspotId) : undefined;
-  return [...new Set([
-    actionLink(active?.interaction),
-    scene.locationId,
-    ...(scene.actors ?? []).map(({ actorId }) => actorId),
-    ...scene.props.map(({ itemId }) => itemId),
-    ...scene.hotspots.map(({ interaction }) => actionLink(interaction)),
-  ].filter((id): id is string => !!id))];
-}
-
-function RecordLinks({ game, record, recordUrl }: {
-  game: GameInspection; record: ContentRecord; recordUrl: (target: RecordLink) => string;
+function RecordLinks({ record, recordUrl }: {
+  record: ContentRecord; recordUrl: (target: RecordLink) => string;
 }) {
   const media = [...new Set([...record.references.map(({ assetId }) => assetId), ...record.variants.map(({ assetId }) => assetId)])];
-  const scenes = game.scenes?.filter((scene) => sceneRecordLinks(scene).includes(record.id)) ?? [];
-  if (!media.length && !scenes.length) return null;
+  if (!media.length) return null;
   return <section className="content-links">
     <h3>Linked records</h3>
     <ul>
       {media.map((assetId) => <li key={'asset:' + assetId}><a className="record-link" href={recordUrl({ kind: 'asset', assetId })}>{assetId}</a></li>)}
-      {scenes.map((scene) => <li key={'scene:' + scene.id}><a className="record-link"
-        href={recordUrl({ kind: 'scene', sceneId: scene.id })}>{scene.title}</a></li>)}
     </ul>
   </section>;
 }

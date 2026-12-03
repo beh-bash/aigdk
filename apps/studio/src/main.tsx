@@ -1,4 +1,6 @@
-import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
+import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { contentReferences } from '@aigdk/devkit/content-diagnostics';
+import type { ContentRecord, RecordLink } from '@aigdk/schemas';
 import { createRoot } from 'react-dom/client';
 import { useShallow } from 'zustand/react/shallow';
 import { Tabs } from '@base-ui/react/tabs';
@@ -9,12 +11,12 @@ import { ArrowLeft, Box, ChevronRight, ExternalLink, FolderOpen, GitFork, Layout
 import { AssetImport } from './asset-import.tsx';
 import type { GameInspection, NumberedScenePoint, StudioWorkspace } from './contracts.ts';
 import { AppearanceEffects, AppearanceSettings } from './appearance.tsx';
-import { AssetNavigator, assetTitle, type AssetSelection } from './asset-navigator.tsx';
-import { assetCategory } from './asset-category.ts';
+import { AssetNavigator, assetMatchesSearch, assetTitle, type AssetSelection } from './asset-navigator.tsx';
 import { Button, buttonVariants } from './button.tsx';
 import { CanvasViewport, useCanvasZoom } from './canvas-viewport.tsx';
 import { SelectField } from './select.tsx';
-import { ContentNavigator, ContentWorkspace, sceneRecordLinks } from './content-workspace.tsx';
+import { ContentWorkspace } from './content-workspace.tsx';
+import { contentLabels } from './content-kinds.ts';
 import { HotspotEditor, sceneArtwork } from './hotspot-editor.tsx';
 import { IconButton } from './icon-button.tsx';
 import { SidebarResizer } from './sidebar-resizer.tsx';
@@ -23,11 +25,12 @@ import { bundleSceneRoutes, readSceneRoutes } from './scene-flow-layout.ts';
 import { SceneRouteInspection, SceneRouteList } from './scene-route-inspection.tsx';
 import { SceneConnectionDraft, type SceneConnection } from './scene-connection-draft.tsx';
 import { SceneInspector } from './scene-inspector.tsx';
-import { SceneNavigator, type ScenePart } from './scene-navigator.tsx';
+import { SceneNavigator, sceneMatchesSearch, type ScenePart } from './scene-navigator.tsx';
 import { StudioExplorer } from './studio-explorer.tsx';
 import { ScrollArea } from './scroll-area.tsx';
 import { AttachFile, CreateRecord, type Creation, type UploadResult } from './record-creation.tsx';
 import { RecordRemovalDialog, type RemovalRequest } from './record-removal-dialog.tsx';
+import { RecordReferences } from './record-references.tsx';
 import { RecordContextMenu } from './record-context-menu.tsx';
 import { StudioChat } from './studio-chat.tsx';
 import { ProjectNavigator, ProjectWorkspace } from './project-workspace.tsx';
@@ -50,12 +53,12 @@ type Asset = NonNullable<GameInspection['assets']>[number];
 
 function Studio() {
   const {
-    requested, snapshot, error, target, variantId, contentId, contentKind, assetSelection, assetView, tab, settingsOpen, toolsOpen, navigationOpen, navigationWidth,
+    requested, snapshot, error, target, variantId, contentId, contentKind, assetSelection, tab, settingsOpen, toolsOpen, navigationOpen, navigationWidth,
     toolTab, creation, chatDraft, reference, playError, refresh, projectSection, sidebarsOverlay, toolsWidth, actions,
   } = useStudio(useShallow((state) => ({
     requested: state.requested, snapshot: state.snapshot, error: state.error,
     target: state.target, variantId: state.variantId, contentId: state.contentId, contentKind: state.contentKind,
-    assetSelection: state.assetSelection, assetView: state.assetView, tab: state.tab, settingsOpen: state.settingsOpen,
+    assetSelection: state.assetSelection, tab: state.tab, settingsOpen: state.settingsOpen,
     toolsOpen: state.toolsOpen, navigationOpen: state.navigationOpen, navigationWidth: state.navigationWidth, toolTab: state.toolTab,
     creation: state.creation, chatDraft: state.chatDraft,
     reference: state.reference, playError: state.playError, refresh: state.refresh, projectSection: state.projectSection,
@@ -73,6 +76,8 @@ function Studio() {
   const [removal, setRemoval] = useState<{ gameId: string; request: RemovalRequest }>();
   const [entranceFocus, setEntranceFocus] = useState<{ gameId: string; sceneId: string; entranceId: string }>();
   const [placedFocus, setPlacedFocus] = useState<{ gameId: string; sceneId: string; part: ScenePart }>();
+  const [contentOrigin, setContentOrigin] = useState<{ gameId: string; contentId: string; sceneId: string; hotspot?: string | undefined; variant?: string | undefined }>();
+  const [newContent, setNewContent] = useState<{ gameId: string; kind: ContentRecord['kind']; request: number }>();
   const sceneGraph = useRef<SceneGraphHandle>(null);
 
   useLayoutEffect(() => {
@@ -124,10 +129,11 @@ function Studio() {
     if (hasScenes) void loadSceneGraph().catch(() => undefined);
   }, [hasScenes]);
   const content = game?.catalog?.find(({ id }) => id === contentId);
-  const catalogView = tab === 'World' || tab === 'Story';
+  const catalogView = tab === 'Content';
+  const references = useMemo(() => contentReferences(game?.catalog ?? [], game?.scenes ?? null), [game?.catalog, game?.scenes]);
   const sceneTools = tab === 'Scenes' || tab === 'Flow';
   const asset = (assetSelection && game?.assets?.find(({ id }) => id === assetSelection.id))
-    ?? game?.assets?.find((asset) => assetView === 'files' || assetCategory(asset) === assetView);
+    ?? game?.assets?.[0];
   const chosenAssetPath = assetSelection?.path;
   const assetPath = chosenAssetPath && (asset?.runtime === chosenAssetPath || asset?.sourceFiles.includes(chosenAssetPath))
     ? chosenAssetPath : undefined;
@@ -140,7 +146,7 @@ function Studio() {
   const hotspotId = target?.kind === 'hotspot' && scene?.id === target.sceneId ? target.hotspotId : undefined;
   const hotspotLabel = scene?.hotspots.find(({ id }) => id === hotspotId)?.label;
   const currentFlowBundle = tab === 'Flow' && flowRoute && flowRoute.gameId === game?.id && flowRoute.sceneId === scene?.id && game.scenes
-    ? bundleSceneRoutes(readSceneRoutes(game.scenes, game.catalog)).find(({ id }) => id === flowRoute.bundleId) : undefined;
+    ? bundleSceneRoutes(readSceneRoutes(game.scenes, game.catalog), game.game?.startSceneId).find(({ id }) => id === flowRoute.bundleId) : undefined;
   const currentFlowRoute = currentFlowBundle?.routes.find(({ id }) => id === flowRoute?.routeId);
   const currentConnection = tab === 'Flow' && flowConnection?.gameId === game?.id &&
     game?.scenes?.some(({ id }) => id === flowConnection?.connection.source) &&
@@ -152,7 +158,8 @@ function Studio() {
     : reference && reference.sceneId === scene?.id ? { kind: 'reference', id: '', label: '', index: reference.index }
     : placedPart;
   const projectTitle = game?.title ?? snapshot?.games.find(({ id }) => id === pickerValue)?.title;
-  const breadcrumbs = settingsOpen ? ['Settings', 'Appearance'] : projectTitle ? [projectTitle, tab] : ['AIGDK Studio'];
+  const breadcrumbs = settingsOpen ? ['Settings', 'Appearance'] : projectTitle
+    ? [projectTitle, catalogView ? contentLabels[contentKind] : tab] : ['AIGDK Studio'];
   if (!settingsOpen && projectTitle && tab === 'Project') breadcrumbs.push(projectSections[projectSection]);
   if (!settingsOpen && currentFlowRoute) breadcrumbs.push(currentFlowRoute.label);
   else if (!settingsOpen && currentFlowBundle && game) {
@@ -172,6 +179,34 @@ function Studio() {
   function chooseAsset(selection: AssetSelection) {
     if (game) actions.chooseAsset(game.id, selection);
   }
+
+  function chooseContent(record: ContentRecord) {
+    if (!game) return;
+    setNewContent(undefined);
+    setContentOrigin(sceneTools && scene ? {
+      gameId: game.id, contentId: record.id, sceneId: scene.id, hotspot: hotspotId, variant: sceneVariant?.id,
+    } : undefined);
+    actions.chooseContent(game.id, record);
+  }
+
+  function openReference(link: RecordLink) {
+    if (!game) return;
+    if (link.kind === 'asset') chooseAsset({ id: link.assetId });
+    else if (link.kind === 'content') {
+      const record = game.catalog?.find(({ id }) => id === link.contentId);
+      if (record) chooseContent(record);
+    } else {
+      setFlowRoute(undefined);
+      setFlowConnection(undefined);
+      setEntranceFocus(undefined);
+      setPlacedFocus(undefined);
+      actions.chooseScene(game.id, link.sceneId, { openCanvas: true, ...(link.kind === 'hotspot' && { hotspot: link.hotspotId }) });
+    }
+  }
+
+  const returnToScene = contentOrigin && contentOrigin.gameId === game?.id && contentOrigin.contentId === contentId ? contentOrigin : undefined;
+  const creatingContent = newContent && newContent.gameId === game?.id && newContent.kind === contentKind && contentId === undefined
+    ? newContent.request : undefined;
 
   function completeCreation(record: Creation, askCodex: boolean) {
     if (game) actions.completeCreation(game.id, record, askCodex);
@@ -248,7 +283,7 @@ function Studio() {
           if (removal.request.record.kind === 'scene') setFlowRoute(undefined);
           setRemoval(undefined);
         }} />}
-      {game && creation && <CreateRecord kind={creation} gameId={game.id} scenes={game.scenes ?? undefined} assetKind={assetView === 'audio' ? 'audio' : 'image'}
+      {game && creation && <CreateRecord kind={creation} gameId={game.id} scenes={game.scenes ?? undefined} assetKind={tab === 'Assets' && asset?.kind === 'audio' ? 'audio' : 'image'}
         close={() => actions.setCreation(undefined)} created={completeCreation} />}
 
         <Tabs.Root className="workspace-navigation" value={settingsOpen ? 'Settings' : tab === 'Project' || tab === 'Flow' ? tab : 'Explorer'} orientation="vertical" inert={chatPointMode}
@@ -301,17 +336,21 @@ function Studio() {
           </nav>}
           <Tabs.Panel value="Project">{game && <ProjectNavigator selected={projectSection}
             onSelect={(section) => actions.showProjectSection(section, sidebarsOverlay)} />}</Tabs.Panel>
-          {!settingsOpen && tab !== 'Project' && game && <StudioExplorer key={game.id}>{(section, query) => {
-            if (section === 'World' || section === 'Story') return <ContentNavigator game={game} world={section === 'World'} kind={contentKind} query={query}
-              selected={catalogView ? contentId : undefined} pickKind={(kind) => actions.showContentKind(game.id, kind)}
-              pick={(record) => actions.chooseContent(game.id, record)}
-              remove={(record) => requestRemoval({ kind: 'content', id: record.id }, record.title)} />;
-            if (section === 'Assets') return game.assets && <AssetNavigator assets={game.assets}
+          {!settingsOpen && tab !== 'Project' && game && <StudioExplorer key={game.id} catalog={game.catalog}
+            selected={catalogView ? contentId : undefined} selectedAsset={tab === 'Assets' ? asset?.id : undefined} pick={chooseContent}
+            create={(kind) => {
+              setContentOrigin(undefined);
+              setNewContent((current) => ({ gameId: game.id, kind, request: (current?.request ?? 0) + 1 }));
+              actions.showContentKind(game.id, kind);
+            }}
+            remove={(record) => requestRemoval({ kind: 'content', id: record.id }, record.title)}
+            matchesAssets={(query) => !!game.assets?.some((asset) => assetMatchesSearch(asset, query))}
+            matchesScenes={(query) => !!game.scenes?.some((scene) => sceneMatchesSearch(scene, query))}
+            assets={(query) => game.assets && <AssetNavigator assets={game.assets}
               selected={tab === 'Assets' && asset ? { id: asset.id, path: assetPath } : undefined} choose={chooseAsset}
-              remove={removeAsset} view={assetView} selectView={(view) => actions.showAssetView(game.id, view)} query={query} />;
-            return game.scenes && <SceneNavigator gameId={game.id} scenes={game.scenes} catalog={game.catalog} selected={sceneTools ? scene?.id : undefined}
+              remove={removeAsset} query={query} />}
+            scenes={(query) => game.scenes && <SceneNavigator gameId={game.id} scenes={game.scenes} selected={sceneTools ? scene?.id : undefined}
               selectedPart={selectedPart} query={query}
-              onLink={(record) => actions.chooseContent(game.id, record)}
               onSave={(scenes) => actions.acceptScenes(game.id, scenes)}
               remove={(record, variant) => variant
                 ? requestRemoval({ kind: 'variant', id: variant.id, sceneId: record.id }, variant.label)
@@ -332,8 +371,7 @@ function Studio() {
                   hotspot: part.kind === 'hotspot' ? part.id : undefined,
                   ...(part.kind === 'reference' && { reference: part.index }), inspect: true });
                 if (tab === 'Flow' && part.kind !== 'hotspot') sceneGraph.current?.centerScene(id);
-              }} />;
-          }}</StudioExplorer>}
+              }} />} />}
           </ScrollArea>
           </aside>
         </Tabs.Root>
@@ -401,7 +439,8 @@ function Studio() {
                   <ScrollArea className="view-scroll" horizontal={false} viewport={{ 'aria-label': tab + ' content' }}>
                     <div className="view-scroll-content">
                       {catalogView ? <ContentWorkspace game={game} kind={contentKind} selected={content}
-                        key={`${game.id}/${contentKind}/${contentId ?? ''}`}
+                        key={`${game.id}/${contentKind}/${contentId ?? ''}/${creatingContent ?? ''}`}
+                        startCreating={creatingContent !== undefined}
                         recordUrl={(record) => recordHref(game.id, record)}
                         remove={(record) => requestRemoval({ kind: 'content', id: record.id }, record.title)}
                         onSaved={(catalog, record) => actions.acceptCatalog(game.id, catalog, record)} /> : assetDetails}
@@ -489,6 +528,7 @@ function Studio() {
               back={() => setFlowRoute(undefined)}
               select={(route) => setFlowRoute({ gameId: game.id, bundleId: currentFlowBundle.id, routeId: route.id, sceneId: scene?.id })} />}
             {currentFlowRoute && <SceneRouteInspection route={currentFlowRoute} game={game}
+              editLinked={(id) => openReference({ kind: 'content', contentId: id })}
               remove={() => requestRemoval({ kind: 'route', id: currentFlowRoute.recordId, sceneId: currentFlowRoute.source,
                 targetId: currentFlowRoute.target, routeKind: currentFlowRoute.kind }, currentFlowRoute.label)}
               back={() => setFlowRoute((current) => current && { gameId: current.gameId, bundleId: current.bundleId, sceneId: current.sceneId })}
@@ -525,6 +565,8 @@ function Studio() {
                 {sceneVariant && !hotspotLabel && <small>{scene.title}</small>}
               </header>
               <div className="hotspot-tools-slot" ref={setInspectorTarget} hidden={tab !== 'Scenes'} />
+              {hotspotId && <RecordReferences game={game} references={references} record={{ kind: 'hotspot', sceneId: scene.id, hotspotId }}
+                direction="outgoing" navigate={openReference} />}
               {tab === 'Flow' && hotspotLabel && <Button variant="outline" onClick={() =>
                 actions.chooseScene(game.id, scene.id, { hotspot: hotspotId, openCanvas: true, inspect: true })}>Open hotspot on canvas</Button>}
               <div hidden={!!hotspotLabel}>
@@ -543,14 +585,8 @@ function Studio() {
                         </RecordContextMenu>
                       </li>)}</ul>
                   </section>}
-                  {sceneRecordLinks(scene).length > 0 && <section className="reference-editor" aria-label="Linked content">
-                    <header><h3>Linked content</h3></header>
-                    <ul>{sceneRecordLinks(scene).map((id) => {
-                      const entry = game.catalog?.find((record) => record.id === id);
-                      return entry && <li key={id}><Button type="button" variant="ghost" size="sm" className="inspector-record"
-                        onClick={() => actions.chooseContent(game.id, entry)}>{entry.title}<ChevronRight aria-hidden="true" /></Button></li>;
-                    })}</ul>
-                  </section>}
+                  <RecordReferences game={game} references={references} record={{ kind: 'scene', sceneId: scene.id }}
+                    direction="outgoing" navigate={openReference} />
                 </>}
                 mediaActions={!sceneArtwork(game, scene) && <div className="hotspot-list">
                   <AttachFile gameId={game.id} target={{ scene: scene.id }} kind="image" label="Attach scene image"
@@ -563,8 +599,18 @@ function Studio() {
               </div>
               </div>
               </>
-              : assetOnCanvas ? assetDetails
-              : <p className="notice">{catalogView && content ? content.summary : 'Select a scene or hotspot to inspect it.'}</p>}
+              : catalogView && content ? <>
+                {returnToScene && <Button variant="ghost" size="xs" onClick={() => {
+                  actions.chooseScene(game.id, returnToScene.sceneId, { hotspot: returnToScene.hotspot,
+                    variant: returnToScene.variant ?? null, openCanvas: true });
+                  setContentOrigin(undefined);
+                }}><ArrowLeft aria-hidden="true" />Back to scene</Button>}
+                <p className="notice">{content.summary}</p>
+                <RecordReferences game={game} references={references} record={{ kind: 'content', contentId: content.id }} navigate={openReference} />
+              </> : tab === 'Assets' && asset ? <>
+                {assetOnCanvas && assetDetails}
+                <RecordReferences game={game} references={references} record={{ kind: 'asset', assetId: asset.id }} navigate={openReference} />
+              </> : <p className="notice">Select a record to inspect it.</p>}
             </div>
             </ScrollArea>
           </Tabs.Panel>
@@ -689,16 +735,6 @@ function Assets({ game, refresh, asset, path, askCodex, uploaded, choose, delive
   const mediaUrl = `/api/studio/media/${game.id}/${asset.id}`;
   const hasMedia = assetHasMedia(asset);
   const preview = assetPreviewUrl(game.id, asset.id, refresh, path);
-  const uses = game.scenes?.flatMap((scene) => [
-    ...scene.references.filter(({ assetId }) => assetId === asset.id).map(({ role }) => role),
-    ...scene.props.filter(({ assetId }) => assetId === asset.id).map(({ label }) => label),
-    ...(scene.variants ?? []).filter(({ assetId }) => assetId === asset.id).map(({ label }) => label),
-    ...(scene.backgroundAssetId === asset.id && !scene.references.some(({ assetId }) => assetId === asset.id) ? ['Default background'] : []),
-  ].map((label) => ({ scene, label })));
-  const contentUses = game.catalog?.filter((record) =>
-    record.references.some(({ assetId }) => assetId === asset.id) ||
-    record.variants.some(({ assetId }) => assetId === asset.id) ||
-    (record.kind === 'dialogue' && record.lines.some(({ voiceId }) => voiceId === asset.id)));
   return (
     <article className="asset-detail">
       <header className="game-heading flex items-center justify-between gap-2">
@@ -719,13 +755,6 @@ function Assets({ game, refresh, asset, path, askCodex, uploaded, choose, delive
         <div><dt>Source</dt><dd>{asset.provenance.source}</dd></div>
         <div><dt>Usage rights</dt><dd>{asset.provenance.rights}</dd></div>
         {asset.runtime && <div><dt>Runtime file</dt><dd><code>{asset.runtime}</code></dd></div>}
-        {!!(uses?.length || contentUses?.length) && <div><dt>Used in</dt><dd>
-          <ul>{uses?.map(({ scene, label }, index) => <li key={index}>
-            <a className="record-link" href={recordHref(game.id, { kind: 'scene', sceneId: scene.id })}>{scene.title}</a> · {label}
-          </li>)}{contentUses?.map((record) => <li key={record.id}>
-            <a className="record-link" href={recordHref(game.id, { kind: 'content', contentId: record.id })}>{record.title}</a>
-          </li>)}</ul>
-        </dd></div>}
       </dl>
       {!asset.runtime && !asset.delivery && <div className="hotspot-list record-media" key={asset.id}>
         <AttachFile gameId={game.id} target={{ asset: asset.id }} kind={asset.kind} label="Attach file" uploaded={uploaded} />

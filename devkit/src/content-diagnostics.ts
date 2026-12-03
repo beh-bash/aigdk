@@ -1,6 +1,20 @@
 import type { AssetManifest, ContentCatalog, ContentRecord, GameCondition, GameEffect, ProjectDiagnostic, RecordLink, SceneManifest } from '@aigdk/schemas';
 
+type ReferenceDestination = Exclude<RecordLink, { kind: 'hotspot' }>;
+export type ContentReference = { from: RecordLink; to: ReferenceDestination; title: string };
+
+export function contentReferences(catalog: ContentCatalog, scenes: SceneManifest | null): ContentReference[] {
+  const references = new Map<string, ContentReference>();
+  inspectContent(catalog, scenes, null, (reference) => references.set(JSON.stringify([reference.from, reference.to]), reference));
+  return [...references.values()];
+}
+
 export function contentDiagnostics(catalog: ContentCatalog, scenes: SceneManifest | null, assets: AssetManifest | null): ProjectDiagnostic[] {
+  return inspectContent(catalog, scenes, assets);
+}
+
+function inspectContent(catalog: ContentCatalog, scenes: SceneManifest | null, assets: AssetManifest | null,
+  addReference?: (reference: ContentReference) => void): ProjectDiagnostic[] {
   const records = new Map(catalog.map((record) => [record.id, record]));
   const sceneRecords = new Map(scenes?.map((entry) => [entry.id, entry]));
   const media = new Map(assets?.map((asset) => [asset.id, asset.kind]));
@@ -11,14 +25,17 @@ export function contentDiagnostics(catalog: ContentCatalog, scenes: SceneManifes
     return {
       issue,
       record(id: string, ...kinds: ContentRecord['kind'][]) {
+        addReference?.({ from: target, to: { kind: 'content', contentId: id }, title });
         const entry = records.get(id);
         if (!entry || !kinds.includes(entry.kind)) issue(`"${id}" must refer to ${kinds.join(', ')}.`);
         return entry;
       },
       media(id: string, kind?: 'image' | 'audio') {
+        addReference?.({ from: target, to: { kind: 'asset', assetId: id }, title });
         if (assets && (!media.has(id) || (kind && media.get(id) !== kind))) issue(`"${id}" must refer to ${kind ? 'an ' + kind : 'an asset'}.`);
       },
       scene(id: string) {
+        addReference?.({ from: target, to: { kind: 'scene', sceneId: id }, title });
         if (scenes && !sceneRecords.has(id)) issue(`Scene "${id}" does not exist.`);
       },
     };
@@ -76,7 +93,7 @@ export function contentDiagnostics(catalog: ContentCatalog, scenes: SceneManifes
           checkNext(line.next);
           for (const choice of line.choices) {
             checkNext(choice.next);
-          if (choice.encounterId) check.record(choice.encounterId, 'encounter');
+            if (choice.encounterId) check.record(choice.encounterId, 'encounter');
             checkEffects(check, choice.effects);
           }
         }

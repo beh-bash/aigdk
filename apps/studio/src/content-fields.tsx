@@ -6,6 +6,7 @@ import { Button } from './button.tsx';
 import { IconButton } from './icon-button.tsx';
 import { Input, Textarea } from './form-controls.tsx';
 import { SelectField } from './select.tsx';
+import { DialoguePreview } from './dialogue-preview.tsx';
 
 type Line = Extract<ContentRecord, { kind: 'dialogue' }>['lines'][number];
 type Visual = ContentRecord['variants'][number];
@@ -42,7 +43,7 @@ export function VariantsEditor({ assets, value = [], label = 'Visual variants', 
   }
 }
 
-export function DialogueEditor({ game, value = [] }: { game: GameInspection; value?: Line[] | undefined }) {
+export function DialogueEditor({ game, value = [], recordId }: { game: GameInspection; value?: Line[] | undefined; recordId?: string | undefined }) {
   const [lines, setLines] = useState(value);
   const speakers = game.catalog?.filter(({ kind }) => kind === 'character' || kind === 'group') ?? [];
   const actors = game.catalog?.filter(({ kind }) => kind === 'character' || kind === 'group' || kind === 'creature') ?? [];
@@ -53,6 +54,7 @@ export function DialogueEditor({ game, value = [] }: { game: GameInspection; val
   return <fieldset className="content-fields">
     <legend>Dialogue lines</legend>
     <input type="hidden" name="lines" value={JSON.stringify(lines)} />
+    <DialoguePreview key={JSON.stringify(lines)} game={game} lines={lines} recordId={recordId} />
     {lines.map((line, index) => {
       function changePortrait(position: Line['portraits'][number]['position'], actorId: string, variantId?: string) {
         const portraits = line.portraits.filter((entry) => entry.position !== position);

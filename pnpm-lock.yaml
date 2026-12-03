@@ -335,6 +335,9 @@ importers:
       '@aigdk/devkit':
         specifier: workspace:*
         version: link:../../devkit
+      '@aigdk/engine':
+        specifier: workspace:*
+        version: link:../../packages/engine
       '@aigdk/schemas':
         specifier: workspace:*
         version: link:../../packages/schemas

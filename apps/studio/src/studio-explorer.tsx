@@ -1,47 +1,93 @@
 import { useState, type ReactNode } from 'react';
 import { Collapsible } from '@base-ui/react/collapsible';
-import { BookOpen, ChevronRight, Globe, LayoutPanelLeft, MediaLibrary, Search } from './studio-icons.tsx';
+import type { ContentRecord } from '@aigdk/schemas';
+import { ChevronRight, Folder, LayoutPanelLeft, MediaLibrary, Plus, Search } from './studio-icons.tsx';
 import { Button } from './button.tsx';
 import { Input } from './form-controls.tsx';
+import { IconButton } from './icon-button.tsx';
+import { contentKinds, contentLabels, contentSingular } from './content-kinds.ts';
+import { RecordContextMenu } from './record-context-menu.tsx';
 
-const sections = { Scenes: LayoutPanelLeft, World: Globe, Story: BookOpen, Assets: MediaLibrary };
-type Section = keyof typeof sections;
-const categories = Object.keys(sections) as Section[];
+type Kind = ContentRecord['kind'];
 
-export function StudioExplorer({ children }: { children: (section: Section, query: string) => ReactNode }) {
-  const [filter, setFilter] = useState<Section | 'All'>('All');
+export function StudioExplorer({ catalog, selected, selectedAsset, pick, create, remove, scenes, assets, matchesScenes, matchesAssets }: {
+  catalog: ContentRecord[] | null;
+  selected: string | undefined;
+  selectedAsset: string | undefined;
+  pick: (record: ContentRecord) => void;
+  create: (kind: Kind) => void;
+  remove: (record: ContentRecord) => void;
+  scenes: (query: string) => ReactNode;
+  assets: (query: string) => ReactNode;
+  matchesScenes: (query: string) => boolean;
+  matchesAssets: (query: string) => boolean;
+}) {
   const [search, setSearch] = useState('');
-  const [open, setOpen] = useState<Section[]>(['Scenes']);
   const query = search.trim().toLocaleLowerCase();
-  return <div aria-label="Game Explorer">
-    <div className="grid gap-2 px-2 pt-2">
-      <div className="relative">
-        <Search aria-hidden="true" size={14} className="pointer-events-none absolute start-2.5 top-1/2 -translate-y-1/2 text-muted-foreground" />
-        <Input type="search" aria-label="Search Explorer" placeholder="Search Explorer" className="ps-8" value={search}
-          onChange={(event) => setSearch(event.currentTarget.value)} />
-      </div>
-      <div className="flex flex-wrap gap-1" role="group" aria-label="Explorer filters">
-        {(['All', ...categories] as const).map((category) =>
-          <Button key={category} size="xs" variant={filter === category ? 'secondary' : 'ghost'}
-            aria-pressed={filter === category} onClick={() => setFilter(category)}>{category}</Button>)}
-      </div>
+  const showScenes = !query || matchesScenes(query);
+  const showAssets = !query || matchesAssets(query);
+  const byKind = contentKinds.map((kind) => ({
+    kind, label: contentLabels[kind], records: (catalog ?? []).filter((record) => record.kind === kind &&
+      (!query || [record.title, record.id, contentLabels[kind]].some((value) => value.toLocaleLowerCase().includes(query)))),
+  }));
+  const hasResults = showScenes || showAssets || byKind.some(({ records }) => records.length);
+  return <nav aria-label="Game Explorer">
+    <div className="relative mx-2 mt-2">
+      <Search aria-hidden="true" size={14} className="pointer-events-none absolute start-2.5 top-1/2 -translate-y-1/2 text-muted-foreground" />
+      <Input type="search" aria-label="Search Explorer" placeholder="Search Explorer" className="ps-8" value={search}
+        onChange={(event) => setSearch(event.currentTarget.value)} />
     </div>
-    <div className="sidebar-navigator explorer-sections">
-      {categories.map((category) => {
-        const Icon = sections[category];
-        const visible = filter === 'All' || filter === category;
-        const expanded = filter === category || !!query || open.includes(category);
-        return <Collapsible.Root key={category} open={expanded} hidden={!visible} onOpenChange={(next) => {
-          if (filter === category || query) return;
-          setOpen((current) => next ? [...current, category] : current.filter((item) => item !== category));
-        }}>
-          {filter === 'All' && <Collapsible.Trigger className="sidebar-row sidebar-group">
-            <ChevronRight className="sidebar-chevron" aria-hidden="true" /><Icon aria-hidden="true" />
-            <span className="sidebar-label">{category}</span>
-          </Collapsible.Trigger>}
-          <Collapsible.Panel keepMounted>{children(category, query)}</Collapsible.Panel>
-        </Collapsible.Root>;
+    <ul className="sidebar-navigator explorer-sections">
+      <ExplorerBranch label="Scenes" icon={LayoutPanelLeft} initiallyOpen searchOpen={!!query} hidden={!showScenes}>{scenes(query)}</ExplorerBranch>
+      {byKind.map(({ kind, label, records }) => {
+        return <ExplorerBranch key={kind} label={label} icon={Folder}
+          searchOpen={!!query} hidden={!!query && !records.length} reveal={records.find((record) => record.id === selected)?.id}
+          action={<IconButton label={'New ' + contentSingular[kind]} size="icon-sm" side="bottom" onClick={() => create(kind)}>
+            <Plus aria-hidden="true" />
+          </IconButton>}>
+          <ul className="sidebar-branch">{records.map((record) => <li key={record.id}>
+            <RecordContextMenu label={'Delete ' + contentSingular[kind]} remove={() => remove(record)}>
+              <Button variant="ghost" size="sm" className="sidebar-row" title={record.title}
+                aria-current={selected === record.id ? 'true' : undefined} onClick={() => pick(record)}>
+                <span className="sidebar-label">{record.title}</span>
+              </Button>
+            </RecordContextMenu>
+          </li>)}
+          </ul>
+        </ExplorerBranch>;
       })}
-    </div>
-  </div>;
+      <ExplorerBranch label="Assets" icon={MediaLibrary} searchOpen={!!query} hidden={!showAssets} reveal={selectedAsset}>{assets(query)}</ExplorerBranch>
+    </ul>
+    {query && !hasResults && <p className="rail-empty notice" role="status">No matching records.</p>}
+  </nav>;
+}
+
+function ExplorerBranch({ label, icon: Icon, children, initiallyOpen = false, searchOpen, hidden, reveal, action }: {
+  label: string;
+  icon: typeof Folder;
+  children: ReactNode;
+  initiallyOpen?: boolean;
+  searchOpen: boolean;
+  hidden: boolean;
+  reveal?: string | undefined;
+  action?: ReactNode;
+}) {
+  const [open, setOpen] = useState(initiallyOpen || !!reveal);
+  const [previous, setPrevious] = useState(reveal);
+  if (previous !== reveal) {
+    setPrevious(reveal);
+    if (reveal) setOpen(true);
+  }
+  return <li hidden={hidden}>
+    <Collapsible.Root open={searchOpen || open} onOpenChange={(next) => { if (!searchOpen) setOpen(next); }}>
+      <div className="flex items-center">
+        <Collapsible.Trigger className="sidebar-row sidebar-group">
+          <ChevronRight className="sidebar-chevron" aria-hidden="true" /><Icon aria-hidden="true" />
+          <span className="sidebar-label">{label}</span>
+        </Collapsible.Trigger>
+        {(open || searchOpen) && action}
+      </div>
+      <Collapsible.Panel keepMounted>{children}</Collapsible.Panel>
+    </Collapsible.Root>
+  </li>;
 }

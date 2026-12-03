@@ -40,12 +40,13 @@ export function SceneRouteList({ bundle, game, back, select }: {
   </section>;
 }
 
-export function SceneRouteInspection({ route, game, showScene, back, edit, remove }: {
+export function SceneRouteInspection({ route, game, showScene, back, edit, editLinked, remove }: {
   route: SceneRoute;
   game: GameInspection;
   showScene: (sceneId: string) => void;
   back: () => void;
   edit: () => void;
+  editLinked: (id: string) => void;
   remove: () => void;
 }) {
   const panel = useRef<HTMLElement>(null);
@@ -75,11 +76,12 @@ export function SceneRouteInspection({ route, game, showScene, back, edit, remov
         <li key={index}>{describe(condition, title)}</li>)}</ul>
     </section>}
     {route.viaGameCode && <p className="notice">This hotspot runs a game interaction. Check the game code or Playtest to verify when the route is available.</p>}
-    {route.shared && <p className="notice">A shared puzzle or story beat defines this route. Edit its effects in Story.</p>}
+    {route.shared && <p className="notice">A linked record defines this route. Edit the effects on that record.</p>}
     <div className="hotspot-list">
       <Button variant="outline" onClick={edit}><Pencil aria-hidden="true" />
         {route.kind === 'entrance' ? 'Edit entrance' : 'Open hotspot on canvas'}
       </Button>
+      {route.sharedRecordId && <Button variant="outline" onClick={() => editLinked(route.sharedRecordId!)}>Open linked record</Button>}
       {!route.shared && <Button variant="destructive" onClick={remove}><Trash2 aria-hidden="true" />Delete route</Button>}
     </div>
   </section>;

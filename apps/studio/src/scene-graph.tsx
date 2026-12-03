@@ -6,7 +6,7 @@ import type { ContentCatalog, SceneManifest } from '@aigdk/schemas';
 import { Button } from './button.tsx';
 import { ErrorAlert, FlowLoading } from './studio-feedback.tsx';
 import type { SceneConnection } from './scene-connection-draft.tsx';
-import { arrangeFlow, bundleSceneRoutes, layoutInput, readSceneRoutes, sceneCardHeight, sceneCardWidth, type FlowLayout, type SceneRouteBundle } from './scene-flow-layout.ts';
+import { arrangeFlow, bundleSceneRoutes, fallbackFlow, layoutInput, readSceneRoutes, sceneCardHeight, sceneCardWidth, type FlowLayout, type SceneRouteBundle } from './scene-flow-layout.ts';
 import { ViewportControls } from './viewport-controls.tsx';
 import '@xyflow/react/style.css';
 
@@ -98,16 +98,17 @@ export function SceneGraph({ ref, gameId, cameras, scenes, catalog, preview, sta
   const [layout, setLayout] = useState<FlowLayout>();
   const [layoutError, setLayoutError] = useState(false);
   const fitted = useRef(false);
-  const bundles = bundleSceneRoutes(readSceneRoutes(scenes, catalog));
+  const bundles = bundleSceneRoutes(readSceneRoutes(scenes, catalog), startSceneId);
   const layoutKey = JSON.stringify(layoutInput(scenes, bundles, startSceneId));
   const ready = initialized && (!!layout || layoutError);
 
   useEffect(() => {
     const request = new AbortController();
-    void arrangeFlow(JSON.parse(layoutKey), request.signal).then((result) => {
+    const input = JSON.parse(layoutKey) as ReturnType<typeof layoutInput>;
+    void arrangeFlow(input, request.signal).then((result) => {
       if (!request.signal.aborted) { setLayout(result); setLayoutError(false); }
     }, () => {
-      if (!request.signal.aborted) { setLayout(undefined); setLayoutError(true); }
+      if (!request.signal.aborted) { setLayout(fallbackFlow(input)); setLayoutError(true); }
     });
     return () => request.abort();
   }, [layoutKey]);
@@ -220,7 +221,7 @@ export function SceneGraph({ ref, gameId, cameras, scenes, catalog, preview, sta
       </ViewportPortal>
     </ReactFlow>
     {layoutError && <div className="flow-layout-error">
-      <ErrorAlert>Automatic layout failed. Showing a grid layout.</ErrorAlert>
+      <ErrorAlert>Automatic layout failed. Showing scenes in Explorer order.</ErrorAlert>
     </div>}
     <ViewportControls label="Flow" target={graph} zoom={zoom} canZoomOut={zoom > 0.25}
       canZoomIn={zoom < 4} canFit={nodes.length > 0}

@@ -1,12 +1,11 @@
 import { useState, type DragEvent } from 'react';
 import { Collapsible } from '@base-ui/react/collapsible';
-import type { ContentRecord, SceneManifest } from '@aigdk/schemas';
+import type { SceneManifest } from '@aigdk/schemas';
 import { Box, ChevronRight, Copy, Folder, Image, Link2, MousePointer } from './studio-icons.tsx';
 import { Button } from './button.tsx';
 import { studioPost } from './studio-api.ts';
 import { Badge, ErrorAlert } from './studio-feedback.tsx';
 import { RecordContextMenu } from './record-context-menu.tsx';
-import { sceneRecordLinks } from './content-workspace.tsx';
 
 type Scene = SceneManifest[number];
 export type ScenePart = { kind: 'hotspot' | 'entrance' | 'actor' | 'prop'; id: string; label: string }
@@ -25,6 +24,11 @@ function sceneParts(scene: Scene): ScenePart[] {
 function matches(query: string, ...names: (string | undefined)[]) {
   return names.some((name) => name?.toLocaleLowerCase().includes(query));
 }
+
+export function sceneMatchesSearch(scene: Scene, query: string) {
+  return matches(query, scene.title, scene.id, scene.group, ...(scene.variants ?? []).flatMap(({ id, label }) => [id, label]),
+    ...sceneParts(scene).flatMap(({ id, label }) => [id, label]));
+}
 type Destination = { group: string | null; anchorId?: string; edge?: 'before' | 'after' };
 const sceneDragType = 'application/x-aigdk-scene';
 
@@ -33,16 +37,14 @@ function rowEdge(event: DragEvent, row: Element) {
   return event.clientY < bounds.top + bounds.height / 2 ? 'before' : 'after';
 }
 
-export function SceneNavigator({ gameId, scenes, catalog, selected, selectedVariant, selectedPart, onSelect, onPart, onLink, onSave, remove, query = '' }: {
+export function SceneNavigator({ gameId, scenes, selected, selectedVariant, selectedPart, onSelect, onPart, onSave, remove, query = '' }: {
   gameId: string;
   scenes: SceneManifest;
-  catalog: ContentRecord[] | null;
   selected: string | undefined;
   selectedVariant: string | undefined;
   selectedPart: ScenePart | undefined;
   onSelect: (id: string, variant?: string | null) => void;
   onPart: (sceneId: string, part: ScenePart) => void;
-  onLink: (record: ContentRecord) => void;
   onSave: (scenes: SceneManifest) => void;
   remove: (scene: Scene, variant?: NonNullable<Scene['variants']>[number]) => void;
   query?: string;
@@ -58,13 +60,8 @@ export function SceneNavigator({ gameId, scenes, catalog, selected, selectedVari
   const groups = new Map<string, SceneManifest>();
   const rootScenes: SceneManifest = [];
   const tree: (Scene | string)[] = [];
-  const catalogById = new Map(catalog?.map((record) => [record.id, record]));
-  const linkedRecords = new Map<string, ContentRecord[]>();
   for (const scene of scenes) {
-    const linked = sceneRecordLinks(scene).flatMap((id) => catalogById.get(id) ?? []);
-    linkedRecords.set(scene.id, linked);
-    if (query && !matches(query, scene.title, scene.id, scene.group, ...(scene.variants ?? []).flatMap(({ id, label }) => [id, label]),
-      ...sceneParts(scene).flatMap(({ id, label }) => [id, label]), ...linked.flatMap(({ id, title }) => [id, title]))) continue;
+    if (query && !sceneMatchesSearch(scene, query)) continue;
     if (scene.group === undefined) {
       rootScenes.push(scene);
       tree.push(scene);
@@ -135,7 +132,6 @@ export function SceneNavigator({ gameId, scenes, catalog, selected, selectedVari
   function renderScene(scene: Scene, index: number, siblings: SceneManifest) {
     return <SceneRow key={scene.id} scene={scene} selected={selected === scene.id} variant={selectedVariant} part={selectedPart}
       choose={(variant) => onSelect(scene.id, variant)} choosePart={(part) => onPart(scene.id, part)} query={query}
-      linked={linkedRecords.get(scene.id) ?? []} chooseLink={onLink}
       draggable={!pending && !query} dragging={!movingGroup && dragged?.id === scene.id}
       dropEdge={target?.anchorId === scene.id && (!movingGroup || scene.group === undefined) ? target.edge : undefined}
       dropEvents={dropEvents<HTMLLIElement>((event) => {
@@ -195,7 +191,7 @@ export function SceneNavigator({ gameId, scenes, catalog, selected, selectedVari
   </nav>;
 }
 
-function SceneRow({ scene, selected, variant, part, draggable, dragging, dropEdge, dropEvents, startDrag, endDrag, choose, choosePart, linked, chooseLink, query, reorder, remove }: {
+function SceneRow({ scene, selected, variant, part, draggable, dragging, dropEdge, dropEvents, startDrag, endDrag, choose, choosePart, query, reorder, remove }: {
   scene: Scene;
   selected: boolean;
   variant: string | undefined;
@@ -209,15 +205,13 @@ function SceneRow({ scene, selected, variant, part, draggable, dragging, dropEdg
   endDrag: () => void;
   choose: (variant?: string | null) => void;
   choosePart: (part: ScenePart) => void;
-  linked: ContentRecord[];
-  chooseLink: (record: ContentRecord) => void;
   reorder: (offset: -1 | 1) => void;
   remove: (variant?: NonNullable<Scene['variants']>[number]) => void;
 }) {
   const variants = scene.variants ?? [];
   const parts = sceneParts(scene);
   const [variantsOpen, setVariantsOpen] = useState(selected);
-  const hasChildren = variants.length > 0 || parts.length > 0 || linked.length > 0;
+  const hasChildren = variants.length > 0 || parts.length > 0;
   const expanded = variantsOpen || !!query;
   const matchesScene = !query || matches(query, scene.title, scene.id, scene.group);
   const button = <Button variant="ghost" size="sm" className="sidebar-row" title={scene.title}
@@ -268,11 +262,6 @@ function SceneRow({ scene, selected, variant, part, draggable, dragging, dropEdg
             </Button>
           </li>;
         })}
-        {linked.filter(({ id, title }) => matchesScene || matches(query, id, title)).map((record) =>
-          <li key={'linked/' + record.id}>
-            <Button variant="ghost" size="sm" className="sidebar-row" title={'Linked ' + record.kind}
-              onClick={() => chooseLink(record)}><Link2 aria-hidden="true" /><span className="sidebar-label">{record.title}</span></Button>
-          </li>)}
       </ul>
     </Collapsible.Panel>
   </Collapsible.Root> : heading}</li>;

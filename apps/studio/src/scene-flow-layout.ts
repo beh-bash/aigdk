@@ -1,4 +1,4 @@
-import type { ContentCatalog, GameCondition, GameEffect, SceneManifest } from '@aigdk/schemas';
+import type { ContentCatalog, ContentRecord, GameCondition, GameEffect, GameInteraction, SceneManifest } from '@aigdk/schemas';
 import type { ElkNode, ElkPoint } from 'elkjs/lib/elk-api.js';
 
 export const sceneCardWidth = 228;
@@ -39,6 +39,7 @@ export type SceneRoute = {
   conditions?: GameCondition[];
   viaGameCode?: true;
   shared?: true;
+  sharedRecordId?: string;
 };
 
 export type SceneRouteBundle = {
@@ -49,7 +50,7 @@ export type SceneRouteBundle = {
   routes: SceneRoute[];
 };
 
-export function bundleSceneRoutes(routes: SceneRoute[]): SceneRouteBundle[] {
+export function bundleSceneRoutes(routes: SceneRoute[], startSceneId?: string): SceneRouteBundle[] {
   const bundles = new Map<string, SceneRouteBundle>();
   for (const route of routes) {
     const id = 'connection/' + [route.source, route.target].sort().join('/');
@@ -61,11 +62,13 @@ export function bundleSceneRoutes(routes: SceneRoute[]): SceneRouteBundle[] {
       bundles.set(id, { id, source: route.source, target: route.target, twoWay: false, routes: [route] });
     }
   }
-  return [...bundles.values()];
+  return [...bundles.values()].map((bundle) => bundle.twoWay && bundle.target === startSceneId
+    ? { ...bundle, source: bundle.target, target: bundle.source } : bundle);
 }
 
 export function readSceneRoutes(scenes: SceneManifest, catalog: ContentCatalog | null): SceneRoute[] {
   const sceneIds = new Set(scenes.map(({ id }) => id));
+  const records = new Map(catalog?.map((record) => [record.id, record]));
   const routes: SceneRoute[] = [];
   for (const scene of scenes) {
     for (const entrance of scene.entrances) {
@@ -75,26 +78,64 @@ export function readSceneRoutes(scenes: SceneManifest, catalog: ContentCatalog |
     }
     for (const hotspot of scene.hotspots) {
       const interaction = hotspot.interaction;
-      const puzzle = interaction?.type === 'puzzle'
-        ? catalog?.find((record) => record.kind === 'puzzle' && record.id === interaction.puzzleId) : undefined;
-      const step = puzzle?.kind === 'puzzle' && interaction?.type === 'puzzle'
-        ? puzzle.steps.find(({ id }) => id === interaction.stepId) : undefined;
-      const beat = interaction?.type === 'beat'
-        ? catalog?.find((record) => record.kind === 'beat' && record.id === interaction.beatId) : undefined;
-      const effects: GameEffect[] = interaction?.type === 'effects' ? interaction.effects : step?.effects ?? (beat?.kind === 'beat' ? beat.effects : []);
-      const explicitTargets = effects.flatMap((effect) => effect.type === 'go-to-scene' ? [effect.sceneId] : []);
+      const authored = interaction ? interactionTravel(interaction, records) : undefined;
+      const explicitTargets = new Set(authored?.effects.flatMap((effect) => effect.type === 'go-to-scene' ? [effect.sceneId] : []));
       const targets = new Set([...explicitTargets, ...(hotspot.destinationSceneId ? [hotspot.destinationSceneId] : [])]);
       for (const target of targets) {
         if (!sceneIds.has(target)) continue;
         routes.push({ id: `${scene.id}/hotspot/${hotspot.id}/${target}`, source: scene.id, target,
           recordId: hotspot.id, kind: 'hotspot', label: hotspot.label,
-          ...(interaction && !explicitTargets.includes(target) ? { viaGameCode: true } : {}),
-          ...((step || beat) && explicitTargets.includes(target) ? { shared: true } : {}),
-          ...(step?.conditions.length && explicitTargets.includes(target) ? { conditions: step.conditions } : {}) });
+          ...(interaction && !explicitTargets.has(target) ? { viaGameCode: true } : {}),
+          ...(authored?.recordId && explicitTargets.has(target) ? { shared: true, sharedRecordId: authored.recordId } : {}),
+          ...(authored?.conditions?.length && explicitTargets.has(target) ? { conditions: authored.conditions } : {}) });
       }
     }
   }
   return routes.sort((a, b) => a.id.localeCompare(b.id, 'en'));
+}
+
+function interactionTravel(interaction: GameInteraction, records: ReadonlyMap<string, ContentRecord>):
+  { effects: GameEffect[]; recordId?: string; conditions?: GameCondition[] } | undefined {
+  function encounterEffects(id: string) {
+    const record = records.get(id);
+    return record?.kind === 'encounter' ? record.outcomes.flatMap(({ effects }) => effects) : [];
+  }
+  switch (interaction.type) {
+    case 'effects': return { effects: interaction.effects };
+    case 'puzzle': {
+      const puzzle = records.get(interaction.puzzleId);
+      const step = puzzle?.kind === 'puzzle' && puzzle.steps.find(({ id }) => id === interaction.stepId);
+      return step ? { effects: step.effects, conditions: step.conditions, recordId: interaction.puzzleId } : undefined;
+    }
+    case 'beat': {
+      const beat = records.get(interaction.beatId);
+      return beat?.kind === 'beat' ? { effects: beat.effects, recordId: beat.id } : undefined;
+    }
+    case 'encounter': return { effects: encounterEffects(interaction.encounterId), recordId: interaction.encounterId };
+    case 'dialogue': {
+      const dialogue = records.get(interaction.dialogueId);
+      if (dialogue?.kind !== 'dialogue') return;
+      const byId = new Map(dialogue.lines.map((line, index) => [line.id, { line, index }]));
+      const pending = new Set(dialogue.lines.slice(0, 1).map(({ id }) => id));
+      const effects: GameEffect[] = [];
+      for (const id of pending) {
+        const entry = byId.get(id);
+        if (!entry) continue;
+        const { line, index } = entry;
+        effects.push(...line.onEnter);
+        if (!line.choices.length) {
+          const next = line.next ?? dialogue.lines[index + 1]?.id;
+          if (next) pending.add(next);
+        }
+        for (const choice of line.choices) {
+          effects.push(...choice.effects);
+          if (choice.next) pending.add(choice.next);
+          if (choice.encounterId) effects.push(...encounterEffects(choice.encounterId));
+        }
+      }
+      return { effects, recordId: dialogue.id };
+    }
+  }
 }
 
 export type FlowLayout = {
@@ -104,6 +145,57 @@ export type FlowLayout = {
 };
 
 const folderPrefix = 'folder/';
+
+type PositionedEdge = NonNullable<ElkNode['edges']>[number] & { container?: string };
+
+export function positionFlow(graph: ElkNode): FlowLayout {
+  const nodes: FlowLayout['nodes'] = {};
+  const groups: FlowLayout['groups'] = [];
+  const edges: FlowLayout['edges'] = {};
+  const origins = new Map<string, ElkPoint>();
+  const placedEdges: { edge: PositionedEdge; origin: ElkPoint }[] = [];
+
+  function walk(node: ElkNode, origin: ElkPoint) {
+    origins.set(node.id, origin);
+    for (const edge of node.edges ?? []) placedEdges.push({ edge, origin });
+    for (const child of node.children ?? []) {
+      const position = { x: origin.x + (child.x ?? 0), y: origin.y + (child.y ?? 0) };
+      if (child.id.startsWith(folderPrefix)) {
+        groups.push({ ...position, name: child.id.slice(folderPrefix.length), width: child.width ?? 0, height: child.height ?? 0 });
+        walk(child, position);
+      } else {
+        nodes[child.id] = position;
+      }
+    }
+  }
+  walk(graph, { x: 0, y: 0 });
+
+  for (const { edge, origin } of placedEdges) {
+    const offset = (edge.container && origins.get(edge.container)) || origin;
+    const translate = ({ x, y }: ElkPoint) => ({ x: x + offset.x, y: y + offset.y });
+    const path = (edge.sections ?? []).map(({ startPoint, bendPoints = [], endPoint }) =>
+      roundedPath([startPoint, ...bendPoints, endPoint].map(translate))).join(' ');
+    const label = edge.labels?.[0];
+    edges[edge.id] = { path, ...(label?.x !== undefined && label.y !== undefined && {
+      label: translate({ x: label.x + (label.width ?? 0) / 2, y: label.y + (label.height ?? 0) / 2 }),
+    }) };
+  }
+  return { nodes, groups, edges };
+}
+
+export function fallbackFlow(input: ElkNode): FlowLayout {
+  let x = 0;
+  const children = input.children?.map((node) => {
+    const start = x;
+    const members = node.children?.map((child, index) => ({ ...child, x: 24, y: 44 + index * (sceneCardHeight + 40) }));
+    const width = sceneCardWidth + (members ? 48 : 0);
+    x += width + 100;
+    return { ...node, x: start, y: 0, width, ...(members && {
+      children: members, height: 68 + members.length * sceneCardHeight + Math.max(0, members.length - 1) * 40,
+    }) };
+  });
+  return positionFlow({ ...input, ...(children && { children }), edges: [] });
+}
 
 export function layoutInput(scenes: SceneManifest, bundles: SceneRouteBundle[], startSceneId: string | undefined): ElkNode {
   const children: ElkNode[] = [];
@@ -159,28 +251,7 @@ export async function arrangeFlow(input: ElkNode, signal: AbortSignal): Promise<
     worker.addEventListener('error', () => reject(new Error('The Flow layout worker could not run.')), { once: true });
   });
   try {
-    const graph = await Promise.race([engine.layout(input), interrupted]);
-    const nodes: FlowLayout['nodes'] = {};
-    const groups: FlowLayout['groups'] = [];
-    for (const { id, x = 0, y = 0, width = 0, height = 0, children } of graph.children ?? []) {
-      if (!children) {
-        nodes[id] = { x, y };
-        continue;
-      }
-      groups.push({ name: id.slice(folderPrefix.length), x, y, width, height });
-      for (const member of children) nodes[member.id] = { x: x + (member.x ?? 0), y: y + (member.y ?? 0) };
-    }
-    return {
-      nodes, groups,
-      edges: Object.fromEntries((graph.edges ?? []).map(({ id, sections = [], labels }) => {
-        const path = sections.map(({ startPoint, bendPoints = [], endPoint }) =>
-          roundedPath([startPoint, ...bendPoints, endPoint])).join(' ');
-        const label = labels?.[0];
-        return [id, { path, ...(label?.x !== undefined && label.y !== undefined && {
-          label: { x: label.x + (label.width ?? 0) / 2, y: label.y + (label.height ?? 0) / 2 },
-        }) }];
-      })),
-    };
+    return positionFlow(await Promise.race([engine.layout(input), interrupted]));
   } finally {
     signal.removeEventListener('abort', cancel);
     worker.terminate();

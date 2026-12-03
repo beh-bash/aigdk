@@ -4,6 +4,7 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./content-diagnostics": "./src/content-diagnostics.ts",
     "./game-dev": "./src/game-dev.ts",
     "./media": "./src/media.ts",
     "./media-plugin": "./src/media-plugin.ts",

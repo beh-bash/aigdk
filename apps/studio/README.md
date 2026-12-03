@@ -26,9 +26,11 @@ Use **Inspector → Scene** for title, summary, group, and location, **Contents*
    In browsers with Region Capture, **Capture Studio** asks you to share the current Studio tab and immediately attaches an image of the full Studio view. Open the attachment if you want to review the screenshot or add markers.
 3. Use **Playtest** in the breadcrumb bar to start or reuse that game's development server and open the game in a new browser tab. The operating system assigns a free local port when starting a server. While it runs, the bar offers **Stop playtest** and **Open playtest tab**. Studio and the CLI share the same per-game server lock.
 
-**Explorer** and **Flow** share a searchable tree with **Scenes**, **World**, **Story**, and **Assets** filters. Scenes expand to show variants, hotspots, entrances, placed actors and props, and asset references. Select a row to open its canvas, editor, or preview. Selecting a hotspot on Canvas also focuses it in Inspector while preserving the active tool tab.
+**Explorer** and **Flow** share one searchable project tree. **Scenes** contains authored folders and each scene's variants, hotspots, entrances, placed actors and props, and asset references. Reusable records such as **Characters**, **Dialogue**, **Puzzles**, and **Assets** have their own branches. Search keeps the path to each result visible. Select a row to open its canvas, editor, or preview.
 
-Flow uses the same scene folders as Explorer and draws one connection per scene pair. Its arrows show the available directions. Select a line to list its routes and requirements in Inspector, then choose a route to edit it. If the game declares a `startSceneId`, Flow marks that scene **Start**. Playtest to verify routes controlled by game code.
+Open **Linked content** in the Inspector to follow a scene or hotspot's references. **Back to scene** restores the scene, variant, and hotspot you came from. For reusable records and assets, **Used by** jumps to the authored scene, hotspot, or record that references them. Studio uses the same reference rules as project validation and deletion. **Play dialogue** previews the current draft with the shared runtime, including choices, portraits, and authored transitions.
+
+Flow reads the game's authored routes and uses the same scene folders as Explorer. It draws one connection per scene pair and uses arrows to show the authored directions. Select a line to list its routes and requirements in Inspector, then choose a route to reach its authoring record. If the game declares a `startSceneId`, Flow marks that scene **Start**. Playtest to verify routes controlled by game code.
 
 Select a scene or variant in Explorer to center its node without leaving Flow. Click a card to inspect the scene or double-click it to open its canvas. Use **Add scene** in the sidebar header. Drag from an outlet to a destination card, then choose a new entrance, an available hotspot, or **Ask Codex** in Inspector. A dashed arrow marks the proposed route until you save or cancel it. Click the zoom percentage to reset to 100%, or use **Fit flow** to frame the graph.
 
@@ -38,9 +40,9 @@ Ungrouped scenes appear at the root of the sidebar. Drag a scene above or below 
 
 Flow remembers each project's pan and zoom while Studio is open. If you choose a different scene in another view, Flow centers that scene when you return and keeps your zoom. Switching variants within the same scene keeps the camera position.
 
-In **Assets**, use **Images**, **Audio**, and **Icons** to browse one entry per asset, or **Files** to see the registered paths. Selecting an image opens its canvas. Use **Inspector** to switch between original and game-ready versions, compare file sizes, or change the delivery policy.
+The **Assets** branch shows registered files in their folders, with icons for images, audio, and SVG icons. Selecting an image opens its canvas. Use **Inspector** to switch between original and game-ready versions, compare file sizes, or change the delivery policy.
 
-Use **Import assets** in the Assets header to drop or browse for multiple image, audio, or SVG files. Review each title, ID, and any source and usage rights, then import the queue. Studio reports failures per file and keeps successful imports. Use the **Icon library** tab to search built-in packs and review their licenses before importing. Uploaded SVGs and library icons both appear in **Icons**.
+Use **Import assets** in the Explorer header to drop or browse for multiple image, audio, or SVG files. Review each title, ID, and any source and usage rights, then import the queue. Studio reports failures per file and keeps successful imports. Use the **Icon library** tab in the importer to search built-in packs and review their licenses. Uploaded SVGs and library icons appear in **Assets**.
 
 Use **Generate with Codex** or **Add scene** to create a record before it has media. Attach the original from the asset view or scene Inspector, or choose **Create and draft in Codex** to prepare a request in the current conversation. DevKit prepares browser media from the same record for playtest and export.
 

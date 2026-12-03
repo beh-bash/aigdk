@@ -49,6 +49,7 @@
   },
   "devDependencies": {
     "@aigdk/devkit": "workspace:*",
+    "@aigdk/engine": "workspace:*",
     "@aigdk/schemas": "workspace:*",
     "@tailwindcss/vite": "catalog:",
     "@types/node": "catalog:",
