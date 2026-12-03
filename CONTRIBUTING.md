@@ -11,7 +11,7 @@ git config --local user.email "ID+USERNAME@users.noreply.github.com"
 
 Use your actual no-reply address in the second command. These settings apply to this checkout. Existing commits retain their original author information. See [GitHub’s commit email guide](https://docs.github.com/en/account-and-profile/how-tos/email-preferences/setting-your-commit-email-address).
 
-For changes materially assisted by Codex, keep the human author and include one `Co-authored-by: Codex <noreply@openai.com>` trailer in the commit message. Preserve the trailer when squashing those changes.
+Use the author field for whoever primarily wrote the change. For a Codex-written change, run `git commit --author="Codex <noreply@openai.com>"` with your commit message. Your configured Git identity remains the committer. Keep your own authorship when you write the change, and add a `Co-authored-by` trailer when someone else materially co-wrote it. When merging, preserve the commits if squashing would lose meaningful attribution.
 
 ## Sync a checkout
 
